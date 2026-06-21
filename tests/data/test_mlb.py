@@ -1,0 +1,65 @@
+import math
+
+from edge.data.mlb import (
+    parse_schedule_probables,
+    aggregate_pitcher_gamelog,
+    aggregate_hitter_gamelog,
+    extract_boxscore_stat,
+)
+
+SCHEDULE_JSON = {
+    "dates": [{"games": [{
+        "gamePk": 745001,
+        "venue": {"name": "Fenway Park"},
+        "teams": {
+            "home": {"team": {"name": "Boston Red Sox"},
+                     "probablePitcher": {"id": 657277, "fullName": "Tanner Houck"}},
+            "away": {"team": {"name": "New York Yankees"},
+                     "probablePitcher": {"id": 543037, "fullName": "Gerrit Cole"}},
+        },
+    }]}]
+}
+
+PITCHER_LOG_JSON = {"stats": [{"splits": [
+    {"stat": {"strikeOuts": 8, "battersFaced": 25, "inningsPitched": "6.0", "numberOfPitches": 95}},
+    {"stat": {"strikeOuts": 6, "battersFaced": 23, "inningsPitched": "5.2", "numberOfPitches": 88}},
+]}]}
+
+HITTER_LOG_JSON = {"stats": [{"splits": [
+    {"stat": {"hits": 2, "atBats": 4, "plateAppearances": 4, "totalBases": 3}},
+    {"stat": {"hits": 1, "atBats": 3, "plateAppearances": 4, "totalBases": 1}},
+]}]}
+
+BOXSCORE_JSON = {"teams": {
+    "home": {"players": {"ID657277": {"stats": {"pitching": {"strikeOuts": 7}}}}},
+    "away": {"players": {"ID592450": {"stats": {"batting": {"hits": 2}}}}},
+}}
+
+
+def test_parse_schedule_extracts_games_and_probables():
+    games = parse_schedule_probables(SCHEDULE_JSON)
+    assert games[0]["game_pk"] == 745001
+    assert games[0]["venue"] == "Fenway Park"
+    assert games[0]["home_pitcher"]["id"] == 657277
+    assert games[0]["away_pitcher"]["fullName"] == "Gerrit Cole"
+
+
+def test_aggregate_pitcher_kpct():
+    agg = aggregate_pitcher_gamelog(PITCHER_LOG_JSON)
+    # total K=14, total BF=48 -> 0.2917
+    assert math.isclose(agg["k_pct"], 14 / 48, rel_tol=1e-6)
+    assert agg["games"] == 2
+
+
+def test_aggregate_hitter_per_pa_rates():
+    agg = aggregate_hitter_gamelog(HITTER_LOG_JSON)
+    # hits=3, PA=8 -> 0.375 hits/PA
+    assert math.isclose(agg["hits_per_pa"], 3 / 8, rel_tol=1e-6)
+
+
+def test_extract_boxscore_pitching_stat():
+    assert extract_boxscore_stat(BOXSCORE_JSON, 657277, "strikeOuts") == 7
+
+
+def test_extract_boxscore_missing_returns_none():
+    assert extract_boxscore_stat(BOXSCORE_JSON, 999999, "strikeOuts") is None
