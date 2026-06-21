@@ -5,6 +5,7 @@ from edge.data.mlb import (
     aggregate_pitcher_gamelog,
     aggregate_hitter_gamelog,
     extract_boxscore_stat,
+    find_game_pk,
 )
 
 SCHEDULE_JSON = {
@@ -63,3 +64,14 @@ def test_extract_boxscore_pitching_stat():
 
 def test_extract_boxscore_missing_returns_none():
     assert extract_boxscore_stat(BOXSCORE_JSON, 999999, "strikeOuts") is None
+
+
+def test_find_game_pk_matches_team():
+    games = parse_schedule_probables(SCHEDULE_JSON)
+    assert find_game_pk(games, "Boston Red Sox") == 745001
+    assert find_game_pk(games, "New York Yankees") == 745001
+
+
+def test_find_game_pk_no_match_returns_none():
+    games = parse_schedule_probables(SCHEDULE_JSON)
+    assert find_game_pk(games, "Chicago Cubs") is None

@@ -69,6 +69,20 @@ def extract_boxscore_stat(boxscore_json, player_id, stat_key):
     return None
 
 
+def find_game_pk(games, team_name):
+    """Return the game_pk of the parsed game involving team_name (home or away),
+    or None if no game matches. Case-insensitive substring match."""
+    if not team_name:
+        return None
+    t = str(team_name).strip().lower()
+    for g in games:
+        home = str(g.get("home_team") or "").lower()
+        away = str(g.get("away_team") or "").lower()
+        if t in home or t in away or home in t or away in t:
+            return g.get("game_pk")
+    return None
+
+
 # ---- thin live fetchers (smoke-tested manually) ---------------------------
 
 
@@ -109,3 +123,15 @@ def fetch_boxscore(game_pk):
     r = requests.get(url, timeout=TIMEOUT)
     r.raise_for_status()
     return r.json()
+
+
+def fetch_player_id(name):
+    """Look up an MLB player id by name. Returns the first active match's id, or None."""
+    url = f"{BASE}/people/search"
+    r = requests.get(url, params={"names": name}, timeout=TIMEOUT)
+    r.raise_for_status()
+    people = r.json().get("people", [])
+    if not people:
+        return None
+    active = next((p for p in people if p.get("active")), people[0])
+    return active.get("id")
