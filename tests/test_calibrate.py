@@ -1,4 +1,4 @@
-from edge.calibrate import calibrate
+from edge.calibrate import calibrate, picks_from_rows
 
 PICKS = [
     {"result": "Win",  "confidence": 68, "edge_type": "Structural",
@@ -33,3 +33,32 @@ def test_breakdown_by_edge_type():
 def test_small_sample_flag():
     rep = calibrate(PICKS)
     assert rep["below_threshold"] is True   # < 50 decided
+
+
+ROWS = [
+    {"fields": {"Result": "Win", "Direction": "OVER", "Prop Type": "Strikeouts",
+                "Confidence %": 65, "Baseline Lean": "OVER"}},
+    {"fields": {"Result": "Loss", "Direction": "OVER", "Prop Type": "Hits",
+                "Confidence %": 60, "Baseline Lean": "UNDER"}},
+    {"fields": {"Result": "Pending", "Direction": "OVER", "Prop Type": "Hits"}},
+]
+
+
+def test_picks_from_rows_excludes_pending_and_maps_model_correct():
+    picks = picks_from_rows(ROWS)
+    assert len(picks) == 2
+    assert picks[0]["model_correct"] is True
+    assert picks[1]["model_correct"] is False
+
+
+def test_baseline_correct_from_stored_lean():
+    picks = picks_from_rows(ROWS)
+    # row0: Win on OVER -> winning side OVER; baseline OVER -> correct
+    assert picks[0]["baseline_correct"] is True
+    # row1: Loss on OVER -> winning side UNDER; baseline UNDER -> correct
+    assert picks[1]["baseline_correct"] is True
+
+
+def test_rows_round_trip_into_calibrate():
+    rep = calibrate(picks_from_rows(ROWS))
+    assert rep["sample"] == 2 and rep["decided"] == 2

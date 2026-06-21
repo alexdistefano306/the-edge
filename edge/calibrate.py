@@ -37,6 +37,46 @@ def calibrate(picks):
     }
 
 
+def _opposite(direction):
+    return "UNDER" if str(direction).upper() == "OVER" else "OVER"
+
+
+def picks_from_rows(rows):
+    """Map graded Airtable records into calibrate() input.
+
+    Each row is {'fields': {...}}. `model_correct` derives from Result.
+    `baseline_correct` is computed only when a 'Baseline Lean' was stored at pick
+    time (set from meta.baseline_lean); otherwise it stays None and the baseline
+    benchmark is simply unavailable for that pick.
+    """
+    out = []
+    for r in rows:
+        f = r.get("fields", {})
+        result = f.get("Result")
+        if result not in ("Win", "Loss", "Push"):
+            continue
+        direction = f.get("Direction")
+        decided = result in ("Win", "Loss")
+        model_correct = (result == "Win") if decided else None
+
+        baseline = f.get("Baseline Lean")
+        baseline_correct = None
+        if baseline and decided:
+            winning = direction if result == "Win" else _opposite(direction)
+            baseline_correct = str(baseline).upper() == str(winning).upper()
+
+        out.append({
+            "result": result,
+            "confidence": f.get("Confidence %"),
+            "edge_type": f.get("Edge Type") or "Unknown",
+            "prop_type": f.get("Prop Type", "Unknown"),
+            "direction": direction,
+            "model_correct": model_correct,
+            "baseline_correct": baseline_correct,
+        })
+    return out
+
+
 def format_report(rep):
     lines = [
         f"Sample: {rep['sample']} picks ({rep['decided']} decided)",

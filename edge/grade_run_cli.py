@@ -16,47 +16,81 @@ from edge.data.mlb import (
     extract_boxscore_stat,
 )
 
-# Map an Airtable Prop Type to the MLB box-score stat key.
-STAT_KEY = {
-    "Strikeouts": "strikeOuts",
-    "Hits": "hits",
-    "Total Bases": "totalBases",
-    "Home Runs": "homeRuns",
-    "RBIs": "rbi",
-    "Runs": "runs",
-    "Walks Allowed": "baseOnBalls",
+# Airtable Prop Type -> (box-score group, stat key). Group is required so two-way
+# players grade against the correct side. Covers every prop type edge.intake accepts.
+STAT_MAP = {
+    "Strikeouts":    ("pitching", "strikeOuts"),
+    "Walks Allowed": ("pitching", "baseOnBalls"),
+    "Pitching Outs": ("pitching", "outs"),
+    "Outs":          ("pitching", "outs"),
+    "Hits":          ("batting", "hits"),
+    "Total Bases":   ("batting", "totalBases"),
+    "Home Runs":     ("batting", "homeRuns"),
+    "RBIs":          ("batting", "rbi"),
+    "Runs":          ("batting", "runs"),
+    "Stolen Bases":  ("batting", "stolenBases"),
 }
+# Composite props summed from several box-score keys within one group.
+COMPOSITE = {
+    "Hits+Runs+RBIs": ("batting", ("hits", "runs", "rbi")),
+}
+
+
+def gradeable_prop_types():
+    return set(STAT_MAP) | set(COMPOSITE)
+
+
+def extract_value(box, player_id, prop_type):
+    """Pull the actual value for a prop type from a box score, or None."""
+    if prop_type in STAT_MAP:
+        group, key = STAT_MAP[prop_type]
+        return extract_boxscore_stat(box, player_id, key, group=group)
+    if prop_type in COMPOSITE:
+        group, keys = COMPOSITE[prop_type]
+        vals = [extract_boxscore_stat(box, player_id, k, group=group) for k in keys]
+        if any(v is None for v in vals):
+            return None
+        return sum(vals)
+    return None
 
 
 def fetch_actual(fields):
     """Resolve a logged pick to the player's real stat, or None if unavailable.
 
-    Maps pick -> player_id (by name) -> game_pk (by team + game date) ->
-    box score -> stat value. Returns None on any miss so the pick is simply
-    retried on the next grading run.
+    pick -> player_id (by name + team) -> game_pk (team + game date) ->
+    box score -> value. Returns None on any miss so the pick is retried next run.
     """
-    stat_key = STAT_KEY.get(fields.get("Prop Type"))
+    prop_type = fields.get("Prop Type")
     game_date = fields.get("Game Date")
-    if not stat_key or not game_date:
+    if prop_type not in gradeable_prop_types() or not game_date:
         return None
     try:
-        player_id = fetch_player_id(fields.get("Player", ""))
+        player_id = fetch_player_id(fields.get("Player", ""), team=fields.get("Team"))
         if not player_id:
             return None
-        games = fetch_schedule(game_date)
-        game_pk = find_game_pk(games, fields.get("Team"))
+        game_pk = find_game_pk(fetch_schedule(game_date), fields.get("Team"))
         if not game_pk:
             return None
-        box = fetch_boxscore(game_pk)
-        return extract_boxscore_stat(box, player_id, stat_key)
+        return extract_value(fetch_boxscore(game_pk), player_id, prop_type)
     except Exception:
         return None
 
 
 def main():
     client = AirtableClient(open_table())
+    rows = client.get_ungraded("MLB")
+    # Surface picks that can NEVER grade with the current mappings (don't hide them
+    # in the silent 'skipped' bucket — that's how the loop went cold before).
+    ungradeable = sorted({
+        r["fields"].get("Prop Type") for r in rows
+        if r["fields"].get("Prop Type") not in gradeable_prop_types()
+    } - {None})
+    if ungradeable:
+        print("WARNING: no box-score mapping for these prop types — they will NEVER "
+              "auto-grade until added to STAT_MAP/COMPOSITE: " + ", ".join(ungradeable))
     summary = grade_pending(client, fetch_actual)
-    print(f"Graded: {summary['graded']}  Skipped (no box score yet): {summary['skipped']}")
+    print(f"Graded: {summary['graded']}  "
+          f"Skipped (box score not posted yet): {summary['skipped']}")
 
 
 if __name__ == "__main__":

@@ -36,6 +36,12 @@ BOXSCORE_JSON = {"teams": {
     "away": {"players": {"ID592450": {"stats": {"batting": {"hits": 2}}}}},
 }}
 
+# A two-way player whose 'hits' key exists in BOTH groups (hits allowed vs hits got)
+TWOWAY_BOX = {"teams": {"home": {"players": {"ID660271": {"stats": {
+    "pitching": {"hits": 5},
+    "batting": {"hits": 2},
+}}}}}}
+
 
 def test_parse_schedule_extracts_games_and_probables():
     games = parse_schedule_probables(SCHEDULE_JSON)
@@ -75,3 +81,22 @@ def test_find_game_pk_matches_team():
 def test_find_game_pk_no_match_returns_none():
     games = parse_schedule_probables(SCHEDULE_JSON)
     assert find_game_pk(games, "Chicago Cubs") is None
+
+
+def test_extract_boxscore_respects_group_for_two_way_player():
+    # hitter prop must read batting, not the first-found pitching value
+    assert extract_boxscore_stat(TWOWAY_BOX, 660271, "hits", group="batting") == 2
+    assert extract_boxscore_stat(TWOWAY_BOX, 660271, "hits", group="pitching") == 5
+    # default (no group) keeps legacy pitching-first behavior
+    assert extract_boxscore_stat(TWOWAY_BOX, 660271, "hits") == 5
+
+
+def test_find_game_pk_exact_match_preferred_over_loose():
+    games = [
+        {"home_team": "New York Yankees", "away_team": "Boston Red Sox", "game_pk": 1},
+        {"home_team": "New York Mets", "away_team": "Atlanta Braves", "game_pk": 2},
+    ]
+    # "New York Yankees" is exact -> game 1, not a loose match on "New York"
+    assert find_game_pk(games, "New York Yankees") == 1
+    # ambiguous substring ("New York" matches both) -> None, no silent wrong game
+    assert find_game_pk(games, "New York") is None

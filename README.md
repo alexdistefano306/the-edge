@@ -42,19 +42,28 @@ network without TLS interception.
 
 1. **Intake** — put tonight's props in a file, one per line:
    `Player | Prop | Line | Platform`  (e.g. `Tarik Skubal | Strikeouts | 6.5 | PrizePicks`).
-2. **Assemble** — fetch verified stats (`edge.data.mlb`), project with
-   `edge.projection.*` (rate × volume → `P(over)`), build packets with the line
-   withheld (`edge.packet.build_packet`), and pre-rank to a focus set
-   (`edge.prerank.prerank`).
+2. **Assemble** — `edge.pipeline.assemble_focus_set(props, project, context_for)`
+   ties it together: it fetches verified stats (`edge.data.mlb`), projects with
+   `edge.projection.*` (rate × volume → `P(over)`), builds packets with the line
+   withheld, attaches the baseline lean, and pre-ranks to a focus set. Pass it
+   `project`/`context_for` callables that wrap the live fetchers (injected so the
+   orchestration stays testable).
 3. **Reason** — hand the focus-set packets to **The Edge v3.0**
    (`the-edge-SKILL-v3.0.md`) in a Claude session. It blind-projects, reasons
    MLB-native, refutes itself, and emits Airtable-ready fields.
 4. **Log** — picks → Airtable as `Pending` (`edge.airtable.AirtableClient.log_pick`).
 5. **Grade (next day)** — `python -m edge.grade_run_cli` pulls box scores and
    writes Win/Loss/Push + the actual value back to Airtable.
-6. **Calibrate** — every ~25 graded picks, run `edge.calibrate.calibrate` over
-   the graded rows and read `format_report` — accuracy by edge type / prop type /
-   confidence vs. the naive baseline. Suppress conclusions below 50 decided picks.
+6. **Calibrate** — every ~25 graded picks: fetch graded rows, map them with
+   `edge.calibrate.picks_from_rows`, run `edge.calibrate.calibrate`, and read
+   `format_report` — accuracy by edge type / prop type / confidence vs. the naive
+   baseline. Suppress conclusions below 50 decided picks.
+
+   For the **baseline benchmark** to populate, store the model's blind baseline
+   lean at pick time in an Airtable `Baseline Lean` field (the assembler computes
+   it onto `packet.meta.baseline_lean`; have the v3.0 skill emit it). Until that
+   field exists, hit-rate/edge-type/calibration still work; only the
+   model-vs-baseline column stays empty.
 
 ## Graduation bar (paper → real money)
 
