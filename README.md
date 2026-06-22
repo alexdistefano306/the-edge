@@ -55,6 +55,9 @@ network without TLS interception.
    Boards that fail are skipped loudly, never silently.
    - Manual entry still works for one-offs / Sleeper via `edge.intake.parse_props_input`.
    - Other prop types are sourced + gradeable but not yet auto-projected (no projector).
+2. **Dashboard** — `dashboard/` (Next.js). `cd dashboard && npm run dev` to view tonight's
+   board, ratings, and the inputs behind them, and to export the blind focus list for the
+   v3.0 skill. Deploys to Vercel; reads `board.json` from Blob (falls back to a fixture).
 3. **Reason** — hand the focus-set packets to **The Edge v3.0**
    (`the-edge-SKILL-v3.0.md`) in a Claude session. It blind-projects, reasons
    MLB-native, refutes itself, and emits Airtable-ready fields.

@@ -1,0 +1,52 @@
+{
+  "schema_version": 2,
+  "generated_at": "2026-06-22T23:25:00Z",
+  "season": 2026,
+  "slate": { "games": 12 },
+  "source_counts": { "merged_deduped": 1478, "projectable": 240, "in_focus": 15 },
+  "props": [
+    {
+      "id": "hunter-brown-strikeouts-5.5-underdog",
+      "player": "Hunter Brown", "player_id": 686613, "team": "Houston Astros",
+      "opponent": "Toronto Blue Jays", "venue": "Daikin Park",
+      "prop_type": "Strikeouts", "line": 5.5, "book": "Underdog",
+      "projectable": true, "in_focus": true, "rank": 1, "prerank_score": 0.385,
+      "projection": { "mu": 9.01, "prob_over": 0.88, "variance_class": "stable", "lean": "OVER" },
+      "inputs": { "model": "pitcher_k", "season": 2026, "k_pct": 0.301, "expected_ip": 6.0, "games_sampled": 14 },
+      "recent_form": { "stat_key": "strikeOuts",
+        "games": [ { "date": "2026-06-17", "opp": "@SEA", "value": 8, "over": true },
+                   { "date": "2026-06-12", "opp": "OAK", "value": 6, "over": true },
+                   { "date": "2026-06-07", "opp": "@LAA", "value": 4, "over": false } ],
+        "sample": 3, "over_count": 2, "over_rate_vs_current_line": 0.667, "l5_avg": 6.0, "l15_avg": 6.0 },
+      "splits": { "home": { "games": 7, "avg": 6.4 }, "away": { "games": 7, "avg": 5.9 } },
+      "opponent_context": null, "conditions": null, "line_history": [],
+      "data_gaps": [], "skip_reason": null
+    },
+    {
+      "id": "tyler-phillips-strikeouts-4.5-underdog",
+      "player": "Tyler Phillips", "player_id": 663554, "team": "Miami Marlins",
+      "opponent": "Texas Rangers", "venue": "loanDepot park",
+      "prop_type": "Strikeouts", "line": 4.5, "book": "Underdog",
+      "projectable": true, "in_focus": true, "rank": 2, "prerank_score": 0.34,
+      "projection": { "mu": 2.28, "prob_over": 0.08, "variance_class": "stable", "lean": "UNDER" },
+      "inputs": { "model": "pitcher_k", "season": 2026, "k_pct": 0.142, "expected_ip": 4.8, "games_sampled": 9 },
+      "recent_form": { "stat_key": "strikeOuts",
+        "games": [ { "date": "2026-06-16", "opp": "ATL", "value": 2, "over": false },
+                   { "date": "2026-06-10", "opp": "@WSH", "value": 3, "over": false } ],
+        "sample": 2, "over_count": 0, "over_rate_vs_current_line": 0.0, "l5_avg": 2.5, "l15_avg": 2.5 },
+      "splits": { "home": { "games": 5, "avg": 2.6 }, "away": { "games": 4, "avg": 2.0 } },
+      "opponent_context": null, "conditions": null, "line_history": [],
+      "data_gaps": [], "skip_reason": null
+    },
+    {
+      "id": "some-hitter-home-runs-0.5-prizepicks",
+      "player": "Some Hitter", "player_id": null, "team": "Chicago Cubs",
+      "opponent": "St. Louis Cardinals", "venue": "Wrigley Field",
+      "prop_type": "Home Runs", "line": 0.5, "book": "PrizePicks",
+      "projectable": false, "in_focus": false, "rank": null, "prerank_score": null,
+      "projection": null, "inputs": null, "recent_form": null, "splits": null,
+      "opponent_context": null, "conditions": null, "line_history": [],
+      "data_gaps": [], "skip_reason": "no_projector"
+    }
+  ]
+}

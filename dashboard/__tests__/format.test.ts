@@ -1,0 +1,24 @@
+import { describe, it, expect } from "vitest";
+import { leanColor, fmtProb, fmtPct, skipReasonLabel } from "@/lib/format";
+
+describe("format", () => {
+  it("leanColor maps direction to one calm accent", () => {
+    expect(leanColor("OVER")).toContain("over");
+    expect(leanColor("UNDER")).toContain("under");
+    expect(leanColor("lean")).toContain("faint");
+  });
+  it("fmtProb renders a leading-dot 2dp prob, dash for null", () => {
+    expect(fmtProb(0.88)).toBe(".88");
+    expect(fmtProb(0.5)).toBe(".50");
+    expect(fmtProb(null)).toBe("—");
+  });
+  it("fmtPct renders a rounded percent, dash for null", () => {
+    expect(fmtPct(0.667)).toBe("67%");
+    expect(fmtPct(null)).toBe("—");
+  });
+  it("skipReasonLabel humanizes known codes and passes through unknown", () => {
+    expect(skipReasonLabel("player_id_unresolved")).toBe("No MLB StatsAPI match");
+    expect(skipReasonLabel(null)).toBe("");
+    expect(skipReasonLabel("weird")).toBe("weird");
+  });
+});

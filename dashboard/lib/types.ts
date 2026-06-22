@@ -1,0 +1,57 @@
+export type Lean = "OVER" | "UNDER" | "lean";
+
+export interface Projection {
+  mu: number;
+  prob_over: number;
+  variance_class: string;
+  lean: Lean;
+}
+
+export interface FormGame { date: string | null; opp: string; value: number; over: boolean; }
+
+export interface RecentForm {
+  stat_key: string;
+  games: FormGame[];
+  sample: number;
+  over_count: number;
+  over_rate_vs_current_line: number | null;
+  l5_avg: number;
+  l15_avg: number;
+}
+
+export interface SplitSide { games: number; avg: number; }
+export interface Splits { home: SplitSide; away: SplitSide; }
+
+export interface Prop {
+  id: string;
+  player: string;
+  player_id: number | null;
+  team: string | null;
+  opponent: string | null;
+  venue: string | null;
+  prop_type: string;
+  line: number;
+  book: string | null;
+  projectable: boolean;
+  in_focus: boolean;
+  rank: number | null;
+  prerank_score: number | null;
+  projection: Projection | null;
+  inputs: Record<string, unknown> | null;
+  recent_form: RecentForm | null;
+  splits: Splits | null;
+  opponent_context: unknown | null;
+  conditions: unknown | null;
+  line_history: unknown[];
+  data_gaps: string[];
+  skip_reason: string | null;
+}
+
+export interface Board {
+  schema_version: number;
+  generated_at: string;
+  season: number;
+  slate: Record<string, unknown>;
+  source_counts: Record<string, number>;
+  props: Prop[];
+}
