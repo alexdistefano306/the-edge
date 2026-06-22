@@ -17,7 +17,7 @@ from edge.data.mlb import (
     aggregate_pitcher_gamelog, aggregate_hitter_gamelog,
 )
 from edge.data.parks import park_factor
-from edge.sources import merge_boards
+from edge.sources import merge_boards, dedupe_props
 from edge.live import classify_prop, project_prop
 from edge.pipeline import assemble_focus_set
 
@@ -86,8 +86,8 @@ def context_for(prop):
 
 
 def main(top_n=15):
-    props = collect_props()
-    print(f"merged: {len(props)} props")
+    props = dedupe_props(collect_props())
+    print(f"merged + deduped: {len(props)} props")
     focus = assemble_focus_set(props, make_projector(), context_for, top_n=top_n)
 
     out_path = os.path.join(HERE, "..", "focus_set.json")

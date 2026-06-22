@@ -70,6 +70,24 @@ def merge_boards(*boards):
     return out
 
 
+def dedupe_props(props):
+    """Collapse the same (player, prop_type, line) offered on multiple books into a
+    single entry — for reasoning it's one bet. All books are recorded in
+    'platforms' so the 'where to bet' info isn't lost."""
+    out = {}
+    for p in props:
+        key = (str(p["player"]).lower(), str(p["prop_type"]).lower(), float(p["line"]))
+        if key in out:
+            plats = out[key]["platforms"]
+            if p["platform"] not in plats:
+                plats.append(p["platform"])
+        else:
+            entry = dict(p)
+            entry["platforms"] = [p["platform"]]
+            out[key] = entry
+    return list(out.values())
+
+
 def lines_by_player_stat(props):
     """Group props by (player, prop_type) and list each book's line, so a caller
     can see where books disagree on the same prop."""
