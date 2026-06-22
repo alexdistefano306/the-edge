@@ -40,12 +40,19 @@ network without TLS interception.
 
 ## Daily flow
 
-1. **Scan (auto-source + project)** — `python -m edge.scan` pulls tonight's MLB
-   props from **PrizePicks** (standard lines) and **Underdog**, merges them
+1. **Scan (auto-source + project + enrich)** — `python -m edge.scan` pulls tonight's
+   MLB props from **PrizePicks** (standard lines) and **Underdog**, merges them
    (keeping cross-book line differences), fetches verified stats from MLB
    StatsAPI, projects the props it models numerically (Strikeouts, Hits, Total
-   Bases), pre-ranks, and writes a ranked **`focus_set.json`** with the line
-   withheld. Boards that fail are skipped loudly, never silently.
+   Bases), pre-ranks, and writes two files:
+   - **`board.json`** — the full deduped board, every prop annotated with the model's
+     projection + lean, the inputs that fed it, recent-form-vs-line, and home/away
+     splits (or a `skip_reason` when un-rated). This is what the dashboard reads.
+   - **`focus_set.json`** — the in-focus subset in the v3.0 skill's shape, line withheld.
+
+   Add `--publish` to upload `board.json` to Vercel Blob for the dashboard (needs
+   `BLOB_READ_WRITE_TOKEN`): `python -m edge.scan --publish`.
+   Boards that fail are skipped loudly, never silently.
    - Manual entry still works for one-offs / Sleeper via `edge.intake.parse_props_input`.
    - Other prop types are sourced + gradeable but not yet auto-projected (no projector).
 3. **Reason** — hand the focus-set packets to **The Edge v3.0**
