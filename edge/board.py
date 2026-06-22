@@ -1,0 +1,101 @@
+"""Board assembly: turn sourced props + per-prop enrichment into the board.json
+data structure. Pure — timestamps and source counts are injected by the caller.
+
+`enrich(prop)` (supplied by the scan, stubbed in tests) returns either:
+  {projection, inputs, recent_form, splits, context, data_gaps}   # projectable
+  {skip_reason: "..."}                                            # not projectable
+"""
+import re
+
+from edge.prerank import prerank_score
+
+# prop_type -> the per-game gamelog stat key it maps to
+PROP_STAT_KEY = {"Strikeouts": "strikeOuts", "Hits": "hits", "Total Bases": "totalBases"}
+
+
+def _kebab(s):
+    return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")
+
+
+def slug(prop):
+    """Stable id for a prop: player-proptype-line-platform."""
+    return "-".join((_kebab(prop["player"]), _kebab(prop["prop_type"]),
+                     str(prop["line"]), _kebab(prop.get("platform"))))
+
+
+def _lean(prob_over):
+    if prob_over >= 0.55:
+        return "OVER"
+    if prob_over <= 0.45:
+        return "UNDER"
+    return "lean"
+
+
+def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
+    """One board.json prop entry. Projectable entries carry the rating + inputs;
+    others carry only a skip_reason. Reserves slots for later-phase data."""
+    base = {
+        "id": slug(prop),
+        "player": prop["player"],
+        "player_id": prop.get("player_id"),
+        "team": prop.get("team"),
+        "opponent": prop.get("opponent"),
+        "venue": prop.get("venue"),
+        "prop_type": prop["prop_type"],
+        "line": prop["line"],
+        "book": prop.get("platform"),
+    }
+    if "projection" not in enriched:
+        base.update({
+            "projectable": False, "in_focus": False, "rank": None, "prerank_score": None,
+            "projection": None, "inputs": None, "recent_form": None, "splits": None,
+            "opponent_context": None, "conditions": None, "line_history": [],
+            "data_gaps": [], "skip_reason": enriched.get("skip_reason", "not_projectable"),
+        })
+        return base
+    proj = dict(enriched["projection"])
+    proj["lean"] = _lean(proj["prob_over"])
+    base.update({
+        "projectable": True, "in_focus": in_focus, "rank": rank, "prerank_score": prerank,
+        "projection": proj,
+        "inputs": enriched["inputs"],
+        "recent_form": enriched.get("recent_form"),
+        "splits": enriched.get("splits"),
+        "opponent_context": enriched.get("opponent_context"),   # None until Phase D
+        "conditions": enriched.get("conditions"),               # None until Phase D
+        "line_history": enriched.get("line_history", []),       # grows from archive
+        "data_gaps": enriched.get("data_gaps", []),
+        "skip_reason": None,
+    })
+    return base
+
+
+def build_board(props, enrich, top_n=15):
+    """Build all board entries. Every prop is kept. Projectable props are ranked
+    by pre-rank score (rank 1..k); the top `top_n` get in_focus=True. Returns the
+    ranked projectable entries first, then the unprojectable ones in input order."""
+    scored, skipped = [], []
+    for prop in props:
+        e = enrich(prop)
+        if "projection" not in e:
+            skipped.append(build_board_entry(prop, e))
+            continue
+        score = prerank_score(e["projection"]["prob_over"], e["projection"]["variance_class"])
+        scored.append((score, prop, e))
+    scored.sort(key=lambda t: t[0], reverse=True)
+    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n), prerank=round(score, 4))
+              for i, (score, prop, e) in enumerate(scored, start=1)]
+    return ranked + skipped
+
+
+def board_envelope(entries, source_counts, season, generated_at, slate=None):
+    """Top-level board.json document. `generated_at` is injected (ISO-8601 string)
+    so this stays pure and testable."""
+    return {
+        "schema_version": 2,
+        "generated_at": generated_at,
+        "season": season,
+        "slate": slate or {},
+        "source_counts": source_counts,
+        "props": entries,
+    }

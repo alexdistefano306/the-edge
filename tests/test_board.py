@@ -1,0 +1,96 @@
+from edge.board import slug, build_board_entry, build_board, board_envelope
+
+PROP = {
+    "player": "Aaron Judge", "player_id": 592450, "team": "New York Yankees",
+    "opponent": "Boston Red Sox", "venue": "Fenway Park",
+    "prop_type": "Hits", "line": 1.5, "platform": "Underdog",
+}
+
+ENRICHED = {
+    "projection": {"mu": 1.84, "prob_over": 0.82, "variance_class": "stable"},
+    "inputs": {"model": "hitter_per_pa", "per_pa_rate": 0.31, "expected_pa": 4.3,
+               "park_factor": 1.0, "games_sampled": 14, "season": 2026},
+    "recent_form": {"stat_key": "hits", "games": [], "sample": 0,
+                    "over_count": 0, "over_rate_vs_current_line": None,
+                    "l5_avg": 0.0, "l15_avg": 0.0},
+    "splits": {"home": {"games": 0, "avg": 0.0}, "away": {"games": 0, "avg": 0.0}},
+    "context": {"venue": "Fenway Park", "park_factor": 1.0},
+    "data_gaps": [],
+}
+
+
+def test_slug_is_stable_and_kebab():
+    assert slug(PROP) == "aaron-judge-hits-1.5-underdog"
+
+
+def test_entry_projectable_carries_rating_and_inputs():
+    e = build_board_entry(PROP, ENRICHED, rank=1, in_focus=True, prerank=0.32)
+    assert e["id"] == "aaron-judge-hits-1.5-underdog"
+    assert e["projectable"] is True
+    assert e["in_focus"] is True
+    assert e["rank"] == 1
+    assert e["prerank_score"] == 0.32
+    assert e["projection"]["lean"] == "OVER"   # prob_over 0.82 -> OVER
+    assert e["inputs"]["model"] == "hitter_per_pa"
+    assert e["line"] == 1.5
+    assert e["book"] == "Underdog"
+    # reserved slots present but empty until later phases
+    assert e["opponent_context"] is None
+    assert e["line_history"] == []
+
+
+def test_entry_lean_thresholds():
+    over = build_board_entry(PROP, {**ENRICHED, "projection": {"mu": 9, "prob_over": 0.62, "variance_class": "stable"}})
+    under = build_board_entry(PROP, {**ENRICHED, "projection": {"mu": 9, "prob_over": 0.30, "variance_class": "stable"}})
+    flat = build_board_entry(PROP, {**ENRICHED, "projection": {"mu": 9, "prob_over": 0.52, "variance_class": "stable"}})
+    assert over["projection"]["lean"] == "OVER"
+    assert under["projection"]["lean"] == "UNDER"
+    assert flat["projection"]["lean"] == "lean"
+
+
+def test_entry_skip_reason_when_not_projectable():
+    e = build_board_entry(PROP, {"skip_reason": "player_id_unresolved"})
+    assert e["projectable"] is False
+    assert e["projection"] is None
+    assert e["inputs"] is None
+    assert e["skip_reason"] == "player_id_unresolved"
+    assert e["id"] == "aaron-judge-hits-1.5-underdog"
+
+
+BOARD_PROPS = [
+    {"player": "A", "prop_type": "Strikeouts", "line": 6.5, "platform": "PP"},
+    {"player": "B", "prop_type": "Hits", "line": 1.5, "platform": "UD"},
+    {"player": "Z", "prop_type": "Hits", "line": 0.5, "platform": "UD"},  # not projectable
+]
+
+_E = {"inputs": {}, "recent_form": {}, "splits": {}, "context": {}, "data_gaps": []}
+ENRICH_MAP = {
+    "A": {**_E, "projection": {"mu": 8.0, "prob_over": 0.80, "variance_class": "stable"}},
+    "B": {**_E, "projection": {"mu": 1.1, "prob_over": 0.58, "variance_class": "medium"}},
+    "Z": {"skip_reason": "player_id_unresolved"},
+}
+
+
+def test_build_board_ranks_focus_and_keeps_unprojectable():
+    entries = build_board(BOARD_PROPS, lambda p: ENRICH_MAP[p["player"]], top_n=1)
+    by_player = {e["player"]: e for e in entries}
+    # all three props are present (full board, nothing dropped)
+    assert set(by_player) == {"A", "B", "Z"}
+    # A has the bigger stable edge -> rank 1, in focus; B rank 2, not in focus (top_n=1)
+    assert by_player["A"]["rank"] == 1 and by_player["A"]["in_focus"] is True
+    assert by_player["B"]["rank"] == 2 and by_player["B"]["in_focus"] is False
+    # Z kept but unprojectable, no rank
+    assert by_player["Z"]["projectable"] is False and by_player["Z"]["rank"] is None
+    # ranked entries come before unprojectable ones
+    assert [e["player"] for e in entries] == ["A", "B", "Z"]
+
+
+def test_board_envelope_wraps_entries_with_metadata():
+    entries = [{"id": "x"}]
+    env = board_envelope(entries, source_counts={"prizepicks": 5, "underdog": 7, "merged_deduped": 12},
+                          season=2026, generated_at="2026-06-22T23:25:00Z")
+    assert env["schema_version"] == 2
+    assert env["generated_at"] == "2026-06-22T23:25:00Z"
+    assert env["season"] == 2026
+    assert env["source_counts"]["merged_deduped"] == 12
+    assert env["props"] == entries
