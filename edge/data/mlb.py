@@ -28,6 +28,14 @@ def _splits(stats_json):
     return stats[0].get("splits", []) if stats else []
 
 
+def _ip_to_float(ip):
+    """MLB innings pitched like '6.2' = 6 and 2/3 innings -> 6.667."""
+    parts = str(ip).split(".")
+    whole = int(parts[0]) if parts[0] else 0
+    outs = int(parts[1]) if len(parts) > 1 and parts[1] else 0
+    return whole + outs / 3.0
+
+
 def aggregate_pitcher_gamelog(stats_json, last_n=None):
     splits = _splits(stats_json)
     if last_n:
@@ -35,10 +43,12 @@ def aggregate_pitcher_gamelog(stats_json, last_n=None):
     k = sum(s["stat"].get("strikeOuts", 0) for s in splits)
     bf = sum(s["stat"].get("battersFaced", 0) for s in splits)
     pitches = [s["stat"].get("numberOfPitches", 0) for s in splits]
+    ips = [_ip_to_float(s["stat"].get("inningsPitched", 0)) for s in splits]
     return {
         "games": len(splits),
         "k_pct": (k / bf) if bf else 0.0,
         "avg_pitches": (sum(pitches) / len(pitches)) if pitches else 0.0,
+        "avg_ip": (sum(ips) / len(ips)) if ips else 0.0,
     }
 
 

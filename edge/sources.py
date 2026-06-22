@@ -3,6 +3,42 @@ and merge across books. Per-book adapters (prizepicks.py, underdog.py) produce
 lists of these normalized props; merge_boards combines them."""
 from collections import defaultdict
 
+# Board stat names -> canonical prop type used across the engine (intake variance,
+# live.classify_prop, grade_run_cli.STAT_MAP). Built from the real PrizePicks +
+# Underdog MLB vocabularies.
+STAT_ALIASES = {
+    "pitcher strikeouts": "Strikeouts",
+    "strikeouts": "Strikeouts",            # Underdog pitcher Ks
+    "hitter strikeouts": "Hitter Strikeouts",
+    "pitching outs": "Pitching Outs",
+    "walks allowed": "Walks Allowed",
+    "hits allowed": "Hits Allowed",
+    "earned runs allowed": "Earned Runs Allowed",
+    "pitches thrown": "Pitches Thrown",
+    "hits": "Hits",
+    "total bases": "Total Bases",
+    "home runs": "Home Runs",
+    "rbis": "RBIs",
+    "runs": "Runs",
+    "stolen bases": "Stolen Bases",
+    "walks": "Batter Walks",               # PrizePicks hitter walks
+    "batter walks": "Batter Walks",        # Underdog
+    "hits+runs+rbis": "Hits+Runs+RBIs",
+    "hits + runs + rbis": "Hits+Runs+RBIs",
+    "doubles": "Doubles",
+    "triples": "Triples",
+    "singles": "Singles",
+}
+
+
+def canonical_stat(raw):
+    """Normalize a board's stat label to the engine's canonical prop type.
+    Unknown labels pass through (title-trimmed) so they're still sourced — the
+    grader will warn loudly if it can't map them."""
+    if raw is None:
+        return None
+    return STAT_ALIASES.get(str(raw).strip().lower(), str(raw).strip())
+
 
 def normalize_prop(player, prop_type, line, platform, team=None, opponent=None):
     """One canonical prop shape used everywhere downstream."""

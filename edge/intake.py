@@ -2,14 +2,21 @@ VARIANCE = {
     "strikeouts": "stable",
     "pitching outs": "stable",
     "outs": "stable",
+    "pitches thrown": "stable",
     "hits": "medium",
     "hits+runs+rbis": "medium",
     "walks allowed": "medium",
+    "batter walks": "medium",
+    "hitter strikeouts": "medium",
+    "earned runs allowed": "medium",
+    "hits allowed": "medium",
     "total bases": "volatile",
     "home runs": "volatile",
     "rbis": "volatile",
     "runs": "volatile",
     "stolen bases": "volatile",
+    "doubles": "volatile",
+    "triples": "volatile",
 }
 
 

@@ -58,6 +58,12 @@ def test_aggregate_pitcher_kpct():
     assert agg["games"] == 2
 
 
+def test_aggregate_pitcher_avg_ip():
+    agg = aggregate_pitcher_gamelog(PITCHER_LOG_JSON)
+    # IP '6.0' and '5.2' -> (6.0 + 5.667) / 2 = 5.833
+    assert math.isclose(agg["avg_ip"], (6.0 + (5 + 2 / 3)) / 2, rel_tol=1e-6)
+
+
 def test_aggregate_hitter_per_pa_rates():
     agg = aggregate_hitter_gamelog(HITTER_LOG_JSON)
     # hits=3, PA=8 -> 0.375 hits/PA

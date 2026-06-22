@@ -19,16 +19,25 @@ from edge.data.mlb import (
 # Airtable Prop Type -> (box-score group, stat key). Group is required so two-way
 # players grade against the correct side. Covers every prop type edge.intake accepts.
 STAT_MAP = {
-    "Strikeouts":    ("pitching", "strikeOuts"),
-    "Walks Allowed": ("pitching", "baseOnBalls"),
-    "Pitching Outs": ("pitching", "outs"),
-    "Outs":          ("pitching", "outs"),
-    "Hits":          ("batting", "hits"),
-    "Total Bases":   ("batting", "totalBases"),
-    "Home Runs":     ("batting", "homeRuns"),
-    "RBIs":          ("batting", "rbi"),
-    "Runs":          ("batting", "runs"),
-    "Stolen Bases":  ("batting", "stolenBases"),
+    # pitching
+    "Strikeouts":          ("pitching", "strikeOuts"),
+    "Walks Allowed":       ("pitching", "baseOnBalls"),
+    "Pitching Outs":       ("pitching", "outs"),
+    "Outs":                ("pitching", "outs"),
+    "Earned Runs Allowed": ("pitching", "earnedRuns"),
+    "Hits Allowed":        ("pitching", "hits"),
+    "Pitches Thrown":      ("pitching", "numberOfPitches"),
+    # batting
+    "Hits":              ("batting", "hits"),
+    "Total Bases":       ("batting", "totalBases"),
+    "Home Runs":         ("batting", "homeRuns"),
+    "RBIs":              ("batting", "rbi"),
+    "Runs":              ("batting", "runs"),
+    "Stolen Bases":      ("batting", "stolenBases"),
+    "Batter Walks":      ("batting", "baseOnBalls"),
+    "Hitter Strikeouts": ("batting", "strikeOuts"),
+    "Doubles":           ("batting", "doubles"),
+    "Triples":           ("batting", "triples"),
 }
 # Composite props summed from several box-score keys within one group.
 COMPOSITE = {

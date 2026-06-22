@@ -4,3 +4,5 @@ __pycache__/
 *.xlsx
 .env
 .~lock.*
+*_sample.json
+focus_set.json
