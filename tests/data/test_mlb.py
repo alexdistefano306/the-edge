@@ -106,3 +106,56 @@ def test_find_game_pk_exact_match_preferred_over_loose():
     assert find_game_pk(games, "New York Yankees") == 1
     # ambiguous substring ("New York" matches both) -> None, no silent wrong game
     assert find_game_pk(games, "New York") is None
+
+
+from edge.data.mlb import recent_form, splits_summary
+
+# newest-first gamelog splits with date/opponent/isHome, like fetch_*_gamelog returns
+FORM_SPLITS = [
+    {"date": "2026-06-20", "isHome": True,  "opponent": {"name": "Boston Red Sox"}, "stat": {"hits": 3, "totalBases": 4, "strikeOuts": 1, "plateAppearances": 5}},
+    {"date": "2026-06-19", "isHome": True,  "opponent": {"name": "Boston Red Sox"}, "stat": {"hits": 2, "totalBases": 2, "strikeOuts": 0, "plateAppearances": 4}},
+    {"date": "2026-06-18", "isHome": False, "opponent": {"name": "Tampa Bay Rays"}, "stat": {"hits": 0, "totalBases": 0, "strikeOuts": 2, "plateAppearances": 4}},
+    {"date": "2026-06-17", "isHome": False, "opponent": {"name": "Tampa Bay Rays"}, "stat": {"hits": 1, "totalBases": 1, "strikeOuts": 1, "plateAppearances": 3}},
+    {"date": "2026-06-16", "isHome": False, "opponent": {"name": "Tampa Bay Rays"}, "stat": {"hits": 2, "totalBases": 5, "strikeOuts": 0, "plateAppearances": 4}},
+    {"date": "2026-06-15", "isHome": True,  "opponent": {"name": "Toronto Blue Jays"}, "stat": {"hits": 1, "totalBases": 1, "strikeOuts": 1, "plateAppearances": 4}},
+]
+
+
+def test_recent_form_games_and_over_rate():
+    rf = recent_form(FORM_SPLITS, "hits", line=1.5, last_n=5)
+    assert rf["sample"] == 5
+    assert len(rf["games"]) == 5
+    # newest first; values 3,2,0,1,2 vs 1.5 -> over,over,under,under,over
+    assert [g["value"] for g in rf["games"]] == [3, 2, 0, 1, 2]
+    assert [g["over"] for g in rf["games"]] == [True, True, False, False, True]
+    assert rf["over_count"] == 3
+    assert abs(rf["over_rate_vs_current_line"] - 0.6) < 1e-9
+
+
+def test_recent_form_labels_home_and_away():
+    rf = recent_form(FORM_SPLITS, "hits", line=1.5, last_n=3)
+    assert rf["games"][0]["opp"] == "Boston Red Sox"      # isHome True -> no @
+    assert rf["games"][2]["opp"] == "@Tampa Bay Rays"     # away -> @
+
+
+def test_recent_form_empty_is_safe():
+    rf = recent_form([], "hits", line=1.5)
+    assert rf["sample"] == 0
+    assert rf["over_rate_vs_current_line"] is None
+    assert rf["games"] == []
+
+
+def test_splits_summary_home_away_averages():
+    sp = splits_summary(FORM_SPLITS, "hits")
+    # home games: 2026-06-20 (3), 06-19 (2), 06-15 (1) -> avg 2.0 over 3
+    assert sp["home"]["games"] == 3
+    assert abs(sp["home"]["avg"] - 2.0) < 1e-9
+    # away games: 06-18 (0), 06-17 (1), 06-16 (2) -> avg 1.0 over 3
+    assert sp["away"]["games"] == 3
+    assert abs(sp["away"]["avg"] - 1.0) < 1e-9
+
+
+def test_splits_summary_empty_is_safe():
+    sp = splits_summary([], "hits")
+    assert sp["home"] == {"games": 0, "avg": 0.0}
+    assert sp["away"] == {"games": 0, "avg": 0.0}

@@ -66,6 +66,41 @@ def aggregate_hitter_gamelog(stats_json, last_n=None):
     }
 
 
+def recent_form(splits, stat_key, line, last_n=15):
+    """Per-game series (newest first) of `stat_key` vs `line`, with over-rate.
+    `splits` are gamelog splits as returned by fetch_*_gamelog (newest first).
+    Tolerates missing date/opponent/isHome fields."""
+    window = splits[:last_n]
+    games = []
+    for s in window:
+        v = s.get("stat", {}).get(stat_key, 0)
+        opp = (s.get("opponent") or {}).get("name") or ""
+        if opp and not s.get("isHome", True):
+            opp = "@" + opp
+        games.append({"date": s.get("date"), "opp": opp, "value": v, "over": v > line})
+    over_count = sum(1 for g in games if g["over"])
+    vals = [g["value"] for g in games]
+    l5 = vals[:5]
+    return {
+        "stat_key": stat_key,
+        "games": games,
+        "sample": len(games),
+        "over_count": over_count,
+        "over_rate_vs_current_line": round(over_count / len(games), 4) if games else None,
+        "l5_avg": round(sum(l5) / len(l5), 3) if l5 else 0.0,
+        "l15_avg": round(sum(vals) / len(vals), 3) if vals else 0.0,
+    }
+
+
+def splits_summary(splits, stat_key):
+    """Home vs away per-game average of `stat_key`. Defaults missing isHome to home."""
+    home = [s.get("stat", {}).get(stat_key, 0) for s in splits if s.get("isHome", True)]
+    away = [s.get("stat", {}).get(stat_key, 0) for s in splits if not s.get("isHome", True)]
+    def summ(vals):
+        return {"games": len(vals), "avg": round(sum(vals) / len(vals), 3) if vals else 0.0}
+    return {"home": summ(home), "away": summ(away)}
+
+
 def extract_boxscore_stat(boxscore_json, player_id, stat_key, group=None):
     """Return a player's box-score stat. If `group` ('pitching'/'batting') is
     given, only that group is read — required for two-way players where keys like
