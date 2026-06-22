@@ -40,14 +40,14 @@ network without TLS interception.
 
 ## Daily flow
 
-1. **Intake** — put tonight's props in a file, one per line:
-   `Player | Prop | Line | Platform`  (e.g. `Tarik Skubal | Strikeouts | 6.5 | PrizePicks`).
-2. **Assemble** — `edge.pipeline.assemble_focus_set(props, project, context_for)`
-   ties it together: it fetches verified stats (`edge.data.mlb`), projects with
-   `edge.projection.*` (rate × volume → `P(over)`), builds packets with the line
-   withheld, attaches the baseline lean, and pre-ranks to a focus set. Pass it
-   `project`/`context_for` callables that wrap the live fetchers (injected so the
-   orchestration stays testable).
+1. **Scan (auto-source + project)** — `python -m edge.scan` pulls tonight's MLB
+   props from **PrizePicks** (standard lines) and **Underdog**, merges them
+   (keeping cross-book line differences), fetches verified stats from MLB
+   StatsAPI, projects the props it models numerically (Strikeouts, Hits, Total
+   Bases), pre-ranks, and writes a ranked **`focus_set.json`** with the line
+   withheld. Boards that fail are skipped loudly, never silently.
+   - Manual entry still works for one-offs / Sleeper via `edge.intake.parse_props_input`.
+   - Other prop types are sourced + gradeable but not yet auto-projected (no projector).
 3. **Reason** — hand the focus-set packets to **The Edge v3.0**
    (`the-edge-SKILL-v3.0.md`) in a Claude session. It blind-projects, reasons
    MLB-native, refutes itself, and emits Airtable-ready fields.
