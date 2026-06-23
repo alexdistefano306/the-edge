@@ -25,7 +25,10 @@ from edge.data.parks import park_factor
 from edge.sources import merge_boards, dedupe_props
 from edge.live import classify_prop, project_prop
 from edge.board import build_board, board_envelope, PROP_STAT_KEY
-from edge.projection.context import opp_k_factor, opp_pitcher_factor
+from edge.projection.context import (
+    opp_k_factor, opp_pitcher_factor, shrink,
+    LEAGUE_K_PCT, LEAGUE_HITS_PER_PA, LEAGUE_TB_PER_PA, PSEUDO_PA, PSEUDO_BF,
+)
 
 SEASON = 2026
 DEFAULT_EXPECTED_IP = 5.5
@@ -68,14 +71,14 @@ def make_enricher(season=SEASON):
             date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         try:
             for g in fetch_schedule(date_str):
-                for team, opp, opp_pitcher in (
-                    (g.get("home_team"), g.get("away_team"), g.get("away_pitcher")),
-                    (g.get("away_team"), g.get("home_team"), g.get("home_pitcher")),
+                for team, opp, own_pitcher, opp_pitcher in (
+                    (g.get("home_team"), g.get("away_team"), g.get("home_pitcher"), g.get("away_pitcher")),
+                    (g.get("away_team"), g.get("home_team"), g.get("away_pitcher"), g.get("home_pitcher")),
                 ):
                     if team:
                         sched["by_team"][team.lower()] = {
-                            "game_pk": g.get("game_pk"), "venue": g.get("venue"),
-                            "opponent": opp, "opp_pitcher": opp_pitcher or {},
+                            "game_pk": g.get("game_pk"), "venue": g.get("venue"), "opponent": opp,
+                            "own_pitcher": own_pitcher or {}, "opp_pitcher": opp_pitcher or {},
                         }
         except Exception as e:
             print(f"  schedule fetch failed: {type(e).__name__} — opponent/weather skipped this run")
@@ -145,7 +148,29 @@ def make_enricher(season=SEASON):
                 agg = aggregate_pitcher_gamelog(data)
                 if not agg.get("k_pct"):
                     return {"skip_reason": "insufficient_history"}
-                stats = {"k_pct": agg["k_pct"], "expected_ip": agg.get("avg_ip") or DEFAULT_EXPECTED_IP}
+
+                # Gate K props to the confirmed probable starter. If the schedule
+                # names a starter for this team and it isn't this player, it's a
+                # reliever / not starting today — a K prop on them is noise.
+                own = team_info.get("own_pitcher") or {}
+                own_name = str(own.get("fullName") or "").strip().lower()
+                confirmed_starter = (bool(own.get("id")) and own.get("id") == pid) \
+                    or (own_name and own_name == prop["player"].strip().lower())
+                if own.get("id") and not confirmed_starter:
+                    return {"skip_reason": "not_probable_starter"}
+
+                # Expected innings: starts-only average (never relief-diluted),
+                # floored so one short start can't tank it; baseline if unconfirmed.
+                if agg.get("starts") and agg.get("avg_ip_starts"):
+                    expected_ip, ip_source = max(agg["avg_ip_starts"], 4.0), "starts_avg"
+                elif confirmed_starter:
+                    expected_ip, ip_source = DEFAULT_EXPECTED_IP, "starter_baseline"
+                else:
+                    expected_ip, ip_source = (agg.get("avg_ip") or DEFAULT_EXPECTED_IP), "naive_avg"
+                    gaps.append("starter_unconfirmed")
+
+                k_pct = shrink(agg["k_pct"], agg.get("bf"), LEAGUE_K_PCT, PSEUDO_BF)
+                stats = {"k_pct": k_pct, "expected_ip": expected_ip}
                 opp_team = prop.get("opponent") or team_info.get("opponent")
                 th = _team_k_obp(opp_team)
                 if th.get("k_pct"):
@@ -156,16 +181,20 @@ def make_enricher(season=SEASON):
                                         "opp_obp": th.get("obp"), "k_factor": round(stats["opp_k_factor"], 3)}
                 else:
                     gaps.append("opponent")
-                inputs = {"model": "pitcher_k", "season": season, "k_pct": round(agg["k_pct"], 4),
-                          "expected_ip": round(stats["expected_ip"], 2), "games_sampled": agg["games"],
+                inputs = {"model": "pitcher_k", "season": season,
+                          "k_pct": round(k_pct, 4), "k_pct_raw": round(agg["k_pct"], 4),
+                          "expected_ip": round(expected_ip, 2), "expected_ip_source": ip_source,
+                          "starter_confirmed": confirmed_starter, "games_sampled": agg["games"],
                           "opp_k_factor": round(stats.get("opp_k_factor", 1.0), 3)}
             else:
                 data = fetch_hitter_gamelog(pid, season)
                 splits = (data.get("stats") or [{}])[0].get("splits", [])
                 agg = aggregate_hitter_gamelog(data)
-                rate = agg["hits_per_pa"] if prop_type == "Hits" else agg["tb_per_pa"]
-                if not rate:
+                rate_raw = agg["hits_per_pa"] if prop_type == "Hits" else agg["tb_per_pa"]
+                if not rate_raw:
                     return {"skip_reason": "insufficient_history"}
+                prior = LEAGUE_HITS_PER_PA if prop_type == "Hits" else LEAGUE_TB_PER_PA
+                rate = shrink(rate_raw, agg.get("pa"), prior, PSEUDO_PA)
                 stats = {"per_pa_rate": rate, "park_factor": park}
                 starter = team_info.get("opp_pitcher") or {}
                 baa = _starter_baa(starter.get("id"))
@@ -175,7 +204,8 @@ def make_enricher(season=SEASON):
                                         "pitcher_factor": round(stats["opp_pitcher_factor"], 3)}
                 else:
                     gaps.append("opponent")
-                inputs = {"model": "hitter_per_pa", "season": season, "per_pa_rate": round(rate, 4),
+                inputs = {"model": "hitter_per_pa", "season": season,
+                          "per_pa_rate": round(rate, 4), "per_pa_rate_raw": round(rate_raw, 4),
                           "expected_pa": 4.3, "park_factor": park, "games_sampled": agg["games"],
                           "opp_pitcher_factor": round(stats.get("opp_pitcher_factor", 1.0), 3)}
 
