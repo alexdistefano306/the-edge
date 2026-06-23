@@ -33,18 +33,14 @@ jobs:
       - name: Run the scan (writes board.json)
         run: python -m edge.scan
 
-      - name: Set up Node (for the Vercel CLI publish)
+      - name: Set up Node (for the Blob publish)
         uses: actions/setup-node@v4
         with:
           node-version: "20"
 
       - name: Publish board.json to Vercel Blob
         env:
-          RW_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: |
-          npm i -g vercel@latest
-          vercel blob put board.json \
-            --pathname board.json \
-            --access public \
-            --allow-overwrite \
-            --rw-token "$RW_TOKEN"
+          npm i @vercel/blob --no-save
+          node scripts/publish-blob.mjs
