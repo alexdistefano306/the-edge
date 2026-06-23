@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { leanColor, fmtProb, fmtPct, skipReasonLabel } from "@/lib/format";
+import { leanColor, fmtProb, fmtPct, signedEdge, fmtSigned, skipReasonLabel } from "@/lib/format";
 
 describe("format", () => {
   it("leanColor maps direction to one calm accent", () => {
@@ -15,6 +15,17 @@ describe("format", () => {
   it("fmtPct renders a rounded percent, dash for null", () => {
     expect(fmtPct(0.667)).toBe("67%");
     expect(fmtPct(null)).toBe("—");
+  });
+  it("signedEdge maps prob to a coin-flip-relative edge", () => {
+    expect(signedEdge(0.88)).toBe(76);
+    expect(signedEdge(0.08)).toBe(-84);
+    expect(signedEdge(0.5)).toBe(0);
+    expect(signedEdge(null)).toBe(null);
+  });
+  it("fmtSigned prefixes positives with +", () => {
+    expect(fmtSigned(76)).toBe("+76%");
+    expect(fmtSigned(-84)).toBe("-84%");
+    expect(fmtSigned(null)).toBe("—");
   });
   it("skipReasonLabel humanizes known codes and passes through unknown", () => {
     expect(skipReasonLabel("player_id_unresolved")).toBe("No MLB StatsAPI match");

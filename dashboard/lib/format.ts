@@ -16,6 +16,17 @@ export function fmtPct(p: number | null | undefined, digits = 0): string {
   return `${(p * 100).toFixed(digits)}%`;
 }
 
+/** Coin-flip-relative edge: 0.5 -> 0, 0.88 -> +76, 0.08 -> -84. */
+export function signedEdge(probOver: number | null | undefined): number | null {
+  if (probOver == null) return null;
+  return Math.round((probOver - 0.5) * 200);
+}
+
+export function fmtSigned(n: number | null): string {
+  if (n == null) return "—";
+  return `${n > 0 ? "+" : ""}${n}%`;
+}
+
 const SKIP: Record<string, string> = {
   player_id_unresolved: "No MLB StatsAPI match",
   no_projector: "No model for this prop yet",

@@ -3,11 +3,12 @@ import { useMemo, useState } from "react";
 import type { Board } from "@/lib/types";
 import { EMPTY_FILTERS, filterProps, sortProps, type FilterState, type SortKey } from "@/lib/filters";
 import { Header } from "./Header";
-import { SummaryBar } from "./SummaryBar";
+import { MetricStrip } from "./MetricStrip";
 import { ViewToggle, type View } from "./ViewToggle";
 import { Filters } from "./Filters";
 import { PropTable } from "./PropTable";
-import { DrillDown } from "./DrillDown";
+import { FeaturedProp } from "./FeaturedProp";
+import { MatchupPanel } from "./MatchupPanel";
 
 export function DashboardShell({ board }: { board: Board }) {
   const [view, setView] = useState<View>("focus");
@@ -28,14 +29,17 @@ export function DashboardShell({ board }: { board: Board }) {
   );
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-8">
+    <main className="mx-auto max-w-7xl px-4 py-6">
       <Header board={board} exportProps={focusProps} />
-      <div className="mb-5"><SummaryBar counts={board.source_counts} /></div>
+      <div className="mb-4"><MetricStrip board={board} /></div>
       <ViewToggle view={view} onChange={setView} boardCount={board.props.length} />
       {view === "board" && <Filters all={board.props} value={filters} onChange={setFilters} />}
-      <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-[1fr_minmax(380px,440px)]">
-        <PropTable props={rows} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
-        <DrillDown prop={selected} />
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[300px_minmax(0,1fr)_300px]">
+        <div className="lg:max-h-[74vh] lg:overflow-y-auto">
+          <PropTable props={rows} selectedId={selected?.id ?? null} onSelect={setSelectedId} />
+        </div>
+        <FeaturedProp prop={selected} />
+        <MatchupPanel prop={selected} />
       </div>
     </main>
   );
