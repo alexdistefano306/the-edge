@@ -1,9 +1,9 @@
 """edge.scan — the daily front-half, one command.
 
 Sources tonight's MLB props from the DFS boards, pulls verified stats from MLB
-StatsAPI, projects and enriches the props we model numerically, and writes a full
-annotated `board.json` (every prop) plus a focus subset `focus_set.json` (line
-withheld) for The Edge v3.0 to reason over. Reasoning + logging is the next step.
+StatsAPI, projects and enriches the props we model numerically (opponent- and
+weather-aware), and writes a full annotated `board.json` (every prop) plus a focus
+subset `focus_set.json` (line withheld) for The Edge v3.0 to reason over.
 
 Run:  python -m edge.scan            # writes board.json + focus_set.json
       python -m edge.scan --publish  # also uploads board.json to Vercel Blob
@@ -19,11 +19,13 @@ from edge.data.mlb import (
     fetch_player_id, fetch_pitcher_gamelog, fetch_hitter_gamelog,
     aggregate_pitcher_gamelog, aggregate_hitter_gamelog,
     recent_form, splits_summary,
+    fetch_schedule, fetch_team_id, fetch_team_hitting, fetch_pitcher_season_baa, fetch_game_weather,
 )
 from edge.data.parks import park_factor
 from edge.sources import merge_boards, dedupe_props
 from edge.live import classify_prop, project_prop
 from edge.board import build_board, board_envelope, PROP_STAT_KEY
+from edge.projection.context import opp_k_factor, opp_pitcher_factor
 
 SEASON = 2026
 DEFAULT_EXPECTED_IP = 5.5
@@ -48,9 +50,72 @@ def collect_props():
 
 
 def make_enricher(season=SEASON):
-    """Return enrich(prop): fetch the player's log once, project, and enrich.
-    Returns the projectable dict or {'skip_reason': ...}. Caches player-id lookups."""
-    id_cache = {}
+    """Return enrich(prop): fetch the player's log once, project (opponent- and
+    weather-aware), and enrich. Returns the projectable dict or {'skip_reason': ...}.
+    Opponent/weather lookups are cached and fail soft — a miss leaves the matchup
+    factor neutral (1.0) and records a data gap rather than breaking the run."""
+    id_cache, team_id_cache, team_hit_cache, baa_cache, weather_cache = {}, {}, {}, {}, {}
+    sched = {"loaded": False, "by_team": {}}
+
+    def _load_schedule():
+        if sched["loaded"]:
+            return
+        sched["loaded"] = True
+        try:
+            from zoneinfo import ZoneInfo
+            date_str = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        except Exception:
+            date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        try:
+            for g in fetch_schedule(date_str):
+                for team, opp, opp_pitcher in (
+                    (g.get("home_team"), g.get("away_team"), g.get("away_pitcher")),
+                    (g.get("away_team"), g.get("home_team"), g.get("home_pitcher")),
+                ):
+                    if team:
+                        sched["by_team"][team.lower()] = {
+                            "game_pk": g.get("game_pk"), "venue": g.get("venue"),
+                            "opponent": opp, "opp_pitcher": opp_pitcher or {},
+                        }
+        except Exception as e:
+            print(f"  schedule fetch failed: {type(e).__name__} — opponent/weather skipped this run")
+
+    def _team_k_obp(team_name):
+        if not team_name:
+            return {}
+        key = team_name.lower()
+        if key not in team_hit_cache:
+            team_hit_cache[key] = {}
+            try:
+                if key not in team_id_cache:
+                    team_id_cache[key] = fetch_team_id(team_name)
+                if team_id_cache[key]:
+                    team_hit_cache[key] = fetch_team_hitting(team_id_cache[key], season)
+            except Exception:
+                pass
+        return team_hit_cache[key]
+
+    def _starter_baa(pid):
+        if not pid:
+            return None
+        if pid not in baa_cache:
+            baa_cache[pid] = None
+            try:
+                baa_cache[pid] = fetch_pitcher_season_baa(pid, season)
+            except Exception:
+                pass
+        return baa_cache[pid]
+
+    def _weather(game_pk):
+        if not game_pk:
+            return {}
+        if game_pk not in weather_cache:
+            weather_cache[game_pk] = {}
+            try:
+                weather_cache[game_pk] = fetch_game_weather(game_pk)
+            except Exception:
+                pass
+        return weather_cache[game_pk]
 
     def enrich(prop):
         prop_type = prop["prop_type"]
@@ -67,7 +132,13 @@ def make_enricher(season=SEASON):
         if not pid:
             return {"skip_reason": "player_id_unresolved"}
         try:
+            _load_schedule()
+            team_info = sched["by_team"].get(str(prop.get("team") or "").lower(), {})
+            venue = prop.get("venue") or team_info.get("venue")
+            park = park_factor(venue)
+            gaps, opponent_context = [], None
             role = classify_prop(prop_type)
+
             if role == "pitcher":
                 data = fetch_pitcher_gamelog(pid, season)
                 splits = (data.get("stats") or [{}])[0].get("splits", [])
@@ -75,8 +146,19 @@ def make_enricher(season=SEASON):
                 if not agg.get("k_pct"):
                     return {"skip_reason": "insufficient_history"}
                 stats = {"k_pct": agg["k_pct"], "expected_ip": agg.get("avg_ip") or DEFAULT_EXPECTED_IP}
+                opp_team = prop.get("opponent") or team_info.get("opponent")
+                th = _team_k_obp(opp_team)
+                if th.get("k_pct"):
+                    stats["opp_k_factor"] = opp_k_factor(th["k_pct"])
+                    if th.get("obp"):
+                        stats["opp_obp"] = th["obp"]
+                    opponent_context = {"opp_team": opp_team, "opp_k_pct": round(th["k_pct"], 4),
+                                        "opp_obp": th.get("obp"), "k_factor": round(stats["opp_k_factor"], 3)}
+                else:
+                    gaps.append("opponent")
                 inputs = {"model": "pitcher_k", "season": season, "k_pct": round(agg["k_pct"], 4),
-                          "expected_ip": round(stats["expected_ip"], 2), "games_sampled": agg["games"]}
+                          "expected_ip": round(stats["expected_ip"], 2), "games_sampled": agg["games"],
+                          "opp_k_factor": round(stats.get("opp_k_factor", 1.0), 3)}
             else:
                 data = fetch_hitter_gamelog(pid, season)
                 splits = (data.get("stats") or [{}])[0].get("splits", [])
@@ -84,20 +166,36 @@ def make_enricher(season=SEASON):
                 rate = agg["hits_per_pa"] if prop_type == "Hits" else agg["tb_per_pa"]
                 if not rate:
                     return {"skip_reason": "insufficient_history"}
-                park = park_factor(prop.get("venue"))
                 stats = {"per_pa_rate": rate, "park_factor": park}
+                starter = team_info.get("opp_pitcher") or {}
+                baa = _starter_baa(starter.get("id"))
+                if baa:
+                    stats["opp_pitcher_factor"] = opp_pitcher_factor(baa)
+                    opponent_context = {"opp_starter": starter.get("fullName"), "opp_starter_baa": baa,
+                                        "pitcher_factor": round(stats["opp_pitcher_factor"], 3)}
+                else:
+                    gaps.append("opponent")
                 inputs = {"model": "hitter_per_pa", "season": season, "per_pa_rate": round(rate, 4),
-                          "expected_pa": 4.3, "park_factor": park, "games_sampled": agg["games"]}
+                          "expected_pa": 4.3, "park_factor": park, "games_sampled": agg["games"],
+                          "opp_pitcher_factor": round(stats.get("opp_pitcher_factor", 1.0), 3)}
+
             projection = project_prop(prop, stats)
             if projection is None:
                 return {"skip_reason": "no_projector"}
+
+            weather = _weather(team_info.get("game_pk"))
+            if not weather:
+                gaps.append("weather")
+            conditions = {"venue": venue, "park_factor": park, "weather": weather or None}
+
             return {
                 "projection": projection,
                 "inputs": inputs,
                 "recent_form": recent_form(splits, stat_key, prop["line"]),
                 "splits": splits_summary(splits, stat_key),
-                "context": {"venue": prop.get("venue"), "park_factor": park_factor(prop.get("venue"))},
-                "data_gaps": [] if prop.get("opponent") else ["opponent"],
+                "opponent_context": opponent_context,
+                "conditions": conditions,
+                "data_gaps": gaps,
             }
         except Exception as e:
             print(f"  enrich failed for {prop['player']} {prop_type}: {type(e).__name__}")
@@ -149,6 +247,7 @@ def _to_reasoning_packet(entry):
             "player": entry["player"], "team": entry["team"], "opponent": entry["opponent"],
             "prop_type": entry["prop_type"], "projection": entry["projection"],
             "recent_form": entry["recent_form"], "splits": entry["splits"],
+            "opponent_context": entry["opponent_context"], "conditions": entry["conditions"],
             "inputs": entry["inputs"], "data_gaps": entry["data_gaps"],
         },
         "meta": {"line": entry["line"], "platform": entry["book"], "player_id": entry["player_id"]},
