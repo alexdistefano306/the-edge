@@ -1,0 +1,50 @@
+name: scan
+
+# Cloud scan — runs the Edge front-half and publishes board.json to Vercel Blob,
+# so the dashboard updates with no computer involved. Underdog + MLB StatsAPI work
+# from GitHub's runners; PrizePicks is bot-blocked on datacenter IPs and is skipped
+# loudly until the BrightData proxy is wired (follow-up).
+
+on:
+  schedule:
+    # Every 2 hours (UTC). Several refreshes a day; tune the cadence here.
+    - cron: "0 */2 * * *"
+  workflow_dispatch: {}   # manual run + the dashboard's Scan button (via the API)
+
+concurrency:
+  group: edge-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Run the scan (writes board.json)
+        run: python -m edge.scan
+
+      - name: Set up Node (for the Vercel CLI publish)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Publish board.json to Vercel Blob
+        env:
+          RW_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          npm i -g vercel@latest
+          vercel blob put board.json \
+            --pathname board.json \
+            --access public \
+            --allow-overwrite \
+            --rw-token "$RW_TOKEN"
