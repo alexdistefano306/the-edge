@@ -68,6 +68,24 @@ def test_aggregate_hitter_per_pa_rates():
     agg = aggregate_hitter_gamelog(HITTER_LOG_JSON)
     # hits=3, PA=8 -> 0.375 hits/PA
     assert math.isclose(agg["hits_per_pa"], 3 / 8, rel_tol=1e-6)
+    assert agg["pa"] == 8
+
+
+PITCHER_LOG_STARTS = {"stats": [{"splits": [
+    {"stat": {"strikeOuts": 7, "battersFaced": 24, "inningsPitched": "6.0", "gamesStarted": 1}},
+    {"stat": {"strikeOuts": 2, "battersFaced": 6, "inningsPitched": "1.1", "gamesStarted": 0}},
+    {"stat": {"strikeOuts": 8, "battersFaced": 25, "inningsPitched": "5.2", "gamesStarted": 1}},
+]}]}
+
+
+def test_aggregate_pitcher_starts_vs_naive_ip():
+    agg = aggregate_pitcher_gamelog(PITCHER_LOG_STARTS)
+    assert agg["starts"] == 2
+    assert agg["bf"] == 55
+    # starts-only IP ignores the 1.1 relief outing: (6.0 + 5.667) / 2 = 5.833
+    assert math.isclose(agg["avg_ip_starts"], (6.0 + (5 + 2 / 3)) / 2, rel_tol=1e-6)
+    # naive avg drags it down with the relief game: (6 + 1.333 + 5.667) / 3 = 4.333
+    assert math.isclose(agg["avg_ip"], (6.0 + (1 + 1 / 3) + (5 + 2 / 3)) / 3, rel_tol=1e-6)
 
 
 def test_extract_boxscore_pitching_stat():

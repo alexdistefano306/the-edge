@@ -28,3 +28,21 @@ def opp_pitcher_factor(starter_baa, league_baa=LEAGUE_BAA):
     if not starter_baa or not league_baa:
         return 1.0
     return _clamp(starter_baa / league_baa)
+
+
+# --- small-sample shrinkage -------------------------------------------------
+# Regress a noisy small-sample rate toward a league prior, weighted by how much
+# the player has actually done. Stops a 4-game hot streak from posting a 93% lean;
+# a full-season sample is barely moved.
+LEAGUE_HITS_PER_PA = 0.21
+LEAGUE_TB_PER_PA = 0.36
+PSEUDO_PA = 30    # ~a week of plate appearances of regression for hitter rates
+PSEUDO_BF = 40    # ~1.5 starts of batters faced for pitcher K%
+
+
+def shrink(observed, n, prior, pseudo):
+    """Regress `observed` toward `prior`. `n` and `pseudo` share a unit (plate
+    appearances or batters faced). Large n -> ~observed; tiny/zero n -> ~prior."""
+    if not n or n <= 0:
+        return prior
+    return (observed * n + prior * pseudo) / (n + pseudo)

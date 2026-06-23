@@ -44,11 +44,16 @@ def aggregate_pitcher_gamelog(stats_json, last_n=None):
     bf = sum(s["stat"].get("battersFaced", 0) for s in splits)
     pitches = [s["stat"].get("numberOfPitches", 0) for s in splits]
     ips = [_ip_to_float(s["stat"].get("inningsPitched", 0)) for s in splits]
+    start_ips = [_ip_to_float(s["stat"].get("inningsPitched", 0))
+                 for s in splits if s["stat"].get("gamesStarted")]
     return {
         "games": len(splits),
         "k_pct": (k / bf) if bf else 0.0,
+        "bf": bf,
         "avg_pitches": (sum(pitches) / len(pitches)) if pitches else 0.0,
         "avg_ip": (sum(ips) / len(ips)) if ips else 0.0,
+        "starts": len(start_ips),
+        "avg_ip_starts": (sum(start_ips) / len(start_ips)) if start_ips else 0.0,
     }
 
 
@@ -61,6 +66,7 @@ def aggregate_hitter_gamelog(stats_json, last_n=None):
     tb = sum(s["stat"].get("totalBases", 0) for s in splits)
     return {
         "games": len(splits),
+        "pa": pa,
         "hits_per_pa": (hits / pa) if pa else 0.0,
         "tb_per_pa": (tb / pa) if pa else 0.0,
     }
