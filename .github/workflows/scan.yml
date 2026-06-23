@@ -2,13 +2,16 @@ name: scan
 
 # Cloud scan — runs the Edge front-half and publishes board.json to Vercel Blob,
 # so the dashboard updates with no computer involved. Underdog + MLB StatsAPI work
-# from GitHub's runners; PrizePicks is bot-blocked on datacenter IPs and is skipped
-# loudly until the BrightData proxy is wired (follow-up).
+# from GitHub's runners; PrizePicks is usually reachable too but can be bot-blocked
+# on some datacenter IPs (skipped loudly when it is). Each run also archives a slim
+# line snapshot to Blob (lines/<timestamp>.json) for line-movement history.
 
 on:
   schedule:
-    # Every 2 hours (UTC). Several refreshes a day; tune the cadence here.
-    - cron: "0 */2 * * *"
+    # Hourly across the active window (13:00–04:00 UTC ≈ 9am–midnight ET).
+    # ~16 runs/day keeps us inside GitHub's free 2,000 private-repo minutes/month.
+    # Want tighter (every 15–30 min)? Make the repo public for unlimited minutes.
+    - cron: "0 13-23,0-4 * * *"
   workflow_dispatch: {}   # manual run + the dashboard's Scan button (via the API)
 
 concurrency:
@@ -20,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -34,11 +37,11 @@ jobs:
         run: python -m edge.scan
 
       - name: Set up Node (for the Blob publish)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "20"
 
-      - name: Publish board.json to Vercel Blob
+      - name: Publish board.json + archive line snapshot
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: |
