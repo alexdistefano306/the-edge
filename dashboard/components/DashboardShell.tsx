@@ -10,7 +10,7 @@ import { PropTable } from "./PropTable";
 import { FeaturedProp } from "./FeaturedProp";
 import { MatchupPanel } from "./MatchupPanel";
 
-export function DashboardShell({ board }: { board: Board }) {
+export function DashboardShell({ board, live }: { board: Board; live: boolean }) {
   const [view, setView] = useState<View>("focus");
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -30,7 +30,7 @@ export function DashboardShell({ board }: { board: Board }) {
 
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
-      <Header board={board} exportProps={focusProps} />
+      <Header board={board} exportProps={focusProps} live={live} />
       <div className="mb-4"><MetricStrip board={board} /></div>
       <ViewToggle view={view} onChange={setView} boardCount={board.props.length} />
       {view === "board" && <Filters all={board.props} value={filters} onChange={setFilters} />}
