@@ -101,6 +101,60 @@ def splits_summary(splits, stat_key):
     return {"home": summ(home), "away": summ(away)}
 
 
+def _to_float(v):
+    """MLB stat strings like '.318' / '0.318' -> float; None/'' / junk -> None."""
+    if v in (None, "", "-.--", ".---"):
+        return None
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_team_hitting(stats_json):
+    """Opponent lineup context from a team season-hitting payload:
+    {'k_pct': strikeouts/PA, 'obp': on-base pct}. Missing keys are omitted."""
+    sp = _splits(stats_json)
+    if not sp:
+        return {}
+    s = sp[0].get("stat", {})
+    out = {}
+    pa, ks = s.get("plateAppearances", 0), s.get("strikeOuts", 0)
+    if pa:
+        out["k_pct"] = ks / pa
+    obp = _to_float(s.get("obp"))
+    if obp is not None:
+        out["obp"] = obp
+    return out
+
+
+def parse_pitcher_season_baa(stats_json):
+    """Opposing-starter quality: batting average against (BAA) from a season
+    pitching payload. Returns a float, or None when unavailable."""
+    sp = _splits(stats_json)
+    if not sp:
+        return None
+    return _to_float(sp[0].get("stat", {}).get("avg"))
+
+
+def parse_game_weather(feed_json):
+    """Weather from a game feed's gameData.weather: {'condition','temp_f','wind'}.
+    Empty dict when the feed has no weather yet (it populates near game time)."""
+    w = (feed_json.get("gameData", {}) or {}).get("weather", {}) or {}
+    out = {}
+    if w.get("condition"):
+        out["condition"] = w["condition"]
+    temp = w.get("temp")
+    if temp not in (None, ""):
+        try:
+            out["temp_f"] = int(temp)
+        except (TypeError, ValueError):
+            out["temp_f"] = temp
+    if w.get("wind"):
+        out["wind"] = w["wind"]
+    return out
+
+
 def extract_boxscore_stat(boxscore_json, player_id, stat_key, group=None):
     """Return a player's box-score stat. If `group` ('pitching'/'batting') is
     given, only that group is read — required for two-way players where keys like
@@ -194,3 +248,39 @@ def fetch_player_id(name, team=None):
                 return p.get("id")
     active = next((p for p in people if p.get("active")), people[0])
     return active.get("id")
+
+
+# ---- Phase D live fetchers (opponent + weather; smoke-tested manually) -----
+
+
+def fetch_team_id(team_name, sport_id=1):
+    """Resolve a team name/abbr to its MLB team id."""
+    r = requests.get(f"{BASE}/teams", params={"sportId": sport_id}, timeout=TIMEOUT)
+    r.raise_for_status()
+    t = str(team_name).strip().lower()
+    for tm in r.json().get("teams", []):
+        names = (str(tm.get("name") or "").lower(), str(tm.get("teamName") or "").lower(),
+                 str(tm.get("abbreviation") or "").lower(), str(tm.get("shortName") or "").lower())
+        if t in names:
+            return tm.get("id")
+    return None
+
+
+def fetch_team_hitting(team_id, season):
+    r = requests.get(f"{BASE}/teams/{team_id}/stats",
+                     params={"stats": "season", "group": "hitting", "season": season}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_team_hitting(r.json())
+
+
+def fetch_pitcher_season_baa(player_id, season):
+    r = requests.get(f"{BASE}/people/{player_id}/stats",
+                     params={"stats": "season", "group": "pitching", "season": season}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_pitcher_season_baa(r.json())
+
+
+def fetch_game_weather(game_pk):
+    r = requests.get(f"{BASE}/game/{game_pk}/feed/live", timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_game_weather(r.json())

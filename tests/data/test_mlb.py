@@ -159,3 +159,33 @@ def test_splits_summary_empty_is_safe():
     sp = splits_summary([], "hits")
     assert sp["home"] == {"games": 0, "avg": 0.0}
     assert sp["away"] == {"games": 0, "avg": 0.0}
+
+
+from edge.data.mlb import parse_team_hitting, parse_pitcher_season_baa, parse_game_weather
+
+TEAM_HITTING = {"stats": [{"splits": [{"stat": {"strikeOuts": 1188, "plateAppearances": 5400, "obp": ".318"}}]}]}
+PITCHER_SEASON = {"stats": [{"splits": [{"stat": {"avg": ".231", "era": "3.10"}}]}]}
+GAME_FEED = {"gameData": {"weather": {"condition": "Clear", "temp": "74", "wind": "8 mph, Out To RF"}}}
+
+
+def test_parse_team_hitting_k_pct_and_obp():
+    t = parse_team_hitting(TEAM_HITTING)
+    assert math.isclose(t["k_pct"], 1188 / 5400, rel_tol=1e-9)  # = 0.22
+    assert math.isclose(t["obp"], 0.318, rel_tol=1e-9)
+
+
+def test_parse_team_hitting_empty_safe():
+    assert parse_team_hitting({"stats": [{"splits": []}]}) == {}
+
+
+def test_parse_pitcher_season_baa():
+    assert parse_pitcher_season_baa(PITCHER_SEASON) == 0.231
+    assert parse_pitcher_season_baa({"stats": [{"splits": []}]}) is None
+
+
+def test_parse_game_weather():
+    w = parse_game_weather(GAME_FEED)
+    assert w["condition"] == "Clear"
+    assert w["temp_f"] == 74
+    assert w["wind"] == "8 mph, Out To RF"
+    assert parse_game_weather({}) == {}
