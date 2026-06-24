@@ -80,7 +80,7 @@ def edge_block(prop, prob_over):
     return {"my_p": round(my_p, 4), "side": side, "best": best, "by_platform": by_platform}
 
 
-def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
+def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, edge=None):
     """One board.json prop entry. Projectable entries carry the rating + inputs;
     others carry only a skip_reason. Reserves slots for later-phase data."""
     base = {
@@ -97,7 +97,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
     if "projection" not in enriched:
         base.update({
             "projectable": False, "in_focus": False, "rank": None, "prerank_score": None,
-            "projection": None, "inputs": None, "recent_form": None, "splits": None,
+            "projection": None, "edge": None, "inputs": None, "recent_form": None, "splits": None,
             "opponent_context": None, "conditions": None, "line_history": [],
             "data_gaps": [], "skip_reason": enriched.get("skip_reason", "not_projectable"),
         })
@@ -107,6 +107,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
     base.update({
         "projectable": True, "in_focus": in_focus, "rank": rank, "prerank_score": prerank,
         "projection": proj,
+        "edge": edge,
         "inputs": enriched["inputs"],
         "recent_form": enriched.get("recent_form"),
         "splits": enriched.get("splits"),
@@ -120,20 +121,24 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
 
 
 def build_board(props, enrich, top_n=15):
-    """Build all board entries. Every prop is kept. Projectable props are ranked
-    by pre-rank score (rank 1..k); the top `top_n` get in_focus=True. Returns the
-    ranked projectable entries first, then the unprojectable ones in input order."""
+    """Build all board entries. Every prop is kept. Projectable props are ranked by
+    best available edge (prerank score breaks ties); the top `top_n` get in_focus.
+    Props whose leaned side has no price sort below priced ones, above unprojectable."""
     scored, skipped = [], []
     for prop in props:
         e = enrich(prop)
         if "projection" not in e:
             skipped.append(build_board_entry(prop, e))
             continue
-        score = prerank_score(e["projection"]["prob_over"], e["projection"]["variance_class"])
-        scored.append((score, prop, e))
-    scored.sort(key=lambda t: t[0], reverse=True)
-    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n), prerank=round(score, 4))
-              for i, (score, prop, e) in enumerate(scored, start=1)]
+        prob_over = e["projection"]["prob_over"]
+        eb = edge_block(prop, prob_over)
+        prerank = prerank_score(prob_over, e["projection"]["variance_class"])
+        best_edge = eb["best"]["edge"] if eb["best"] else -999.0
+        scored.append((best_edge, prerank, prop, e, eb))
+    scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
+    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n),
+                                prerank=round(pr, 4), edge=eb)
+              for i, (be, pr, prop, e, eb) in enumerate(scored, start=1)]
     return ranked + skipped
 
 

@@ -148,3 +148,34 @@ def test_edge_block_none_when_leaned_side_unpriced():
     eb = edge_block(prop, 0.62)            # leans OVER but no over odds
     assert eb["best"] is None
     assert eb["by_platform"] == {}
+
+
+def test_entry_carries_edge_block():
+    edge = {"my_p": 0.82, "side": "over",
+            "best": {"platform": "Underdog", "breakeven": 0.55, "edge": 0.27},
+            "by_platform": {"Underdog": {"breakeven": 0.55, "edge": 0.27}}}
+    e = build_board_entry(PROP, ENRICHED, rank=1, in_focus=True, prerank=0.1, edge=edge)
+    assert e["edge"]["best"]["edge"] == 0.27
+
+
+def test_unprojectable_entry_has_null_edge():
+    e = build_board_entry(PROP, {"skip_reason": "player_id_unresolved"})
+    assert e["edge"] is None
+
+
+def test_build_board_ranks_by_best_edge():
+    props = [
+        {"player": "Lo", "prop_type": "Hits", "line": 1.5,
+         "platforms": ["PrizePicks"], "odds_by_platform": {"PrizePicks": None}},
+        {"player": "Hi", "prop_type": "Hits", "line": 1.5,
+         "platforms": ["PrizePicks"], "odds_by_platform": {"PrizePicks": None}},
+    ]
+    E = {"inputs": {}, "recent_form": {}, "splits": {}, "context": {}, "data_gaps": []}
+    em = {"Lo": {**E, "projection": {"mu": 1, "prob_over": 0.58, "variance_class": "stable"}},
+          "Hi": {**E, "projection": {"mu": 1, "prob_over": 0.70, "variance_class": "stable"}}}
+    entries = build_board(props, lambda p: em[p["player"]], top_n=1)
+    bp = {e["player"]: e for e in entries}
+    # both PP-flat (0.5493); Hi has the bigger edge -> rank 1, in focus
+    assert bp["Hi"]["rank"] == 1 and bp["Hi"]["in_focus"] is True
+    assert bp["Lo"]["rank"] == 2 and bp["Lo"]["in_focus"] is False
+    assert bp["Hi"]["edge"]["best"]["edge"] == pytest.approx(0.1507, abs=1e-3)
