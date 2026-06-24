@@ -94,3 +94,57 @@ def test_board_envelope_wraps_entries_with_metadata():
     assert env["season"] == 2026
     assert env["source_counts"]["merged_deduped"] == 12
     assert env["props"] == entries
+
+
+import pytest
+from edge.board import edge_block
+
+
+def test_edge_block_underdog_over_uses_higher_side():
+    prop = {"player": "x", "prop_type": "Strikeouts", "line": 6.5, "platform": "Underdog",
+            "odds": {"over": {"american": -157, "multiplier": 0.82},
+                     "under": {"american": 115, "multiplier": 1.03}}}
+    eb = edge_block(prop, 0.62)            # prob_over .62 -> OVER, my_p = .62
+    assert eb["side"] == "over"
+    assert eb["my_p"] == 0.62
+    assert eb["best"]["platform"] == "Underdog"
+    assert eb["best"]["breakeven"] == pytest.approx(0.6519, abs=1e-3)   # 1/(1.8708*0.82)
+    assert eb["best"]["edge"] == pytest.approx(-0.0319, abs=1e-3)
+
+
+def test_edge_block_prizepicks_is_flat():
+    prop = {"player": "x", "prop_type": "Hits", "line": 1.5, "platform": "PrizePicks", "odds": None}
+    eb = edge_block(prop, 0.62)
+    assert eb["best"]["platform"] == "PrizePicks"
+    assert eb["best"]["breakeven"] == pytest.approx(0.5493, abs=1e-3)
+    assert eb["best"]["edge"] == pytest.approx(0.0707, abs=1e-3)
+
+
+def test_edge_block_picks_best_platform_across_books():
+    prop = {"player": "x", "prop_type": "Strikeouts", "line": 6.5,
+            "platforms": ["PrizePicks", "Underdog"],
+            "odds_by_platform": {"PrizePicks": None,
+                                 "Underdog": {"over": {"american": -112, "multiplier": 1.0}}}}
+    eb = edge_block(prop, 0.62)            # UD over 1.0x -> .5345 (edge .0855) beats PP .5493
+    assert eb["best"]["platform"] == "Underdog"
+    assert eb["best"]["edge"] == pytest.approx(0.0855, abs=1e-3)
+    assert set(eb["by_platform"]) == {"PrizePicks", "Underdog"}
+
+
+def test_edge_block_under_uses_under_side_and_complement():
+    prop = {"player": "x", "prop_type": "Strikeouts", "line": 6.5, "platform": "Underdog",
+            "odds": {"over": {"american": -300, "multiplier": 0.6},
+                     "under": {"american": 200, "multiplier": 1.5}}}
+    eb = edge_block(prop, 0.30)            # prob_over .30 -> UNDER, my_p = .70
+    assert eb["side"] == "under"
+    assert eb["my_p"] == 0.70
+    assert eb["best"]["breakeven"] == pytest.approx(0.3564, abs=1e-3)   # 1/(1.8708*1.5)
+    assert eb["best"]["edge"] == pytest.approx(0.3436, abs=1e-3)
+
+
+def test_edge_block_none_when_leaned_side_unpriced():
+    prop = {"player": "x", "prop_type": "Strikeouts", "line": 6.5, "platform": "Underdog",
+            "odds": {"under": {"american": 115, "multiplier": 1.03}}}   # only under priced
+    eb = edge_block(prop, 0.62)            # leans OVER but no over odds
+    assert eb["best"] is None
+    assert eb["by_platform"] == {}
