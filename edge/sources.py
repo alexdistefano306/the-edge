@@ -40,8 +40,10 @@ def canonical_stat(raw):
     return STAT_ALIASES.get(str(raw).strip().lower(), str(raw).strip())
 
 
-def normalize_prop(player, prop_type, line, platform, team=None, opponent=None):
-    """One canonical prop shape used everywhere downstream."""
+def normalize_prop(player, prop_type, line, platform, team=None, opponent=None, odds=None):
+    """One canonical prop shape used everywhere downstream. `odds` (Underdog only)
+    is {'over': {'american': int|None, 'multiplier': float|None}, 'under': {...}}
+    or None for books that don't price per pick (e.g. PrizePicks standard)."""
     return {
         "player": player,
         "prop_type": prop_type,
@@ -49,6 +51,7 @@ def normalize_prop(player, prop_type, line, platform, team=None, opponent=None):
         "platform": platform,
         "team": team,
         "opponent": opponent,
+        "odds": odds,
     }
 
 
