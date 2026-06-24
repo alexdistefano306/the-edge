@@ -77,6 +77,30 @@ other side. Consequence: a common -112 Underdog line is *cheaper* than PrizePick
 -122, while a juiced Underdog favorite is far worse — so **no Underdog-vs-PrizePicks
 generalization holds; the cheaper home is decided per prop, from the real prices.**
 
+**Verified facts (from `ud_v6_sample.json`):** every option carries `american_price` — odds
+are **not** gated behind a multiplier (2,047 priced picks sit at a plain 1.0x). `decimal_price`
+matches `american_price` exactly (0 mismatches in 2,047), so there is **no hidden JSON
+discrepancy.** ~29% of lines are single-sided (only Higher *or* Lower priced).
+
+### Two breakevens — single-pick vs. entry
+A tagged 1.0x Underdog pick (-112, 52.8%) cannot be bet alone on pick'em; an **entry** pays via
+the slip schedule, which is **worse than parlaying the tagged odds**, with the haircut growing
+by size:
+
+| Entry | Pays | Parlay of tagged -112 | Haircut |
+|---|---|---|---|
+| 2-pick | 3.5x | 3.58x | ~2% (near-fair) |
+| 3-pick | 6.5x | 6.78x | ~4% |
+| 4-pick | 10x | 12.84x | **~22% (trap)** |
+| 5-pick | 20x | 24.3x | ~18% |
+| 6-pick | 35x | 46.0x | ~24% |
+
+So **small standard entries (2–3 picks) are far better value than 4+.** This splits breakeven:
+- **Single-pick breakeven** = `implied(american_price)` — applies to single-bet books
+  (Fliff/Rebet/Onyx) and is the clean per-pick signal. **→ Build ① attaches this.**
+- **Entry breakeven** = the slip schedule's per-leg rate (worse, size-dependent) — the real
+  DFS-entry case. **→ Build ③ computes this and optimizes slip size.**
+
 ### PrizePicks — synthetic price from the optimal slip
 PrizePicks standard props carry **no** American number in the JSON (only
 `odds_type` = standard/demon/goblin and a boolean `adjusted_odds`). Per the user's direction,
@@ -142,10 +166,17 @@ Small, well-bounded, mostly *recovering data we already download.*
 - **② Real-money ledger.** A separate record of *actual* bets: stake, platform, the real
   odds/multiplier taken, result, dollars P/L. Answers "am I profitable?" — distinct from the
   paper loop's "is the model accurate?".
-- **③ Cost-vs-profit + platform routing.** Given a pick and `my_P`, compute edge across every
-  platform (Underdog `american_price`; PrizePicks Power **and** Flex incl. partial payouts;
-  single-bet books Fliff/Rebet/Onyx via captured payloads) and recommend *where and at what
-  slip size* to bet for maximum edge/EV. Flex partial-payout modeling lives here.
+- **③ Cost-vs-profit + platform routing.** Given a pick and `my_P`, compute **entry breakeven**
+  across every platform and recommend *where and at what slip size* to bet for max edge/EV:
+  - **Underdog Standard:** 2=3.5x, 3=6.5x, 4=10x, 5=20x, 6=35x, 7=65x, 8=120x. Per-leg breakeven
+    ranges ~53.5% (2–3 pick) to ~56% (4-pick); **the 4-pick is the worst value, 2–3 pick the
+    best.** Each leg's `payout_multiplier` (≠1.0 for discounted/boosted picks) and correlated
+    picks adjust the entry total — model both.
+  - **Underdog Flex** (0/1/2 losses, 3–8 picks) — partial-payout schedule; EV must weight each
+    miss-count outcome by `my_P`.
+  - **PrizePicks** Power **and** Flex (no per-pick odds; slip schedule only).
+  - **Single-bet books** (Fliff/Rebet/Onyx) — tagged `american_price`, no slip math.
+  Output: the platform + structure that maximizes edge/EV for the pick.
 - **Parallel action (not a build): run the learning loop once.** Export the blind focus set →
   reason with v3.0 → log to Airtable as Pending with the `Baseline Lean` (model-vs-skill)
   field on → grade next day. Repeat daily so `my_P` calibrates. This is the data the entire
