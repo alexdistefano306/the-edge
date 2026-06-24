@@ -65,8 +65,17 @@ reads only `stat_value` and **discards the odds.** Verified in the captured samp
 
 > Framber Valdez — Strikeouts O/U 4.5 → `higher` **-157** (`payout_multiplier 0.82`),
 > `lower` **+115** (`payout_multiplier 1.03`). 1,121 MLB lines, 6,650 priced options in the sample.
+> (This is one juiced line, **not** a typical price — see distribution below.)
 
 `breakeven_UD = implied(american_price)` for the side we'd bet.
+
+**Underdog pricing is per-prop and per-side, and highly variable** — which is the whole reason
+we read the real number rather than assume one. From the sample: the default/balanced line is
+**~-112** (52.8% breakeven; the single most common value across all sports), the **MLB median
+side is ~-104** (51.0%), and favorite sides juice up to -250 / -556 with plus-money on the
+other side. Consequence: a common -112 Underdog line is *cheaper* than PrizePicks' assumed
+-122, while a juiced Underdog favorite is far worse — so **no Underdog-vs-PrizePicks
+generalization holds; the cheaper home is decided per prop, from the real prices.**
 
 ### PrizePicks — synthetic price from the optimal slip
 PrizePicks standard props carry **no** American number in the JSON (only
