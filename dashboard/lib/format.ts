@@ -38,3 +38,10 @@ export function skipReasonLabel(code: string | null): string {
   if (!code) return "";
   return SKIP[code] ?? code;
 }
+
+/** Betting edge in points: 0.0855 -> "+8.6", -0.031 -> "-3.1", null -> "—". */
+export function fmtEdgePts(edge: number | null | undefined): string {
+  if (edge == null) return "—";
+  const pts = edge * 100;
+  return `${pts >= 0 ? "+" : ""}${pts.toFixed(1)}`;
+}

@@ -8,6 +8,7 @@ data structure. Pure — timestamps and source counts are injected by the caller
 import re
 
 from edge.prerank import prerank_score
+from edge.odds import UD_BASE, PP_BASE, dfs_breakeven, compute_edge
 
 # prop_type -> the per-game gamelog stat key it maps to
 PROP_STAT_KEY = {"Strikeouts": "strikeOuts", "Hits": "hits", "Total Bases": "totalBases"}
@@ -31,7 +32,55 @@ def _lean(prob_over):
     return "lean"
 
 
-def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
+def _platform_kind(platform):
+    name = str(platform or "").lower()
+    if "underdog" in name or name == "ud":
+        return "ud"
+    if "prizepicks" in name or name == "pp":
+        return "pp"
+    return None
+
+
+def _side_and_p(prob_over, lean):
+    """The side we'd bet and our probability for it (OVER/neutral -> over side)."""
+    if lean == "UNDER":
+        return "under", 1.0 - prob_over
+    return "over", prob_over
+
+
+def edge_block(prop, prob_over):
+    """Per-platform breakeven + edge for the model's leaned side, plus the best.
+    PrizePicks is flat (1.0x); Underdog uses the leaned side's payout_multiplier.
+    Returns {my_p, side, best: {platform, breakeven, edge}|None, by_platform}."""
+    side, my_p = _side_and_p(prob_over, _lean(prob_over))
+    platforms = prop.get("platforms") or ([prop["platform"]] if prop.get("platform") else [])
+    obp = prop.get("odds_by_platform")
+    if obp is None:
+        obp = {prop["platform"]: prop.get("odds")} if prop.get("platform") else {}
+
+    by_platform = {}
+    for platform in platforms:
+        kind = _platform_kind(platform)
+        if kind == "pp":
+            be = dfs_breakeven(PP_BASE, 1.0)
+        elif kind == "ud":
+            mult = ((obp.get(platform) or {}).get(side) or {}).get("multiplier")
+            if mult is None:
+                continue
+            be = dfs_breakeven(UD_BASE, mult)
+        else:
+            continue
+        by_platform[platform] = {"breakeven": round(be, 4),
+                                 "edge": round(compute_edge(my_p, be), 4)}
+
+    best = None
+    if by_platform:
+        bp = max(by_platform, key=lambda k: by_platform[k]["edge"])
+        best = {"platform": bp, **by_platform[bp]}
+    return {"my_p": round(my_p, 4), "side": side, "best": best, "by_platform": by_platform}
+
+
+def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, edge=None):
     """One board.json prop entry. Projectable entries carry the rating + inputs;
     others carry only a skip_reason. Reserves slots for later-phase data."""
     base = {
@@ -48,7 +97,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
     if "projection" not in enriched:
         base.update({
             "projectable": False, "in_focus": False, "rank": None, "prerank_score": None,
-            "projection": None, "inputs": None, "recent_form": None, "splits": None,
+            "projection": None, "edge": None, "inputs": None, "recent_form": None, "splits": None,
             "opponent_context": None, "conditions": None, "line_history": [],
             "data_gaps": [], "skip_reason": enriched.get("skip_reason", "not_projectable"),
         })
@@ -58,6 +107,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
     base.update({
         "projectable": True, "in_focus": in_focus, "rank": rank, "prerank_score": prerank,
         "projection": proj,
+        "edge": edge,
         "inputs": enriched["inputs"],
         "recent_form": enriched.get("recent_form"),
         "splits": enriched.get("splits"),
@@ -71,20 +121,24 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None):
 
 
 def build_board(props, enrich, top_n=15):
-    """Build all board entries. Every prop is kept. Projectable props are ranked
-    by pre-rank score (rank 1..k); the top `top_n` get in_focus=True. Returns the
-    ranked projectable entries first, then the unprojectable ones in input order."""
+    """Build all board entries. Every prop is kept. Projectable props are ranked by
+    best available edge (prerank score breaks ties); the top `top_n` get in_focus.
+    Props whose leaned side has no price sort below priced ones, above unprojectable."""
     scored, skipped = [], []
     for prop in props:
         e = enrich(prop)
         if "projection" not in e:
             skipped.append(build_board_entry(prop, e))
             continue
-        score = prerank_score(e["projection"]["prob_over"], e["projection"]["variance_class"])
-        scored.append((score, prop, e))
-    scored.sort(key=lambda t: t[0], reverse=True)
-    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n), prerank=round(score, 4))
-              for i, (score, prop, e) in enumerate(scored, start=1)]
+        prob_over = e["projection"]["prob_over"]
+        eb = edge_block(prop, prob_over)
+        prerank = prerank_score(prob_over, e["projection"]["variance_class"])
+        best_edge = eb["best"]["edge"] if eb["best"] else -999.0
+        scored.append((best_edge, prerank, prop, e, eb))
+    scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
+    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n),
+                                prerank=round(pr, 4), edge=eb)
+              for i, (be, pr, prop, e, eb) in enumerate(scored, start=1)]
     return ranked + skipped
 
 

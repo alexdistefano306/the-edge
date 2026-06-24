@@ -28,6 +28,24 @@ def _team_and_opponent(appearance, games_by_id):
     return (None, None)
 
 
+_CHOICE_SIDE = {"higher": "over", "lower": "under"}
+
+
+def _parse_odds(options):
+    """Per-side odds from an Underdog line's options. None if nothing priced."""
+    sides = {}
+    for o in options or []:
+        side = _CHOICE_SIDE.get(o.get("choice"))
+        if not side:
+            continue
+        ap, pm = o.get("american_price"), o.get("payout_multiplier")
+        sides[side] = {
+            "american": int(ap) if ap not in (None, "") else None,
+            "multiplier": float(pm) if pm not in (None, "") else None,
+        }
+    return sides or None
+
+
 def parse_over_unders(payload):
     """Turn an Underdog over_under_lines payload into normalized MLB props."""
     players = {p["id"]: p for p in payload.get("players", [])}
@@ -58,6 +76,7 @@ def parse_over_unders(payload):
             platform="Underdog",
             team=team,
             opponent=opponent,
+            odds=_parse_odds(line.get("options")),
         ))
     return props
 

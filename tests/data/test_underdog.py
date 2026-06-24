@@ -39,3 +39,34 @@ def test_team_and_opponent_from_matchup():
     # appearance team tDET == game home_team_id -> team is DET (home), opp NYY (away)
     assert p["team"] == "Detroit Tigers"
     assert p["opponent"] == "New York Yankees"
+
+
+PAYLOAD_WITH_ODDS = {
+    "players": [{"id": "pl1", "first_name": "Framber", "last_name": "Valdez",
+                 "sport_id": "MLB", "team_id": "tHOU"}],
+    "appearances": [{"id": "a1", "player_id": "pl1", "team_id": "tHOU", "match_id": "g1"}],
+    "games": [{"id": "g1", "matchup_text": "HOU @ SEA",
+               "home_team_id": "tSEA", "away_team_id": "tHOU"}],
+    "over_under_lines": [
+        {"stat_value": 4.5,
+         "over_under": {"category": "player_prop",
+                        "appearance_stat": {"appearance_id": "a1", "display_stat": "Strikeouts"}},
+         "options": [
+             {"choice": "higher", "american_price": "-157", "payout_multiplier": "0.82"},
+             {"choice": "lower", "american_price": "115", "payout_multiplier": "1.03"},
+         ]},
+    ],
+}
+
+
+def test_extracts_per_side_odds():
+    p = parse_over_unders(PAYLOAD_WITH_ODDS)[0]
+    assert p["player"] == "Framber Valdez"
+    assert p["odds"]["over"] == {"american": -157, "multiplier": 0.82}
+    assert p["odds"]["under"] == {"american": 115, "multiplier": 1.03}
+
+
+def test_odds_is_none_when_no_options():
+    # The original PAYLOAD has no options -> odds is None, nothing breaks.
+    p = parse_over_unders(PAYLOAD)[0]
+    assert p["odds"] is None

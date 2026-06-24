@@ -280,7 +280,8 @@ def _to_reasoning_packet(entry):
             "opponent_context": entry["opponent_context"], "conditions": entry["conditions"],
             "inputs": entry["inputs"], "data_gaps": entry["data_gaps"],
         },
-        "meta": {"line": entry["line"], "platform": entry["book"], "player_id": entry["player_id"]},
+        "meta": {"line": entry["line"], "platform": entry["book"],
+                 "player_id": entry["player_id"], "edge": entry.get("edge")},
     }
 
 

@@ -40,8 +40,10 @@ def canonical_stat(raw):
     return STAT_ALIASES.get(str(raw).strip().lower(), str(raw).strip())
 
 
-def normalize_prop(player, prop_type, line, platform, team=None, opponent=None):
-    """One canonical prop shape used everywhere downstream."""
+def normalize_prop(player, prop_type, line, platform, team=None, opponent=None, odds=None):
+    """One canonical prop shape used everywhere downstream. `odds` (Underdog only)
+    is {'over': {'american': int|None, 'multiplier': float|None}, 'under': {...}}
+    or None for books that don't price per pick (e.g. PrizePicks standard)."""
     return {
         "player": player,
         "prop_type": prop_type,
@@ -49,6 +51,7 @@ def normalize_prop(player, prop_type, line, platform, team=None, opponent=None):
         "platform": platform,
         "team": team,
         "opponent": opponent,
+        "odds": odds,
     }
 
 
@@ -72,18 +75,21 @@ def merge_boards(*boards):
 
 def dedupe_props(props):
     """Collapse the same (player, prop_type, line) offered on multiple books into a
-    single entry — for reasoning it's one bet. All books are recorded in
-    'platforms' so the 'where to bet' info isn't lost."""
+    single entry — for reasoning it's one bet. Every book is recorded in 'platforms';
+    each book's odds are kept in 'odds_by_platform' so the price survives the collapse
+    (a PrizePicks-first prop no longer drops Underdog's odds)."""
     out = {}
     for p in props:
         key = (str(p["player"]).lower(), str(p["prop_type"]).lower(), float(p["line"]))
         if key in out:
-            plats = out[key]["platforms"]
-            if p["platform"] not in plats:
-                plats.append(p["platform"])
+            entry = out[key]
+            if p["platform"] not in entry["platforms"]:
+                entry["platforms"].append(p["platform"])
+            entry["odds_by_platform"][p["platform"]] = p.get("odds")
         else:
             entry = dict(p)
             entry["platforms"] = [p["platform"]]
+            entry["odds_by_platform"] = {p["platform"]: p.get("odds")}
             out[key] = entry
     return list(out.values())
 
