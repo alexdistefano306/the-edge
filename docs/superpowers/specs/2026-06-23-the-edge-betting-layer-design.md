@@ -67,7 +67,9 @@ reads only `stat_value` and **discards the odds.** Verified in the captured samp
 > `lower` **+115** (`payout_multiplier 1.03`). 1,121 MLB lines, 6,650 priced options in the sample.
 > (This is one juiced line, **not** a typical price — see distribution below.)
 
-`breakeven_UD = implied(american_price)` for the side we'd bet.
+**For DFS, `breakeven` comes from the *realized slip payout*, not the tagged odds** — see
+"The breakeven model" below. The tagged `american_price` is captured as reference (and for
+single-bet books later), but does not drive the DFS decision.
 
 **Underdog pricing is per-prop and per-side, and highly variable** — which is the whole reason
 we read the real number rather than assume one. From the sample: the default/balanced line is
@@ -82,24 +84,37 @@ are **not** gated behind a multiplier (2,047 priced picks sit at a plain 1.0x). 
 matches `american_price` exactly (0 mismatches in 2,047), so there is **no hidden JSON
 discrepancy.** ~29% of lines are single-sided (only Higher *or* Lower priced).
 
-### Two breakevens — single-pick vs. entry
-A tagged 1.0x Underdog pick (-112, 52.8%) cannot be bet alone on pick'em; an **entry** pays via
-the slip schedule, which is **worse than parlaying the tagged odds**, with the haircut growing
-by size:
+### The breakeven model — DFS prices off the realized slip payout
+You never get the tagged odds on a pick'em entry; you get the **slip payout**, and
+`payout_multiplier` is the lever. Verified against the sample: `decimal_price ≈ 2.0 ×
+payout_multiplier` (median ratio exactly 2.000) — the multiplier *is* the odds. So:
 
-| Entry | Pays | Parlay of tagged -112 | Haircut |
+> **breakeven_DFS = 1 / (efficient_slip_per_leg_decimal × payout_multiplier)**
+
+`efficient_slip_per_leg_decimal` = the per-leg decimal of the platform's **most efficient slip**
+(the size with the lowest per-leg breakeven), computed assuming 1.0x legs:
+- **Underdog** — most efficient = 2-pick Standard (3.5x) → base decimal **1.871** (-115).
+- **PrizePicks** — most efficient = 5-pick Power (20x) → base decimal **1.821** (-122).
+
+Worked (Underdog, base 1.871):
+
+| Pick | Effective decimal | breakeven | ≈ American |
 |---|---|---|---|
-| 2-pick | 3.5x | 3.58x | ~2% (near-fair) |
-| 3-pick | 6.5x | 6.78x | ~4% |
-| 4-pick | 10x | 12.84x | **~22% (trap)** |
-| 5-pick | 20x | 24.3x | ~18% |
-| 6-pick | 35x | 46.0x | ~24% |
+| 1.0x | 1.871 | **53.5%** | -115 |
+| 0.73x | 1.366 | **73.2%** | -273 |
+| 1.5x | 2.806 | **35.6%** | +181 |
 
-So **small standard entries (2–3 picks) are far better value than 4+.** This splits breakeven:
-- **Single-pick breakeven** = `implied(american_price)` — applies to single-bet books
-  (Fliff/Rebet/Onyx) and is the clean per-pick signal. **→ Build ① attaches this.**
-- **Entry breakeven** = the slip schedule's per-leg rate (worse, size-dependent) — the real
-  DFS-entry case. **→ Build ③ computes this and optimizes slip size.**
+This is correctly *worse* than the tagged -112 — we price what the slip actually pays, not the
+optimistic JSON odds. PrizePicks standard picks are all 1.0x (no per-pick multiplier exposed)
+→ flat **54.9% (-122)**. Net: a 1.0x Underdog pick (53.5%) is cheaper than a PP standard (54.9%),
+because UD's 2-pick is more efficient than PP's best slip.
+
+**Single-bet books** (Fliff/Rebet/Onyx) are the one exception — there you bet one pick at the
+tagged `american_price`, so `breakeven = implied(american_price)`. Added in build ③.
+
+The full slip schedules — and the **4-pick "trap"** (entries pay progressively worse than
+parlaying tagged odds at higher counts) — drive **slip-size selection in build ③**, not
+per-pick breakeven. Build ① uses the single best-efficiency base above.
 
 ### PrizePicks — synthetic price from the optimal slip
 PrizePicks standard props carry **no** American number in the JSON (only
@@ -122,7 +137,8 @@ build ③.
 
 ### Coverage boundary
 Edge is computable only where **both** a price **and** `my_P` exist:
-- Price: Underdog-listed props (real) or PrizePicks standard props (assumed -122).
+- Price: Underdog props (`payout_multiplier` × efficient-slip base) or PrizePicks standard
+  props (flat -122).
 - `my_P`: stat types the model projects (currently Strikeouts, Hits, Total Bases). Other stats
   remain sourced/gradeable but carry no edge until projectors are added.
 Props missing either are shown without an edge value (not hidden, not faked).
@@ -135,16 +151,19 @@ Small, well-bounded, mostly *recovering data we already download.*
 
 **Components**
 1. **Underdog parser change** (`edge/data/underdog.py`): additionally extract, per line, both
-   sides' `american_price` and `payout_multiplier`. Carry them on the normalized prop. Purely
-   additive — existing line extraction unchanged.
+   sides' `payout_multiplier` (the DFS breakeven driver) and `american_price` (reference / for
+   single-bet books). Carry them on the normalized prop. Purely additive.
 2. **`edge/odds.py`** (new, pure functions, no I/O):
-   - `american_to_implied(american) -> float` — breakeven from American odds.
-   - `PP_STANDARD_BREAKEVEN` / `pp_optimal_breakeven(power_table) -> float` — derives 0.549
-     from the payout table (table as a constant so it's trivially updatable).
+   - `efficient_base_decimal(slip_table) -> float` — per-leg decimal of the most efficient slip
+     (UD 2-pick 3.5x → 1.871; PP 5-pick 20x → 1.821). Slip tables as constants, updatable.
+   - `dfs_breakeven(base_decimal, payout_multiplier) -> float` = `1 / (base_decimal × mult)`.
+     PrizePicks standard → `mult = 1.0` → 0.549 (-122).
+   - `american_to_implied(american) -> float` — single-pick breakeven for single-bet books
+     (build ③) and reference.
    - `compute_edge(my_p, breakeven) -> float`.
 3. **Board assembly** (`edge/board.py` / `edge/scan.py`): for each prop attach, per available
-   platform, `{platform, american|assumed, breakeven, my_P, edge}`. Sort the board/focus set
-   by best available edge.
+   platform, `{platform, payout_multiplier, american_price (ref), breakeven, my_P, edge}`. Sort
+   the board/focus set by best available edge.
 4. **Dashboard** (`dashboard/`): add `my_P`, `breakeven`, `edge` beside the existing model and
    skill leans — restrained styling, edge as the sort key, with a one-line caveat that edge is
    model-estimated until the loop calibrates it. Odds/line stay reference-only.
@@ -152,12 +171,13 @@ Small, well-bounded, mostly *recovering data we already download.*
    logged pick so the loop and the ledger can use the price that was actually available.
 
 **Testing**
-- `odds.py`: `american_to_implied` against known values (-157→0.611, +115→0.465, -122→0.549);
-  `pp_optimal_breakeven` → 0.549 from the table; `compute_edge` sign/magnitude.
-- Underdog parser: against `ud_v6_sample.json`, assert `american_price`/`payout_multiplier`
+- `odds.py`: `efficient_base_decimal` → 1.871 (UD table) and 1.821 (PP table); `dfs_breakeven`
+  at 1.0x→0.535 (UD) / 0.549 (PP-mult-1.0), 0.73x→0.732, 1.5x→0.356; `american_to_implied`
+  known values (-157→0.611, +115→0.465, -122→0.549); `compute_edge` sign/magnitude.
+- Underdog parser: against `ud_v6_sample.json`, assert `payout_multiplier`/`american_price`
   are extracted for an MLB line (Framber Valdez Strikeouts).
-- Board assembly: a projected+Underdog prop gets a real edge; a projected PP-standard prop gets
-  the assumed -122 edge; a non-projected prop carries no edge.
+- Board assembly: a projected Underdog 1.0x prop gets breakeven 0.535; a projected PP-standard
+  prop gets 0.549; a non-projected prop carries no edge.
 
 ---
 
