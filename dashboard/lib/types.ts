@@ -22,6 +22,18 @@ export interface RecentForm {
 export interface SplitSide { games: number; avg: number; }
 export interface Splits { home: SplitSide; away: SplitSide; }
 
+export interface PlatformEdge {
+  breakeven: number;
+  edge: number;
+}
+
+export interface Edge {
+  my_p: number;
+  side: "over" | "under";
+  best: ({ platform: string } & PlatformEdge) | null;
+  by_platform: Record<string, PlatformEdge>;
+}
+
 export interface Prop {
   id: string;
   player: string;
@@ -45,6 +57,7 @@ export interface Prop {
   line_history: unknown[];
   data_gaps: string[];
   skip_reason: string | null;
+  edge?: Edge | null;
 }
 
 export interface Board {
