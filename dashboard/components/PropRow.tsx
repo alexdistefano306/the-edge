@@ -1,6 +1,6 @@
 import type { Prop } from "@/lib/types";
 import { ConfidenceMeter } from "./ConfidenceMeter";
-import { leanColor, signedEdge, fmtSigned, skipReasonLabel } from "@/lib/format";
+import { leanColor, signedEdge, fmtSigned, skipReasonLabel, fmtEdgePts, fmtPct } from "@/lib/format";
 
 export function PropRow({ prop, selected, onSelect }:
   { prop: Prop; selected: boolean; onSelect: (id: string) => void }) {
@@ -20,6 +20,18 @@ export function PropRow({ prop, selected, onSelect }:
           <ConfidenceMeter probOver={p.prob_over} lean={p.lean} className="hidden w-16 sm:block" />
           <span className={`w-12 text-right font-mono text-xs font-medium ${leanColor(p.lean)}`}>
             {fmtSigned(signedEdge(p.prob_over))}
+          </span>
+          <span
+            className={`hidden w-14 text-right font-mono text-xs sm:block ${
+              prop.edge?.best ? (prop.edge.best.edge >= 0 ? "text-over" : "text-under") : "text-faint"
+            }`}
+            title={
+              prop.edge?.best
+                ? `edge ${fmtEdgePts(prop.edge.best.edge)} pts · breakeven ${fmtPct(prop.edge.best.breakeven)} · ${prop.edge.best.platform}`
+                : "no priced side"
+            }
+          >
+            {prop.edge?.best ? fmtEdgePts(prop.edge.best.edge) : "—"}
           </span>
         </>
       ) : (
