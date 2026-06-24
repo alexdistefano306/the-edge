@@ -42,3 +42,19 @@ def test_lines_by_player_stat_groups_across_books():
     entry = grouped[("Tarik Skubal", "Strikeouts")]
     assert {e["platform"] for e in entry} == {"PrizePicks", "Underdog"}
     assert {e["line"] for e in entry} == {6.5, 7.0}
+
+
+def test_dedupe_keeps_each_books_odds():
+    ud_odds = {"over": {"american": -112, "multiplier": 1.0},
+               "under": {"american": -108, "multiplier": 1.0}}
+    props = [
+        normalize_prop("Hunter Brown", "Strikeouts", 6.5, "PrizePicks"),          # no odds
+        normalize_prop("Hunter Brown", "Strikeouts", 6.5, "Underdog", odds=ud_odds),
+    ]
+    out = dedupe_props(props)
+    assert len(out) == 1
+    e = out[0]
+    assert set(e["platforms"]) == {"PrizePicks", "Underdog"}
+    # Underdog's odds survive even though PrizePicks was seen first
+    assert e["odds_by_platform"]["PrizePicks"] is None
+    assert e["odds_by_platform"]["Underdog"] == ud_odds
