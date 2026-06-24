@@ -6,7 +6,14 @@ import { ExportButton } from "./ExportButton";
 export function Header({ board, exportProps, live }:
   { board: Board; exportProps: Board["props"]; live: boolean }) {
   const router = useRouter();
-  const when = new Date(board.generated_at).toLocaleString();
+  // Pin locale + timezone so the server (UTC) and the client (browser TZ) render the
+  // same string — otherwise toLocaleString() differs across the two and React throws a
+  // hydration mismatch. ET matches the scan schedule.
+  const when = new Date(board.generated_at).toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric", month: "numeric", day: "numeric",
+    hour: "numeric", minute: "2-digit",
+  }) + " ET";
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div>
