@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { leanColor, fmtProb, fmtPct, signedEdge, fmtSigned, skipReasonLabel, fmtEdgePts } from "@/lib/format";
+import { leanColor, fmtProb, fmtPct, signedEdge, fmtSigned, skipReasonLabel, fmtEdgePts, fmtAmerican } from "@/lib/format";
 
 describe("format", () => {
   it("leanColor maps direction to one calm accent", () => {
@@ -37,5 +37,10 @@ describe("format", () => {
     expect(fmtEdgePts(-0.031)).toBe("-3.1");
     expect(fmtEdgePts(0)).toBe("+0.0");
     expect(fmtEdgePts(null)).toBe("—");
+  });
+  it("fmtAmerican signs odds, dash for null", () => {
+    expect(fmtAmerican(-157)).toBe("-157");
+    expect(fmtAmerican(115)).toBe("+115");
+    expect(fmtAmerican(null)).toBe("—");
   });
 });

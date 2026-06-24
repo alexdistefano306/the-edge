@@ -1,7 +1,7 @@
 import type { Prop } from "@/lib/types";
 import { RecentFormChart } from "./RecentFormChart";
 import { StatTile } from "./StatTile";
-import { leanColor, fmtSigned, signedEdge, fmtPct, fmtProb } from "@/lib/format";
+import { leanColor, fmtSigned, signedEdge, fmtPct, fmtProb, fmtEdgePts, fmtAmerican } from "@/lib/format";
 
 export function FeaturedProp({ prop }: { prop: Prop | null }) {
   if (!prop) {
@@ -50,6 +50,33 @@ export function FeaturedProp({ prop }: { prop: Prop | null }) {
         {prop.splits && <StatTile label="Away avg" value={prop.splits.away.avg} sub={`${prop.splits.away.games} g`} />}
         {"model" in inp && <StatTile label="Model" value={String(inp.model)} />}
       </div>
+
+      {prop.edge?.best && (
+        <div className="mt-4 border-t border-line pt-3">
+          <div className="mb-2 text-[11px] uppercase tracking-wider text-faint">
+            Betting edge · bet the {prop.edge.side === "over" ? "Over" : "Under"} · {prop.edge.best.platform}
+            {prop.edge.best.source === "prizepicks_assumed" ? " (assumed slip rate)" : ""}
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <StatTile
+              label="Edge"
+              value={fmtEdgePts(prop.edge.best.edge)}
+              accent={prop.edge.best.edge >= 0 ? "text-over" : "text-under"}
+              sub="my P − breakeven"
+            />
+            <StatTile label="My P (side)" value={fmtProb(prop.edge.my_p)} />
+            <StatTile label="Breakeven" value={fmtPct(prop.edge.best.breakeven)} />
+            {prop.edge.best.source === "underdog_real" ? (
+              <StatTile label="Odds" value={fmtAmerican(prop.edge.best.american)} sub={`${prop.edge.best.multiplier}x mult`} />
+            ) : (
+              <StatTile label="Price" value="≈ -122" sub="optimal PP slip" />
+            )}
+          </div>
+          <div className="mt-2 text-[11px] text-faint">
+            Bet only when edge is positive. Model-estimated until the grading loop calibrates it.
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 border-t border-line pt-3 text-[11px] text-faint">
         Line {prop.line} shown here, withheld from the export — the skill reasons blind.

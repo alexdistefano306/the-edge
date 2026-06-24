@@ -45,3 +45,9 @@ export function fmtEdgePts(edge: number | null | undefined): string {
   const pts = edge * 100;
   return `${pts >= 0 ? "+" : ""}${pts.toFixed(1)}`;
 }
+
+/** American odds, always signed: -157 -> "-157", 115 -> "+115", null -> "—". */
+export function fmtAmerican(american: number | null | undefined): string {
+  if (american == null) return "—";
+  return `${american > 0 ? "+" : ""}${american}`;
+}

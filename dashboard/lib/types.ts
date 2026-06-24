@@ -25,6 +25,9 @@ export interface Splits { home: SplitSide; away: SplitSide; }
 export interface PlatformEdge {
   breakeven: number;
   edge: number;
+  source: "underdog_real" | "prizepicks_assumed";
+  american: number | null;
+  multiplier: number;
 }
 
 export interface Edge {
