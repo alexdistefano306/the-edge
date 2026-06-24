@@ -150,6 +150,23 @@ def test_edge_block_none_when_leaned_side_unpriced():
     assert eb["by_platform"] == {}
 
 
+def test_edge_block_carries_real_underdog_odds_and_source():
+    prop = {"player": "x", "prop_type": "Strikeouts", "line": 6.5, "platform": "Underdog",
+            "odds": {"over": {"american": -157, "multiplier": 0.82}}}
+    eb = edge_block(prop, 0.62)
+    assert eb["best"]["source"] == "underdog_real"
+    assert eb["best"]["american"] == -157
+    assert eb["best"]["multiplier"] == 0.82
+
+
+def test_edge_block_prizepicks_source_has_no_american():
+    prop = {"player": "x", "prop_type": "Hits", "line": 1.5, "platform": "PrizePicks", "odds": None}
+    eb = edge_block(prop, 0.62)
+    assert eb["best"]["source"] == "prizepicks_assumed"
+    assert eb["best"]["american"] is None
+    assert eb["best"]["multiplier"] == 1.0
+
+
 def test_entry_carries_edge_block():
     edge = {"my_p": 0.82, "side": "over",
             "best": {"platform": "Underdog", "breakeven": 0.55, "edge": 0.27},
