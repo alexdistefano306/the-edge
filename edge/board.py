@@ -63,15 +63,19 @@ def edge_block(prop, prob_over):
         kind = _platform_kind(platform)
         if kind == "pp":
             be = dfs_breakeven(PP_BASE, 1.0)
+            source, american, mult = "prizepicks_assumed", None, 1.0
         elif kind == "ud":
-            mult = ((obp.get(platform) or {}).get(side) or {}).get("multiplier")
+            side_odds = (obp.get(platform) or {}).get(side) or {}
+            mult = side_odds.get("multiplier")
             if mult is None:
                 continue
             be = dfs_breakeven(UD_BASE, mult)
+            source, american = "underdog_real", side_odds.get("american")
         else:
             continue
         by_platform[platform] = {"breakeven": round(be, 4),
-                                 "edge": round(compute_edge(my_p, be), 4)}
+                                 "edge": round(compute_edge(my_p, be), 4),
+                                 "source": source, "american": american, "multiplier": mult}
 
     best = None
     if by_platform:
