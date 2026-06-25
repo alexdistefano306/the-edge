@@ -36,7 +36,6 @@ def main():
     client = BetsClient(open_bets_table())
     summary = settle_pending(client, fetch_value)
     print(f"Settled: {summary['settled']}  "
-          f"Flagged for manual (Flex partial): {summary['flagged']}  "
           f"Skipped (box score not posted yet): {summary['skipped']}")
 
 
