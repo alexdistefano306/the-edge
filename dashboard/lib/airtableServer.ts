@@ -1,0 +1,84 @@
+import "server-only";
+import type { Slip, SlipResult, Leg } from "./betTypes";
+
+type Fields = Record<string, unknown>;
+interface Rec { id: string; fields: Fields; }
+interface Env { AIRTABLE_API_KEY: string; AIRTABLE_BASE_ID: string; AIRTABLE_BETS_TABLE_ID: string; }
+interface Opts { fetchImpl?: typeof fetch; env?: Env; }
+
+function cfg(env?: Env): Env {
+  const e = env ?? {
+    AIRTABLE_API_KEY: process.env.AIRTABLE_API_KEY!,
+    AIRTABLE_BASE_ID: process.env.AIRTABLE_BASE_ID!,
+    AIRTABLE_BETS_TABLE_ID: process.env.AIRTABLE_BETS_TABLE_ID!,
+  };
+  if (!e.AIRTABLE_API_KEY || !e.AIRTABLE_BASE_ID || !e.AIRTABLE_BETS_TABLE_ID) {
+    throw new Error("airtable env not configured");
+  }
+  return e;
+}
+const baseUrl = (e: Env) => `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_BETS_TABLE_ID}`;
+const headers = (e: Env) => ({ Authorization: `Bearer ${e.AIRTABLE_API_KEY}`, "Content-Type": "application/json" });
+
+export function slipToFields(s: Slip): Fields {
+  return {
+    Date: s.date, Platform: s.platform, "Play Type": s.play_type, Size: s.size,
+    Legs: JSON.stringify(s.legs), Stake: s.stake, Multiplier: s.multiplier,
+    "Potential Payout": s.potential_payout, Result: s.result,
+    Hits: s.hits, "Actual P/L": s.actual_pl, "Settled By": s.settled_by,
+    Notes: s.notes ?? "",
+  };
+}
+
+export function fieldsToSlip(rec: Rec): Slip {
+  const f = rec.fields;
+  const legs = typeof f.Legs === "string" && f.Legs ? (JSON.parse(f.Legs) as Leg[]) : [];
+  return {
+    id: rec.id,
+    date: String(f.Date ?? ""),
+    platform: f.Platform as Slip["platform"],
+    play_type: (f["Play Type"] as Slip["play_type"]) ?? "Power",
+    size: Number(f.Size ?? legs.length),
+    legs,
+    stake: Number(f.Stake ?? 0),
+    multiplier: Number(f.Multiplier ?? 0),
+    potential_payout: Number(f["Potential Payout"] ?? 0),
+    result: (f.Result as SlipResult) ?? "Pending",
+    hits: f.Hits === undefined || f.Hits === null ? null : Number(f.Hits),
+    actual_pl: Number(f["Actual P/L"] ?? 0),
+    settled_by: (f["Settled By"] as Slip["settled_by"]) ?? null,
+    notes: String(f.Notes ?? ""),
+  };
+}
+
+async function call(url: string, init: RequestInit, e: Env, fetchImpl: typeof fetch) {
+  const res = await fetchImpl(url, { ...init, headers: { ...headers(e), ...(init.headers ?? {}) } });
+  if (!res.ok) throw new Error(`airtable ${res.status}: ${JSON.stringify(await res.json().catch(() => ({})))}`);
+  return res.json();
+}
+
+export async function createBet(s: Slip, o: Opts = {}): Promise<Slip> {
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const rec = await call(baseUrl(e), { method: "POST", body: JSON.stringify({ fields: slipToFields(s), typecast: true }) }, e, fetchImpl);
+  return fieldsToSlip(rec as Rec);
+}
+
+export async function listBets(o: Opts = {}): Promise<Slip[]> {
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const data = await call(`${baseUrl(e)}?pageSize=100&sort%5B0%5D%5Bfield%5D=Date&sort%5B0%5D%5Bdirection%5D=desc`, { method: "GET" }, e, fetchImpl);
+  return ((data as { records?: Rec[] }).records ?? []).map(fieldsToSlip);
+}
+
+export async function updateBet(
+  id: string, patch: Partial<Pick<Slip, "result" | "hits" | "actual_pl" | "settled_by" | "notes">>, o: Opts = {},
+): Promise<Slip> {
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const fields: Fields = {};
+  if (patch.result !== undefined) fields["Result"] = patch.result;
+  if (patch.hits !== undefined) fields["Hits"] = patch.hits;
+  if (patch.actual_pl !== undefined) fields["Actual P/L"] = patch.actual_pl;
+  if (patch.settled_by !== undefined) fields["Settled By"] = patch.settled_by;
+  if (patch.notes !== undefined) fields["Notes"] = patch.notes;
+  const rec = await call(`${baseUrl(e)}/${id}`, { method: "PATCH", body: JSON.stringify({ fields, typecast: true }) }, e, fetchImpl);
+  return fieldsToSlip(rec as Rec);
+}
