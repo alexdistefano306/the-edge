@@ -1,4 +1,4 @@
-export type View = "focus" | "board";
+export type View = "focus" | "board" | "ledger";
 
 export function ViewToggle({ view, onChange, boardCount }:
   { view: View; onChange: (v: View) => void; boardCount: number }) {
@@ -14,6 +14,7 @@ export function ViewToggle({ view, onChange, boardCount }:
     <div className="flex gap-5 border-b border-line">
       {tab("focus", "Focus")}
       {tab("board", `Board · ${boardCount.toLocaleString()}`)}
+      {tab("ledger", "Ledger")}
     </div>
   );
 }
