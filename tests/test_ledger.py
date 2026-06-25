@@ -2,7 +2,7 @@ import pytest
 from edge.ledger import (
     PRIZEPICKS_POWER, PRIZEPICKS_FLEX, UNDERDOG_STANDARD,
     UNDERDOG_FLEX_0, UNDERDOG_FLEX_1, UNDERDOG_FLEX_2,
-    multiplier_for, american_to_decimal,
+    multiplier_for, american_to_decimal, leg_hit, settle_slip,
 )
 
 
@@ -42,3 +42,43 @@ def test_single_bet_book_uses_leg_decimal_odds():
 def test_unknown_size_raises():
     with pytest.raises(KeyError):
         multiplier_for("PrizePicks", "Power", 9, [])
+
+
+# --- Build 2b: settlement -----------------------------------------------------
+
+def test_leg_hit_over_under():
+    assert leg_hit(7, 6.5, "over") is True
+    assert leg_hit(6, 6.5, "over") is False
+    assert leg_hit(1, 1.5, "under") is True
+    assert leg_hit(2, 1.5, "under") is False
+
+
+def test_settle_power_all_hit_wins():
+    # entry_multiplier is the stored slip multiplier; Win pays stake*mult - stake.
+    result, hits, pl = settle_slip("Underdog", "Power", 2, 20, 4.04, [True, True])
+    assert result == "Win"
+    assert hits == 2
+    assert pl == pytest.approx(20 * 4.04 - 20)
+
+
+def test_settle_power_any_miss_loses():
+    result, hits, pl = settle_slip("PrizePicks", "Power", 3, 10, 6.0, [True, True, False])
+    assert result == "Loss"
+    assert hits == 2
+    assert pl == pytest.approx(-10)
+
+
+def test_settle_flex_all_hit_wins():
+    result, hits, pl = settle_slip("Underdog", "Flex", 4, 20, 6.0, [True, True, True, True])
+    assert result == "Win"
+    assert hits == 4
+    assert pl == pytest.approx(20 * 6.0 - 20)
+
+
+def test_settle_flex_partial_flags_for_manual():
+    # Until the Flex partial-payout rows are verified, a partial Flex is flagged
+    # Partial with pl=None (settle by hand) rather than guessing the payout.
+    result, hits, pl = settle_slip("Underdog", "Flex", 4, 20, 6.0, [True, True, True, False])
+    assert result == "Partial"
+    assert hits == 3
+    assert pl is None

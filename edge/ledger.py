@@ -44,3 +44,26 @@ def multiplier_for(platform, play_type, size, leg_multipliers, american=None):
     for m in leg_multipliers:
         product *= float(m)
     return float(base) * product
+
+
+def leg_hit(actual, line, side):
+    """True if a leg won: an Over hits when the actual value clears the line, an Under
+    when it stays below. DFS lines are half-points, so exact ties don't occur."""
+    a, l = float(actual), float(line)
+    return a < l if str(side).lower() == "under" else a > l
+
+
+def settle_slip(platform, play_type, size, stake, entry_multiplier, leg_hits):
+    """Settle a slip from per-leg hit booleans. Returns (result, hits, actual_pl).
+
+    Power is all-or-nothing: every leg must hit to win, else the stake is lost. A
+    fully-hit Flex also wins at its entry multiplier. A Flex with one or more misses
+    returns ("Partial", hits, None) — flagged for manual settlement — because the
+    per-platform Flex partial-payout rows are not yet verified (Build 2b follow-up;
+    PrizePicks Flex partial rows were never supplied)."""
+    hits = sum(1 for h in leg_hits if h)
+    if hits == size:
+        return "Win", hits, stake * entry_multiplier - stake
+    if str(play_type).lower() == "flex":
+        return "Partial", hits, None
+    return "Loss", hits, -stake
