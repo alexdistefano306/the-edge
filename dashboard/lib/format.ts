@@ -51,3 +51,22 @@ export function fmtAmerican(american: number | null | undefined): string {
   if (american == null) return "—";
   return `${american > 0 ? "+" : ""}${american}`;
 }
+
+/** USD money: 130 -> "$130.00", -20 -> "-$20.00", null -> "—". */
+export function fmtMoney(n: number | null): string {
+  if (n === null || n === undefined) return "—";
+  const sign = n < 0 ? "-" : "";
+  return `${sign}$${Math.abs(n).toFixed(2)}`;
+}
+
+/** Signed money for P/L: 35 -> "+$35.00", -20 -> "-$20.00", 0 -> "+$0.00". */
+export function fmtSignedMoney(n: number | null): string {
+  if (n === null || n === undefined) return "—";
+  return (n >= 0 ? "+" : "-") + `$${Math.abs(n).toFixed(2)}`;
+}
+
+/** Signed ROI percent: 0.5833 -> "+58.3%", -0.1 -> "-10.0%", null -> "—". */
+export function fmtRoi(r: number | null): string {
+  if (r === null || r === undefined) return "—";
+  return (r >= 0 ? "+" : "-") + `${Math.abs(r * 100).toFixed(1)}%`;
+}
