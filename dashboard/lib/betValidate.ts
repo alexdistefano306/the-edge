@@ -20,6 +20,7 @@ export function buildSlipFromInput(input: Record<string, unknown>): Slip {
   if (legsIn.length === 0) throw new Error("at least one leg required");
   const legs: Leg[] = legsIn.map((l) => ({
     player: String(l.player ?? ""),
+    team: l.team === undefined ? null : (l.team as string | null),
     prop_type: String(l.prop_type ?? ""),
     line: num(l.line, "line"),
     side: l.side === "under" ? "under" : "over",

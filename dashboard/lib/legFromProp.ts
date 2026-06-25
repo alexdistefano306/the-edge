@@ -6,6 +6,7 @@ export function legFromProp(p: Prop): Leg | null {
   if (!e || !e.best) return null;
   return {
     player: p.player,
+    team: p.team,
     prop_type: p.prop_type,
     line: p.line,
     side: e.side,

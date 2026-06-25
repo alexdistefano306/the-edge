@@ -5,6 +5,7 @@ export type SlipResult = "Pending" | "Win" | "Partial" | "Loss";
 
 export interface Leg {
   player: string;
+  team?: string | null;   // for Build 2b auto-settle: resolves the game + player id
   prop_type: string;
   line: number;
   side: "over" | "under";
