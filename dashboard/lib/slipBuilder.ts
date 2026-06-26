@@ -1,0 +1,65 @@
+import type { Prop, PlatformEdge } from "./types";
+import type { SkillPick } from "./airtableServer";
+
+export interface BuilderLeg {
+  player: string;
+  team: string | null;
+  opponent: string | null;
+  prop_type: string;
+  line: number;
+  side: "over" | "under";
+  confidence: number | null;      // skill Confidence % (null if no logged pick)
+  prob: number;                   // P(hit) in [0,1]
+  hasLoggedPick: boolean;
+  byPlatform: Record<string, PlatformEdge>;
+  bestPlatform: string | null;
+  american: number | null;
+}
+
+const pickKey = (player: string, prop_type: string, line: number) =>
+  `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}|${line}`;
+
+export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
+  const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type, p.line), p]));
+  const legs: BuilderLeg[] = [];
+  for (const p of props) {
+    const e = p.edge;
+    if (!e || !e.best) continue;
+    const pk = byKey.get(pickKey(p.player, p.prop_type, p.line));
+    const confidence = pk?.confidence ?? null;
+    const prob = confidence != null ? confidence / 100 : (p.projection?.prob_over ?? e.my_p);
+    legs.push({
+      player: p.player, team: p.team, opponent: p.opponent,
+      prop_type: p.prop_type, line: p.line, side: e.side,
+      confidence, prob, hasLoggedPick: pk != null,
+      byPlatform: e.by_platform, bestPlatform: e.best.platform, american: e.best.american,
+    });
+  }
+  return legs;
+}
+
+export function gameKey(leg: { team: string | null; opponent: string | null }): string {
+  return [leg.team ?? "?", leg.opponent ?? "?"].map((s) => s.toUpperCase()).sort().join("@");
+}
+
+export function correlationGroups(legs: BuilderLeg[]): BuilderLeg[][] {
+  const by = new Map<string, BuilderLeg[]>();
+  for (const l of legs) {
+    const k = gameKey(l);
+    (by.get(k) ?? by.set(k, []).get(k)!).push(l);
+  }
+  return [...by.values()].filter((g) => g.length >= 2);
+}
+
+/** Conservative correlation-adjusted joint hit probability for a Power slip:
+ * product of per-leg P(hit), reduced by `haircut` once per EXTRA same-game leg.
+ * An approximation — flags correlation risk; not a fitted joint model. */
+export function allHitProb(legs: BuilderLeg[], haircut = 0.9): number {
+  let p = legs.reduce((acc, l) => acc * l.prob, 1);
+  for (const group of correlationGroups(legs)) p *= Math.pow(haircut, group.length - 1);
+  return p;
+}
+
+export function slipEV(stake: number, multiplier: number, allHit: number): number {
+  return allHit * (stake * multiplier) - stake;
+}

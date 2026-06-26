@@ -1,0 +1,78 @@
+import { describe, it, expect } from "vitest";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV } from "@/lib/slipBuilder";
+import type { Prop } from "@/lib/types";
+import type { SkillPick } from "@/lib/airtableServer";
+
+function prop(o: Partial<Prop> & { player: string; prop_type: string; line: number }): Prop {
+  return {
+    id: `${o.player}-${o.prop_type}-${o.line}`, player: o.player, player_id: null,
+    team: o.team ?? "DET", opponent: o.opponent ?? "CLE", venue: null,
+    prop_type: o.prop_type, line: o.line, book: null, projectable: true, in_focus: true,
+    rank: 1, prerank_score: null,
+    projection: { mu: 0, prob_over: o.projection?.prob_over ?? 0.6, variance_class: "med", lean: "OVER" },
+    inputs: null, recent_form: null, splits: null, opponent_context: null, conditions: null,
+    line_history: [], data_gaps: [], skip_reason: null,
+    edge: o.edge ?? { my_p: 0.6, side: "over",
+      best: { platform: "Underdog", breakeven: 0.5, edge: 0.1, source: "underdog_real", american: -120, multiplier: 1.08 },
+      by_platform: { Underdog: { breakeven: 0.5, edge: 0.1, source: "underdog_real", american: -120, multiplier: 1.08 } } },
+  } as Prop;
+}
+
+const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE"): SkillPick =>
+  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending" });
+
+describe("buildLegs", () => {
+  it("overlays confidence onto focus legs and flags un-logged ones", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 }),
+                   prop({ player: "B", prop_type: "Hits", line: 1.5 })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 64)]);
+    const a = legs.find((l) => l.player === "A")!;
+    const b = legs.find((l) => l.player === "B")!;
+    expect(a.confidence).toBe(64);
+    expect(a.prob).toBeCloseTo(0.64, 4);
+    expect(a.hasLoggedPick).toBe(true);
+    expect(b.confidence).toBe(null);
+    expect(b.hasLoggedPick).toBe(false);
+    expect(b.prob).toBeCloseTo(0.6, 4);   // board prob_over fallback
+    expect(a.bestPlatform).toBe("Underdog");
+  });
+  it("skips props with no edge", () => {
+    const noEdge = prop({ player: "C", prop_type: "Hits", line: 1.5 });
+    (noEdge as { edge: unknown }).edge = null;
+    expect(buildLegs([noEdge], [])).toHaveLength(0);
+  });
+});
+
+describe("correlation", () => {
+  it("gameKey is order-independent", () => {
+    expect(gameKey({ team: "DET", opponent: "CLE" })).toBe(gameKey({ team: "CLE", opponent: "DET" }));
+  });
+  it("groups same-game legs (>=2) only", () => {
+    const props = [
+      prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
+      prop({ player: "B", prop_type: "Hits", line: 1.5, team: "CLE", opponent: "DET" }),
+      prop({ player: "C", prop_type: "Hits", line: 1.5, team: "NYY", opponent: "BOS" }),
+    ];
+    const groups = correlationGroups(buildLegs(props, []));
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toHaveLength(2);
+  });
+});
+
+describe("allHitProb + EV", () => {
+  it("independent legs multiply", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
+                   prop({ player: "C", prop_type: "Hits", line: 1.5, team: "NYY", opponent: "BOS" })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60, "DET", "CLE"), pick("C", "Hits", 1.5, 50, "NYY", "BOS")]);
+    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.6 * 0.5, 4);  // no same-game pair -> no haircut
+  });
+  it("applies one haircut per extra same-game leg", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
+                   prop({ player: "B", prop_type: "Runs", line: 0.5, team: "CLE", opponent: "DET" })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60, "DET", "CLE"), pick("B", "Runs", 0.5, 50, "CLE", "DET")]);
+    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.6 * 0.5 * 0.9, 4);  // 2 same-game legs -> 1 haircut
+  });
+  it("slipEV = allHitProb*payout - stake", () => {
+    expect(slipEV(20, 3.5, 0.5)).toBeCloseTo(0.5 * 20 * 3.5 - 20, 4);  // = +15
+  });
+});
