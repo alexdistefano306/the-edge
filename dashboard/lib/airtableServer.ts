@@ -98,7 +98,7 @@ function cfgPicks(env?: PicksEnv): PicksEnv {
   return e;
 }
 
-export interface Pick {
+export interface SkillPick {
   player: string; prop_type: string; line: number; direction: "over" | "under";
   confidence: number | null; team: string | null; opponent: string | null;
   game_date: string; result: string;
@@ -108,7 +108,7 @@ export function normDir(s: string): "over" | "under" {
   return String(s).toLowerCase().startsWith("u") ? "under" : "over";
 }
 
-export function fieldsToPick(rec: { fields: Record<string, unknown> }): Pick {
+export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPick {
   const f = rec.fields;
   const conf = f["Confidence %"];
   return {
@@ -126,7 +126,7 @@ export function fieldsToPick(rec: { fields: Record<string, unknown> }): Pick {
 
 export async function listTodaysPicks(
   today: string, o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
-): Promise<Pick[]> {
+): Promise<SkillPick[]> {
   const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
   const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
     + `?pageSize=100&sort%5B0%5D%5Bfield%5D=Pick%20Date&sort%5B0%5D%5Bdirection%5D=desc`;
