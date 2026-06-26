@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -74,5 +74,23 @@ describe("allHitProb + EV", () => {
   });
   it("slipEV = allHitProb*payout - stake", () => {
     expect(slipEV(20, 3.5, 0.5)).toBeCloseTo(0.5 * 20 * 3.5 - 20, 4);  // = +15
+  });
+});
+
+describe("routing", () => {
+  function legOn(player: string, platform: string): import("@/lib/slipBuilder").BuilderLeg {
+    return { player, team: "DET", opponent: "CLE", prop_type: "Hits", line: 1.5, side: "over",
+      confidence: 60, prob: 0.6, hasLoggedPick: true,
+      byPlatform: {}, bestPlatform: platform, american: -120 };
+  }
+  it("bestBook returns the leg's best platform", () => {
+    expect(bestBook(legOn("A", "Underdog"))).toBe("Underdog");
+  });
+  it("routePlan groups legs by book and splits out single-bet books", () => {
+    const plan = routePlan([legOn("A", "Underdog"), legOn("B", "Underdog"), legOn("C", "PrizePicks"), legOn("D", "Fliff")]);
+    expect(plan.byBook["Underdog"]).toHaveLength(2);
+    expect(plan.byBook["PrizePicks"]).toHaveLength(1);
+    expect(plan.singles.map((l) => l.player)).toEqual(["D"]);   // Fliff -> single-bet book
+    expect(plan.byBook["Fliff"]).toBeUndefined();
   });
 });

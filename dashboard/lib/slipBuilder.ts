@@ -63,3 +63,26 @@ export function allHitProb(legs: BuilderLeg[], haircut = 0.9): number {
 export function slipEV(stake: number, multiplier: number, allHit: number): number {
   return allHit * (stake * multiplier) - stake;
 }
+
+export const SINGLE_BET_BOOKS = new Set(["Fliff", "Rebet", "Onyx"]);
+
+export function bestBook(leg: BuilderLeg): string | null {
+  return leg.bestPlatform;
+}
+
+export interface RoutePlan {
+  byBook: Record<string, BuilderLeg[]>;   // legs grouped by best DFS book
+  singles: BuilderLeg[];                   // legs whose best book is a single-bet book
+}
+
+export function routePlan(legs: BuilderLeg[]): RoutePlan {
+  const byBook: Record<string, BuilderLeg[]> = {};
+  const singles: BuilderLeg[] = [];
+  for (const l of legs) {
+    const book = bestBook(l);
+    if (book && SINGLE_BET_BOOKS.has(book)) { singles.push(l); continue; }
+    const key = book ?? "Unknown";
+    (byBook[key] ??= []).push(l);
+  }
+  return { byBook, singles };
+}
