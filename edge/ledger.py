@@ -4,6 +4,15 @@ the loss rows feed Build 2b auto-settlement only."""
 
 PRIZEPICKS_POWER = {2: 3, 3: 6, 4: 10, 5: 20, 6: 25}
 PRIZEPICKS_FLEX = {3: 3, 4: 6, 5: 10, 6: 12.5}           # all-correct payout
+# PrizePicks Flex partial payouts, keyed [size][hits] -> total-return multiplier. PP legs
+# are flat 1.0x, so these apply directly (no per-leg scaling). Fewer hits than the lowest
+# row listed = total loss.
+PRIZEPICKS_FLEX_PARTIAL = {
+    3: {2: 1.0},
+    4: {3: 1.5},
+    5: {4: 2.0, 3: 0.4},
+    6: {5: 2.0, 4: 0.4},
+}
 UNDERDOG_STANDARD = {2: 3.5, 3: 6.5, 4: 10, 5: 20, 6: 35, 7: 65, 8: 120}
 UNDERDOG_FLEX_0 = {3: 3.25, 4: 6, 5: 10, 6: 25, 7: 40, 8: 80}   # 0 losses
 UNDERDOG_FLEX_1 = {3: 1.09, 4: 1.5, 5: 2.5, 6: 2.6, 7: 2.75, 8: 3}  # 1 loss
@@ -53,17 +62,42 @@ def leg_hit(actual, line, side):
     return a < l if str(side).lower() == "under" else a > l
 
 
-def settle_slip(platform, play_type, size, stake, entry_multiplier, leg_hits):
+def _flex_partial_multiplier(platform, size, hits, leg_hits, leg_multipliers):
+    """Total-return multiplier for a Flex slip with >=1 miss, or None when it doesn't pay
+    (more misses than any tier covers). PrizePicks pays a flat table per (size, hits).
+    Underdog pays the miss-tier base scaled by the product of the SURVIVING legs' payout
+    multipliers — a losing leg forfeits its multiplier (Underdog flexed-payout rule)."""
+    kind = _platform_kind(platform)
+    if kind == "pp":
+        return PRIZEPICKS_FLEX_PARTIAL.get(size, {}).get(hits)
+    if kind == "ud":
+        misses = size - hits
+        base = (UNDERDOG_FLEX_1 if misses == 1 else UNDERDOG_FLEX_2 if misses == 2 else {}).get(size)
+        if base is None:
+            return None
+        mults = leg_multipliers if leg_multipliers is not None else [1.0] * len(leg_hits)
+        surviving = 1.0
+        for h, m in zip(leg_hits, mults):
+            if h:
+                surviving *= float(m)
+        return float(base) * surviving
+    return None  # single-bet / Sleeper: no Flex partial concept
+
+
+def settle_slip(platform, play_type, size, stake, entry_multiplier, leg_hits, leg_multipliers=None):
     """Settle a slip from per-leg hit booleans. Returns (result, hits, actual_pl).
 
     Power is all-or-nothing: every leg must hit to win, else the stake is lost. A
-    fully-hit Flex also wins at its entry multiplier. A Flex with one or more misses
-    returns ("Partial", hits, None) — flagged for manual settlement — because the
-    per-platform Flex partial-payout rows are not yet verified (Build 2b follow-up;
-    PrizePicks Flex partial rows were never supplied)."""
+    fully-hit Flex wins at its entry multiplier. A Flex with misses pays a partial tier
+    (PrizePicks flat table; Underdog miss-tier x surviving legs' multipliers) — settled as
+    "Partial"; if no tier covers the miss count, it's a "Loss". `leg_multipliers` (parallel
+    to `leg_hits`) is only needed for Underdog Flex partials with boosted legs."""
     hits = sum(1 for h in leg_hits if h)
     if hits == size:
         return "Win", hits, stake * entry_multiplier - stake
-    if str(play_type).lower() == "flex":
-        return "Partial", hits, None
-    return "Loss", hits, -stake
+    if str(play_type).lower() != "flex":
+        return "Loss", hits, -stake
+    mult = _flex_partial_multiplier(platform, size, hits, leg_hits, leg_multipliers)
+    if mult is None:
+        return "Loss", hits, -stake
+    return "Partial", hits, stake * mult - stake

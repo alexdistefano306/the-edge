@@ -55,7 +55,7 @@ def test_settle_pending_skips_when_boxscore_missing():
     assert summary["skipped"] == 1 and client.settled == []
 
 
-def test_settle_pending_flags_flex_partial_for_manual():
+def test_settle_pending_settles_flex_partial():
     legs = [_leg("A", "T", "Hits", 1.5, "over"), _leg("B", "T", "Hits", 1.5, "over"),
             _leg("C", "T", "Hits", 1.5, "over"), _leg("D", "T", "Hits", 1.5, "over")]
     client = FakeClient([_bet("rec1", "Underdog", "Flex", 4, 20, 6.0, legs)])
@@ -63,8 +63,10 @@ def test_settle_pending_flags_flex_partial_for_manual():
 
     def fv(p, t, pt, d):
         calls["n"] += 1
-        return 2 if calls["n"] <= 3 else 0  # 3 over the line, last one under
+        return 2 if calls["n"] <= 3 else 0  # 3 over the line, last under -> 1 miss
 
     summary = settle_pending(client, fv)
-    assert summary["flagged"] == 1
-    assert client.settled == []  # left Pending for manual settle
+    assert summary["settled"] == 1
+    rec_id, result, hits, pl = client.settled[0]
+    assert rec_id == "rec1" and result == "Partial" and hits == 3
+    assert abs(pl - (20 * 1.5 - 20)) < 1e-6  # FLEX_1[4]=1.5, surviving legs all 1.0x

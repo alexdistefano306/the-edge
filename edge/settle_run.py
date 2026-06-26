@@ -17,9 +17,10 @@ def leg_outcome(leg, game_date, *, fetch_value):
 
 def settle_pending(client, fetch_value):
     """Settle every Pending slip whose legs can all be graded. Returns counts:
-    `settled` (clean Win/Loss written), `flagged` (Flex partial left Pending for manual),
-    `skipped` (a leg's box score isn't posted yet — retried on the next run)."""
-    settled = flagged = skipped = 0
+    `settled` (Win/Loss/Partial written) and `skipped` (a leg's box score isn't posted
+    yet — retried on the next run). Flex partials now settle automatically (PrizePicks
+    table; Underdog miss-tier x surviving legs)."""
+    settled = skipped = 0
     for rec in client.get_pending():
         f = rec.get("fields", {})
         legs = client.parse_legs(rec)
@@ -34,10 +35,8 @@ def settle_pending(client, fetch_value):
         result, hits, pl = settle_slip(
             f.get("Platform"), f.get("Play Type"), int(f.get("Size") or len(legs)),
             float(f.get("Stake") or 0), float(f.get("Multiplier") or 0), outcomes,
+            leg_multipliers=[float(l.get("multiplier", 1.0)) for l in legs],
         )
-        if pl is None:
-            flagged += 1            # Flex partial: leave Pending for manual settle
-            continue
         client.settle(rec["id"], result, hits, pl)
         settled += 1
-    return {"settled": settled, "flagged": flagged, "skipped": skipped}
+    return {"settled": settled, "skipped": skipped}

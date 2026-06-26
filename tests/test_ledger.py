@@ -1,6 +1,6 @@
 import pytest
 from edge.ledger import (
-    PRIZEPICKS_POWER, PRIZEPICKS_FLEX, UNDERDOG_STANDARD,
+    PRIZEPICKS_POWER, PRIZEPICKS_FLEX, PRIZEPICKS_FLEX_PARTIAL, UNDERDOG_STANDARD,
     UNDERDOG_FLEX_0, UNDERDOG_FLEX_1, UNDERDOG_FLEX_2,
     multiplier_for, american_to_decimal, leg_hit, settle_slip,
 )
@@ -75,10 +75,49 @@ def test_settle_flex_all_hit_wins():
     assert pl == pytest.approx(20 * 6.0 - 20)
 
 
-def test_settle_flex_partial_flags_for_manual():
-    # Until the Flex partial-payout rows are verified, a partial Flex is flagged
-    # Partial with pl=None (settle by hand) rather than guessing the payout.
-    result, hits, pl = settle_slip("Underdog", "Flex", 4, 20, 6.0, [True, True, True, False])
-    assert result == "Partial"
-    assert hits == 3
-    assert pl is None
+def test_prizepicks_flex_partial_table():
+    assert PRIZEPICKS_FLEX_PARTIAL[3][2] == 1.0
+    assert PRIZEPICKS_FLEX_PARTIAL[4][3] == 1.5
+    assert PRIZEPICKS_FLEX_PARTIAL[5][4] == 2.0 and PRIZEPICKS_FLEX_PARTIAL[5][3] == 0.4
+    assert PRIZEPICKS_FLEX_PARTIAL[6][5] == 2.0 and PRIZEPICKS_FLEX_PARTIAL[6][4] == 0.4
+
+
+def test_settle_prizepicks_flex_partial():
+    # PP legs are flat 1.0x, so the partial table value is the total-return multiplier.
+    r5 = settle_slip("PrizePicks", "Flex", 6, 20, 12.5, [True] * 5 + [False])
+    assert r5[0] == "Partial" and r5[1] == 5 and r5[2] == pytest.approx(20 * 2.0 - 20)
+    r4 = settle_slip("PrizePicks", "Flex", 6, 20, 12.5, [True] * 4 + [False] * 2)
+    assert r4[0] == "Partial" and r4[2] == pytest.approx(20 * 0.4 - 20)
+
+
+def test_settle_prizepicks_flex_too_many_misses_loses():
+    # 3/6 isn't in the partial table -> total loss.
+    r = settle_slip("PrizePicks", "Flex", 6, 20, 12.5, [True] * 3 + [False] * 3)
+    assert r[0] == "Loss" and r[2] == pytest.approx(-20)
+
+
+def test_settle_underdog_flex_partial_rule_b_scales_by_surviving_legs():
+    # 4-pick Flex, 1 miss. base FLEX_1[4]=1.5, scaled by the product of the SURVIVING
+    # legs' multipliers (the missed leg's 1.5x is forfeited).
+    result, hits, pl = settle_slip(
+        "Underdog", "Flex", 4, 20, 6.0, [True, True, True, False],
+        leg_multipliers=[1.2, 1.0, 1.0, 1.5],
+    )
+    assert result == "Partial" and hits == 3
+    assert pl == pytest.approx(20 * (1.5 * 1.2) - 20)   # surviving product = 1.2
+
+
+def test_settle_underdog_flex_partial_standard_legs():
+    result, hits, pl = settle_slip(
+        "Underdog", "Flex", 5, 10, 10.0, [True, True, True, True, False],
+        leg_multipliers=[1, 1, 1, 1, 1],
+    )
+    assert result == "Partial" and pl == pytest.approx(10 * 2.5 - 10)   # FLEX_1[5]=2.5
+
+
+def test_settle_underdog_flex_too_many_misses_loses():
+    # 4-pick with 2 misses: FLEX_2 has no size-4 row -> total loss.
+    result, hits, pl = settle_slip(
+        "Underdog", "Flex", 4, 20, 6.0, [True, True, False, False], leg_multipliers=[1, 1, 1, 1],
+    )
+    assert result == "Loss" and pl == pytest.approx(-20)
