@@ -1,0 +1,125 @@
+"use client";
+import { useEffect, useMemo, useState } from "react";
+import type { Prop } from "@/lib/types";
+import type { SkillPick } from "@/lib/airtableServer";
+import type { Platform, PlayType } from "@/lib/betTypes";
+import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, type BuilderLeg } from "@/lib/slipBuilder";
+import { multiplierFor, potentialPayout } from "@/lib/ledger";
+import { fmtMoney, fmtSignedMoney, fmtPct } from "@/lib/format";
+
+const PLATFORMS: Platform[] = ["PrizePicks", "Underdog", "Sleeper", "ParlayPlay", "Fliff", "Rebet", "Onyx"];
+
+export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: () => void }) {
+  const [picks, setPicks] = useState<SkillPick[]>([]);
+  const [selected, setSelected] = useState<BuilderLeg[]>([]);
+  const [platform, setPlatform] = useState<Platform>("Underdog");
+  const [playType, setPlayType] = useState<PlayType>("Power");
+  const [stake, setStake] = useState(20);
+  const [haircut, setHaircut] = useState(0.9);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/picks", { cache: "no-store" }).then((r) => r.json())
+      .then((j) => setPicks(j.picks ?? [])).catch(() => setPicks([]));
+  }, []);
+
+  const focus = useMemo(() => boardProps.filter((p) => p.in_focus), [boardProps]);
+  const legs = useMemo(() => buildLegs(focus, picks), [focus, picks]);
+  const pickable = useMemo(
+    () => legs.filter((l) => !selected.some((s) => s.player === l.player && s.prop_type === l.prop_type && s.line === l.line)),
+    [legs, selected]);
+  const unlogged = useMemo(() => legs.filter((l) => !l.hasLoggedPick), [legs]);
+
+  const corr = useMemo(() => correlationGroups(selected), [selected]);
+  const corrKeys = useMemo(() => new Set(corr.flat().map((l) => l.player + l.prop_type)), [corr]);
+  const multiplier = useMemo(() => {
+    if (selected.length === 0) return 0;
+    try { return multiplierFor(platform, playType, selected.length, selected.map((l) => l.byPlatform[platform]?.multiplier ?? 1), selected[0]?.american ?? null); }
+    catch { return 0; }
+  }, [platform, playType, selected]);
+  const winP = useMemo(() => allHitProb(selected, haircut), [selected, haircut]);
+  const ev = multiplier > 0 ? slipEV(stake, multiplier, winP) : 0;
+  const route = useMemo(() => routePlan(selected), [selected]);
+
+  function add(l: BuilderLeg) { setSelected([...selected, l]); }
+  function remove(i: number) { setSelected(selected.filter((_, idx) => idx !== i)); }
+
+  async function save() {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/bets", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ platform, play_type: playType, stake,
+          legs: selected.map((l) => ({ player: l.player, team: l.team, prop_type: l.prop_type, line: l.line,
+            side: l.side, american: l.american, multiplier: l.byPlatform[platform]?.multiplier ?? 1, edge: l.byPlatform[platform]?.edge ?? null })) }) });
+      if (res.ok) { setSelected([]); onSaved(); }
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="rounded border border-neutral-800 bg-neutral-950 p-4 text-sm">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <select value={platform} onChange={(e) => setPlatform(e.target.value as Platform)} className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1">
+            {PLATFORMS.map((p) => <option key={p}>{p}</option>)}
+          </select>
+          <select value={playType} onChange={(e) => setPlayType(e.target.value as PlayType)} className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1">
+            <option>Power</option><option>Flex</option>
+          </select>
+          <label className="flex items-center gap-1"><span className="text-neutral-500">$</span>
+            <input type="number" min={1} value={stake} onChange={(e) => setStake(Number(e.target.value))} className="w-20 rounded border border-neutral-700 bg-neutral-900 px-2 py-1" /></label>
+          <label className="flex items-center gap-1 text-neutral-500">corr
+            <input type="number" step={0.05} min={0} max={1} value={haircut} onChange={(e) => setHaircut(Number(e.target.value))} className="w-16 rounded border border-neutral-700 bg-neutral-900 px-2 py-1" /></label>
+        </div>
+
+        <div className="mb-2 text-xs uppercase tracking-wide text-neutral-500">Slip ({selected.length})</div>
+        {selected.length === 0 && <div className="text-neutral-600">Add legs from your focus picks below.</div>}
+        {selected.map((l, i) => (
+          <div key={i} className="flex items-center justify-between border-b border-neutral-900 py-1">
+            <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}
+              <span className="ml-2 text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "no pick"}</span>
+              {corrKeys.has(l.player + l.prop_type) && <span className="ml-2 text-amber-400" title="same-game leg">corr</span>}
+              <span className="ml-2 text-neutral-600">best: {l.bestPlatform}</span>
+            </span>
+            <button onClick={() => remove(i)} className="text-neutral-500 hover:text-red-400">×</button>
+          </div>
+        ))}
+
+        <div className="mt-3 max-h-72 overflow-y-auto">
+          <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
+          {pickable.map((l) => (
+            <button key={l.player + l.prop_type + l.line} onClick={() => add(l)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
+              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}</span>
+              <span className="text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "—"} · {l.bestPlatform}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded border border-neutral-800 bg-neutral-950 p-4 text-sm">
+        <div className="mb-3 grid grid-cols-2 gap-3">
+          <Stat label="True win prob" value={fmtPct(selected.length ? winP : null)} />
+          <Stat label="Multiplier" value={multiplier > 0 ? `${multiplier.toFixed(2)}×` : "—"} />
+          <Stat label="Payout" value={fmtMoney(multiplier > 0 ? potentialPayout(stake, multiplier) : null)} />
+          <Stat label="EV (info)" value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
+        </div>
+        {corr.length > 0 && <div className="mb-3 rounded border border-amber-900/50 bg-amber-950/30 p-2 text-xs text-amber-300">
+          {corr.length} same-game group{corr.length > 1 ? "s" : ""} — win prob haircut applied. Correlated legs share game risk.
+        </div>}
+        <div className="mb-2 text-xs uppercase tracking-wide text-neutral-500">Routing</div>
+        {Object.entries(route.byBook).map(([book, ls]) => (
+          <div key={book} className="border-b border-neutral-900 py-1">{book}: {ls.length} leg{ls.length > 1 ? "s" : ""} ({ls.map((l) => l.player.split(" ").slice(-1)).join(", ")})</div>
+        ))}
+        {route.singles.length > 0 && <div className="py-1 text-emerald-400">Better as singles: {route.singles.map((l) => `${l.player.split(" ").slice(-1)} (${l.bestPlatform})`).join(", ")}</div>}
+        {unlogged.length > 0 && <div className="mt-3 text-xs text-neutral-600">{unlogged.length} focus prop{unlogged.length > 1 ? "s" : ""} with no logged pick — run through the skill.</div>}
+        <button disabled={saving || selected.length === 0} onClick={save} className="mt-4 w-full rounded bg-emerald-700 px-3 py-2 font-medium text-white disabled:opacity-40">
+          {saving ? "Saving…" : "Send to Ledger"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ label, value, accent }: { label: string; value: string; accent?: "pos" | "neg" }) {
+  const color = accent === "pos" ? "text-emerald-400" : accent === "neg" ? "text-red-400" : "text-neutral-200";
+  return <div><div className="text-xs uppercase tracking-wide text-neutral-500">{label}</div><div className={`text-lg font-medium ${color}`}>{value}</div></div>;
+}
