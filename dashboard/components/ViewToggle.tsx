@@ -1,4 +1,4 @@
-export type View = "focus" | "board" | "ledger";
+export type View = "focus" | "board" | "ledger" | "builder";
 
 export function ViewToggle({ view, onChange, boardCount }:
   { view: View; onChange: (v: View) => void; boardCount: number }) {
@@ -15,6 +15,7 @@ export function ViewToggle({ view, onChange, boardCount }:
       {tab("focus", "Focus")}
       {tab("board", `Board · ${boardCount.toLocaleString()}`)}
       {tab("ledger", "Ledger")}
+      {tab("builder", "Builder")}
     </div>
   );
 }

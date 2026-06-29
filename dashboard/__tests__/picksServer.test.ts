@@ -1,0 +1,38 @@
+import { describe, it, expect, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+import { normDir, fieldsToPick, listTodaysPicks } from "@/lib/airtableServer";
+
+const env = { AIRTABLE_API_KEY: "k", AIRTABLE_BASE_ID: "appX", AIRTABLE_PICKS_TABLE_ID: "tblP" };
+
+function fakeFetch(body: unknown) {
+  return vi.fn(async () => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof fetch;
+}
+
+describe("picks read", () => {
+  it("normDir normalizes any casing/word", () => {
+    expect(normDir("Over")).toBe("over");
+    expect(normDir("OVER")).toBe("over");
+    expect(normDir("under")).toBe("under");
+    expect(normDir("UNDER")).toBe("under");
+  });
+  it("fieldsToPick maps fields and keeps null confidence", () => {
+    const p = fieldsToPick({ fields: { Player: "A", "Prop Type": "Strikeouts", Line: 6.5,
+      Direction: "OVER", "Confidence %": 64, Team: "DET", Opponent: "CLE",
+      "Game Date": "2026-06-26", Result: "Pending" } });
+    expect(p).toEqual({ player: "A", prop_type: "Strikeouts", line: 6.5, direction: "over",
+      confidence: 64, team: "DET", opponent: "CLE", game_date: "2026-06-26", result: "Pending" });
+    const q = fieldsToPick({ fields: { Player: "B" } });
+    expect(q.confidence).toBe(null);
+  });
+  it("listTodaysPicks GETs the Picks table and filters to today's game date", async () => {
+    const f = fakeFetch({ records: [
+      { id: "rec1", fields: { Player: "A", "Prop Type": "Hits", Line: 1.5, Direction: "Over", "Confidence %": 61, "Game Date": "2026-06-26" } },
+      { id: "rec2", fields: { Player: "B", "Prop Type": "Hits", Line: 1.5, Direction: "Over", "Game Date": "2026-06-25" } },
+    ] });
+    const out = await listTodaysPicks("2026-06-26", { fetchImpl: f, env });
+    const [url] = (f as unknown as { mock: { calls: [string][] } }).mock.calls[0];
+    expect(url).toContain("appX/tblP");
+    expect(out).toHaveLength(1);
+    expect(out[0].player).toBe("A");
+  });
+});

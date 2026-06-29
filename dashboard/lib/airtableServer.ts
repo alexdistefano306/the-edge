@@ -82,3 +82,58 @@ export async function updateBet(
   const rec = await call(`${baseUrl(e)}/${id}`, { method: "PATCH", body: JSON.stringify({ fields, typecast: true }) }, e, fetchImpl);
   return fieldsToSlip(rec as Rec);
 }
+
+// --- Picks table (read-only, for the Slip Builder) ---------------------------
+const PICKS_TABLE_DEFAULT = "tblOW46BXyD7XyNlF";
+
+interface PicksEnv { AIRTABLE_API_KEY: string; AIRTABLE_BASE_ID: string; AIRTABLE_PICKS_TABLE_ID: string; }
+
+function cfgPicks(env?: PicksEnv): PicksEnv {
+  const e = env ?? {
+    AIRTABLE_API_KEY: process.env.AIRTABLE_API_KEY!,
+    AIRTABLE_BASE_ID: process.env.AIRTABLE_BASE_ID!,
+    AIRTABLE_PICKS_TABLE_ID: process.env.AIRTABLE_PICKS_TABLE_ID || PICKS_TABLE_DEFAULT,
+  };
+  if (!e.AIRTABLE_API_KEY || !e.AIRTABLE_BASE_ID) throw new Error("airtable env not configured");
+  return e;
+}
+
+export interface SkillPick {
+  player: string; prop_type: string; line: number; direction: "over" | "under";
+  confidence: number | null; team: string | null; opponent: string | null;
+  game_date: string; result: string;
+}
+
+export function normDir(s: string): "over" | "under" {
+  return String(s).toLowerCase().startsWith("u") ? "under" : "over";
+}
+
+export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPick {
+  const f = rec.fields;
+  const conf = f["Confidence %"];
+  return {
+    player: String(f["Player"] ?? ""),
+    prop_type: String(f["Prop Type"] ?? ""),
+    line: Number(f["Line"] ?? 0),
+    direction: normDir(String(f["Direction"] ?? "over")),
+    confidence: conf === undefined || conf === null ? null : Number(conf),
+    team: f["Team"] != null ? String(f["Team"]) : null,
+    opponent: f["Opponent"] != null ? String(f["Opponent"]) : null,
+    game_date: String(f["Game Date"] ?? ""),
+    result: String(f["Result"] ?? "Pending"),
+  };
+}
+
+export async function listTodaysPicks(
+  today: string, o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
+): Promise<SkillPick[]> {
+  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
+    + `?pageSize=100&sort%5B0%5D%5Bfield%5D=Pick%20Date&sort%5B0%5D%5Bdirection%5D=desc`;
+  const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
+  if (!res.ok) throw new Error(`airtable ${res.status}`);
+  const data = await res.json();
+  return ((data as { records?: { fields: Record<string, unknown> }[] }).records ?? [])
+    .map(fieldsToPick)
+    .filter((p) => p.game_date === today);
+}
