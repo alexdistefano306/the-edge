@@ -2,118 +2,141 @@
 
 ## Purpose
 
-Make the end-to-end workflow runnable for the first time by reconciling the `/the-edge`
-reasoning skill to consume the dashboard's existing **blind (line-withheld) focus export**,
-standardizing the skill on one canonical version (**v3.0**), recording **BET status**
-explicitly, and documenting a **daily runbook**. This unblocks the owner from starting to
-run the focus → skill → picks → builder → ledger → settle loop in evaluation mode (no real
-money yet — paper tracking to build the sample).
+Make the end-to-end workflow **actually runnable for the first time** by (A1) hardening the
+dashboard's Picks↔board handoff so the skill's logged picks reach the Builder, and (A2)
+reconciling the `/the-edge` skill to consume the dashboard's existing blind (line-withheld)
+focus export. Unblocks the owner from running scan → skill → picks → Builder → Ledger →
+settle daily, tracking **slip-level ROI** (paper = real; consistent paper wins precede real
+money). Verified by a pre-build review panel (Product / pre-mortem / install) — see "Review
+findings folded in."
 
 ## Background / current state
 
-- The dashboard "Export focus" button (`dashboard/components/ExportButton.tsx` →
-  `buildExport` in `dashboard/lib/exportList.ts`) already copies the ~15 focus props to the
-  clipboard as **pretty-printed JSON, line withheld by default**:
-  `{player, team, opponent, prop_type, projection, recent_form, splits, inputs, data_gaps}`.
-  The "include lines" checkbox is an explicit opt-in. This is the blind / v3.0 shape and is
-  already correct — **no app change needed for the export.**
-- The committed skill `the-edge-SKILL-v2.1.md` expects manual `Player | Stat | Line | Book`
-  text input (with the line). It cannot parse the JSON export, and seeing the line breaks
-  blind reasoning.
-- **Version drift:** the skill body labels itself v2.0/v2.1 inconsistently; `edge/scan.py`
-  (`_to_reasoning_packet`) and `exportList.ts` already reference a **"v3.0"** skill that
-  doesn't exist on disk.
-- The Airtable **Picks** table has no "Bet Status" field; BET/NO-BET is only derivable today.
+- The dashboard "Export focus" button (`ExportButton.tsx` → `buildExport` in `exportList.ts`)
+  already copies ~15 focus props to the clipboard as **pretty JSON, line withheld by default**.
+  Correct as-is.
+- The committed `the-edge-SKILL-v2.1.md` expects manual `Player | Stat | Line | Book` text and
+  needs the line — it can't consume the blind JSON.
+- **The live `/the-edge` is an uploaded Claude Desktop skill, NOT a repo file.** It lives at
+  `…\AppData\Roaming\Claude\local-agent-mode-sessions\skills-plugin\…\skills\the-edge\SKILL.md`
+  (plugin `anthropic-skills`), is currently **v2.0**, and is byte-identical to the repo's
+  `the-edge.skill` ZIP bundle. Editing/committing the repo `.md` changes nothing at runtime.
+  A stub `the-edge-SKILL-v3.0.md` (short MLB draft) already exists and must be reconciled.
+- The slip-builder code (built earlier) has **latent join bugs** that never surfaced because no
+  real skill data ever flowed through it (see A1).
 
 ## Decisions (locked)
 
-- **Canonical version: v3.0.** Create `the-edge-SKILL-v3.0.md`; delete `the-edge-SKILL-v2.0.md`
-  and `the-edge-SKILL-v2.1.md`.
-- **Add a real `Bet Status` field** (singleSelect: `STRONG BET` / `BET` / `NO BET`) to the
-  Picks table; the skill logs it directly. Rationale: the Builder should only build from BET
-  picks, and calibration measures accuracy *on bets* — storing it beats re-deriving it.
+- **Canonical skill version: v3.0.** Author the blind-workflow v3.0; delete `v2.0.md` + `v2.1.md`.
+- **Add a real `Bet Status` field** (singleSelect `STRONG BET` / `BET` / `NO BET`) to the Picks
+  table, **and plumb it through to the Builder** (the field alone is inert otherwise).
+- **Staking = fractional Kelly**, default **0.25** (0.5 option), shown as a *suggested* stake
+  from a bankroll input + the slip's win-prob × multiplier; user can override. Full
+  bankroll-balance tracking is deferred.
+- **No paper/real tag.** Paper and real are one track record; the Ledger's per-slip ROI is the
+  evaluation metric (leg hit-rate is explicitly not — losing parlays at 80%/leg is the failure
+  mode being guarded against).
 
-## Scope — what changes
+---
 
-### 1. Skill v3.0 — new `the-edge-SKILL-v3.0.md` (supersedes v2.1)
+## A1 — Dashboard handoff hardening (code, TDD)
 
-Carry over all of v2.1, with these edits (from the skill-auditor proposal, line refs into
-the v2.1 file):
+Fixes that make the skill's picks actually reach the Builder, plus Kelly staking. All in
+`dashboard/`; unit-testable.
 
-- **Workflow 1 input (replaces ~lines 605-622):** accept the pasted **blind JSON array** from
-  the dashboard export (shape above; `line` absent by design). Drop the `Player|Stat|Line|Book`
-  quick-entry and `parse_props_input()`. `projection.{mu,prob_over,lean}` is a reference
-  anchor/prior for Step 1's numerical sanity check — never the verdict. Pre-pulled
-  `recent_form/splits/inputs` *supplement* but do not replace the mandatory Tier-1 data pull;
-  `data_gaps` carry into the pick card's DATA GAPS line. If a `line` key is present (user
-  opted into "include lines"), ignore it during Steps 1-5 and treat it as the reveal in Step 6.
-- **Steps 1-5 run blind** (no line). Step 5 (Read the Market Signal) captures market
-  *direction* (movement, sharp vs. public, reverse line movement) **qualitatively**, not the
-  line value (one inserted sentence at the Step 5 escape-hatch).
-- **New "Line Reveal" step (between Steps 5 and 6):** resolve the line in order —
-  (1) skill-sourced from the odds search done during the data pull; (2) else ask the user
-  once to paste `Player | Prop | Line | Book`. The Step-1 projection is **frozen** before
-  reveal — only OVER/UNDER, BET status, and confidence-relative-to-line are decided after.
-- **Step 6 reveal-and-compare (insert at the Step 6 head):** place the reasoning-derived
-  range beside the revealed line → range above line = OVER, below = UNDER; distance from the
-  line = the edge signal; the export's `lean` is corroboration, not the decision. The rest of
-  Step 6 (confidence guide, Bet Status thresholds, edge type, risk flags) is **unchanged**.
-- **Logging:** unchanged Airtable Picks logging, plus log the new **Bet Status** field. All
-  six Builder-needed fields (player, team, prop_type, line, direction, confidence) remain
-  captured; `line` is filled from the revealed value. Keep a documented fallback contract
-  (BET = Confidence ≥ 60 + a non-Statistical edge) so downstream is robust if a row lacks
-  Bet Status.
-- **Version stamps:** set every version marker (front-matter, body banner, section tags,
-  tracking-block stamp, `Model Version` Airtable constant, footer) to **v3.0**; add a v3.0
-  VERSION HISTORY entry documenting the blind JSON input + reason-blind-then-reveal verdict.
-  New picks log `Model Version = v3.0`; existing rows are never retroactively changed.
+1. **Timezone — compute "today" in ET, not UTC.** `app/api/picks/route.ts` uses
+   `new Date().toISOString().slice(0,10)` (UTC) — after ~8pm ET that's already tomorrow, so
+   evening picks filter to the wrong day. Compute the date in `America/New_York`.
+   *(Note: the date FORMAT is fine — Airtable returns date fields as ISO `YYYY-MM-DD` on read,
+   verified against live Picks rows; only the timezone is wrong.)*
+2. **Join on `player | prop_type` (drop the line).** `slipBuilder.ts:pickKey` includes the
+   line, but in the blind flow the skill's revealed line is independently sourced and can
+   differ from the board line → silent "no pick." Join on normalized `player | prop_type`
+   (a player rarely has two same-type props on one slate); keep date scoping via the route's
+   today-filter.
+3. **Plumb `bet_status` end to end.** Add `bet_status` to `SkillPick` + `fieldsToPick` +
+   the `/api/picks` read; surface it on the `BuilderLeg` overlay so the Builder can mark/filter
+   **BET / STRONG BET** legs (NO-BET picks are logged for calibration but shouldn't be built into
+   slips).
+4. **Surface route errors.** `/api/picks` swallows errors into `{picks:[]}`; the Builder shows an
+   empty list either way. Render the route's `error` (already returned in the body) in the
+   Builder so a date/env/join failure is diagnosable on the first run instead of looking "empty."
+5. **Kelly suggested stake.** Add `kellyStake(winProb, multiplier, bankroll, fraction)` to
+   `slipBuilder.ts` (`f* = winProb − (1−winProb)/(multiplier−1)`, stake =
+   `bankroll · fraction · max(0, f*)`, fraction default 0.25). Add a **bankroll** input + a
+   **Kelly fraction** select (0.25 / 0.5) to the Builder; show the suggested stake; prefill the
+   slip stake with it (user-overridable). Labeled "suggested — only as good as the win-prob."
 
-### 2. Airtable — add `Bet Status` field
+**A1 tests:** ET-date computation; line-agnostic join (a pick with a different line still
+matches); `bet_status` mapping; `kellyStake` math (incl. negative-edge → 0). `tsc` + full
+Vitest green.
 
-Add a singleSelect `Bet Status` (`STRONG BET` / `BET` / `NO BET`) to the Picks table
-(base `appZnLemex9T5mqfj`, table `tblOW46BXyD7XyNlF`) via the Airtable MCP. Additive;
-existing records unaffected (blank).
+---
 
-### 3. Install / sync v3.0 as the live `/the-edge`
+## A2 — Skill v3.0, bundle, runbook, install (authoring / ops)
 
-The repo markdown is the **source of truth**; `/the-edge` runs an **installed** skill
-(`anthropic-skills:the-edge`). Editing the repo file does not automatically update the live
-skill. Confirm and document how the v3.0 markdown becomes the live skill (copy / symlink /
-package — exact mechanism to be verified during planning, e.g. the `the-edge.skill` bundle).
-**Without this step the dashboard exports v3.0 input but `/the-edge` still runs old reasoning.**
+### Skill v3.0 (`the-edge-SKILL-v3.0.md`, supersedes v2.0/v2.1; reconcile the existing stub)
+Carry over all of v2.1, with the blind-workflow edits (from the skill-auditor proposal):
+- **Workflow 1 input** → accept the pasted **blind JSON array** from `buildExport`
+  (`player, team, opponent, prop_type, projection, recent_form, splits, inputs, data_gaps`;
+  `line` absent by design). Drop the `Player|Stat|Line|Book` quick-entry + `parse_props_input()`.
+  `projection.{mu,prob_over,lean}` is a Step-1 sanity-check anchor/prior, never the verdict.
+- **Steps 1–5 run blind**; Step 5 captures market *direction* qualitatively, not the line value.
+- **New "Line Reveal" step (5→6):** line resolves from the skill's odds search, else the skill
+  asks the owner once to paste lines. Projection is frozen before reveal.
+- **Step 6 reveal-and-compare:** range vs. revealed line → OVER/UNDER; distance = edge; the
+  export's `lean` corroborates, doesn't decide. Rest of Step 6 unchanged.
+- **Logging contract (must match A1):** log `prop_type` **verbatim from the export string**
+  (board uses exactly `Strikeouts` / `Hits` / `Total Bases` — no synonyms/abbreviations); log
+  the revealed `line`, `direction`, `confidence`, `team`, `Game Date` (ET), and the new
+  **`Bet Status`**; set `Model Version = v3.0`. Keep a fallback note (BET = Confidence ≥60 + a
+  non-Statistical edge) for robustness.
+- **Version stamps** → all v3.0; add a v3.0 VERSION HISTORY entry.
 
-### 4. Daily runbook (`docs/the-edge-runbook.md`)
+### Bundle + install (operational — owner action)
+The live skill is an uploaded artifact, so making v3.0 live is **not** a git change:
+1. Convert the v3.0 markdown to the installable convention (`name: the-edge` + single
+   `description:` frontmatter) and **rebuild `the-edge.skill`** (a ZIP whose single entry is
+   `the-edge/SKILL.md`).
+2. **Owner uploads `the-edge.skill` through Claude Desktop's skill UI** (the same flow that
+   produced the current v2.0). Exact UI action confirmed at execution; verify post-upload that
+   `…\skills\the-edge\SKILL.md` shows the v3.0 banner and logs `Model Version=v3.0`.
 
-The exact nightly procedure: scan runs automatically (or `python -m edge.scan --publish`) →
-open the dashboard → **Export focus** (lines withheld) → in Claude, `/the-edge` + Ctrl+V →
-skill reasons blind → reveal lines → picks auto-log to Airtable Picks (with Bet Status) →
-open the **Builder** tab → assemble a slip → **Send to Ledger** → auto-settle overnight →
-review. Includes the "what to check" at each step.
+### Runbook (`docs/the-edge-runbook.md`)
+- **One-time first-run pre-flight:** v3.0 is the *installed* skill; `Bet Status` field exists;
+  the three Airtable env vars are live in Vercel; the Bets table exists.
+- **Daily loop:** scan (auto, or `python -m edge.scan --publish`) → dashboard → **Export focus**
+  (lines withheld) → `/the-edge` + Ctrl+V → reason blind → **Line Reveal** (verbatim: which app's
+  line is authoritative — the DFS platform you'll bet, not a sportsbook; the exact paste format;
+  confirm rather than re-paste if the skill self-sourced it) → picks auto-log → **Builder** (BET
+  legs, Kelly suggested stake) → **Send to Ledger** → overnight settle.
+- **Settle confirmation:** where to see the `settle.yml` run / green check; manual W/P/L fallback
+  for PrizePicks Flex partials.
+- **No-BET / skip-day rule:** NO-BET picks still log (calibration) but build no slip; skipping a
+  day is fine (the sample is per-pick, not per-day).
+
+---
+
+## Acceptance — prove the loop *closes* (not just "a slip can be assembled")
+
+Follow **one** slip the whole way: paste a real focus export into v3.0 → it logs picks (with
+`Bet Status`, `Model Version=v3.0`, ISO ET Game Date, verbatim prop_type) → `GET /api/picks`
+returns them (correct ET day) → the Builder shows them as **matched BET legs** with confidence +
+Kelly stake → **Send to Ledger** creates a **Pending** Bets row → the next **settle** run flips it
+to Win/Loss/Partial with correct P/L. That round-trip is the real acceptance test.
 
 ## Out of scope (separate builds)
 
-- **Bankroll / staking** sizing — slots into the Builder/Ledger; its own build.
-- **Calibration / validation** surface — sub-project A in the broader program.
-- The two **learning loops** (skill + focus).
-- `focus_set.json` — `scan.py`'s separate `reasoning_view/meta` artifact diverges from the
-  flatter clipboard export; the **clipboard export is the live path**, so `focus_set.json` is
-  secondary and left as-is (note the divergence; don't wire it).
-- **Dashboard redesign.**
+- Full bankroll-balance tracking; calibration/validation surface; the two learning loops;
+  `focus_set.json` reconciliation (the clipboard export is the live path); dashboard redesign;
+  CLV/closing-line capture (explicitly dropped from the graduation bar — profitability, not
+  beating the close).
 
-## Risks / notes
+## Review findings folded in (pre-build panel)
 
-- The Step 6 verdict edit is the highest-touch change (core reasoning); everything else is
-  low-risk wording/version work.
-- The skill is a **prompt, not code** — "testing" means running it on a real focus export and
-  inspecting the pick cards + Airtable logging. The runbook doubles as the manual test.
-- The install/sync mechanism (§3) is the one unknown; it must be nailed in planning or the
-  change won't reach the live `/the-edge`.
-
-## Testing / acceptance
-
-- **Manual acceptance:** run v3.0 on a real dashboard focus export (or a representative
-  sample). Verify it (a) parses the JSON, (b) reasons blind through Step 5, (c) reveals the
-  line, (d) outputs valid pick cards, (e) logs to Picks with `Bet Status` + `Model Version=v3.0`.
-  Then confirm the **Builder** reads those picks (`GET /api/picks`) and can assemble a slip.
-- The app export path already has `dashboard/__tests__/exportList.test.ts`; no new app tests
-  are required for this build.
+- **Product:** flat-stake → (owner) fractional Kelly; loop-closes acceptance; line-reveal +
+  settle runbook; no-BET/skip-day; first-run pre-flight. (Paper/real tag dropped per owner.)
+- **Pre-mortem:** date *format* = false alarm (verified ISO); timezone, line-as-join-key,
+  prop_type vocabulary, inert Bet Status, and silent failure = real → all in A1/A2.
+- **Install:** live skill is an uploaded Claude Desktop artifact (v2.0); deploy = rebuild
+  `.skill` + owner upload; deleting v2.0/v2.1 `.md` is safe.
