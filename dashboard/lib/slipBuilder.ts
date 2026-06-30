@@ -16,16 +16,19 @@ export interface BuilderLeg {
   american: number | null;
 }
 
-const pickKey = (player: string, prop_type: string, line: number) =>
-  `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}|${line}`;
+// Join on player + prop_type only — NOT the line. The skill reasons blind and reveals its
+// own line, which is independently sourced and can differ from the board's; a player rarely
+// has two same-type props on one slate. (Date scoping happens in the /api/picks route.)
+const pickKey = (player: string, prop_type: string) =>
+  `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}`;
 
 export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
-  const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type, p.line), p]));
+  const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type), p]));
   const legs: BuilderLeg[] = [];
   for (const p of props) {
     const e = p.edge;
     if (!e || !e.best) continue;
-    const pk = byKey.get(pickKey(p.player, p.prop_type, p.line));
+    const pk = byKey.get(pickKey(p.player, p.prop_type));
     const confidence = pk?.confidence ?? null;
     const prob = confidence != null ? confidence / 100 : (p.projection?.prob_over ?? e.my_p);
     legs.push({

@@ -41,6 +41,13 @@ describe("buildLegs", () => {
     (noEdge as { edge: unknown }).edge = null;
     expect(buildLegs([noEdge], [])).toHaveLength(0);
   });
+  it("matches a pick to its board prop even when the revealed line differs (line is NOT a join key)", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];
+    // The skill reasons blind and reveals its own line (1.0) — different from the board's 1.5.
+    const legs = buildLegs(props, [pick("A", "Hits", 1.0, 64)]);
+    expect(legs[0].hasLoggedPick).toBe(true);
+    expect(legs[0].confidence).toBe(64);
+  });
 });
 
 describe("correlation", () => {
