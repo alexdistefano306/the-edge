@@ -17,10 +17,12 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   const [stake, setStake] = useState(20);
   const [haircut, setHaircut] = useState(0.9);
   const [saving, setSaving] = useState(false);
+  const [picksError, setPicksError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/picks", { cache: "no-store" }).then((r) => r.json())
-      .then((j) => setPicks(j.picks ?? [])).catch(() => setPicks([]));
+      .then((j) => { setPicks(j.picks ?? []); setPicksError(j.error ?? null); })
+      .catch((e) => setPicksError(String(e)));
   }, []);
 
   const focus = useMemo(() => boardProps.filter((p) => p.in_focus), [boardProps]);
@@ -87,6 +89,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
 
         <div className="mt-3 max-h-72 overflow-y-auto">
           <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
+          {picksError && <div className="mb-1 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">picks failed to load: {picksError}</div>}
           {pickable.map((l) => (
             <button key={l.player + l.prop_type + l.line} onClick={() => add(l)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
               <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} /></span>
