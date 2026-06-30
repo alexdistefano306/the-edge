@@ -68,6 +68,16 @@ export function slipEV(stake: number, multiplier: number, allHit: number): numbe
   return allHit * (stake * multiplier) - stake;
 }
 
+/** Fractional-Kelly suggested stake. `f* = p − (1−p)/b` where b = multiplier − 1; stake =
+ * bankroll × fraction × max(0, f*). Returns 0 for a non-positive edge or multiplier ≤ 1.
+ * Only as good as `winProb` — informational until calibration validates the model. */
+export function kellyStake(winProb: number, multiplier: number, bankroll: number, fraction: number): number {
+  const b = multiplier - 1;
+  if (b <= 0) return 0;
+  const f = winProb - (1 - winProb) / b;
+  return f > 0 ? bankroll * fraction * f : 0;
+}
+
 export const SINGLE_BET_BOOKS = new Set(["Fliff", "Rebet", "Onyx"]);
 
 export function bestBook(leg: BuilderLeg): string | null {

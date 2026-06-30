@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -83,6 +83,17 @@ describe("allHitProb + EV", () => {
   });
   it("slipEV = allHitProb*payout - stake", () => {
     expect(slipEV(20, 3.5, 0.5)).toBeCloseTo(0.5 * 20 * 3.5 - 20, 4);  // = +15
+  });
+});
+
+describe("kellyStake", () => {
+  it("fractional-Kelly stake from win prob, multiplier, bankroll", () => {
+    // p=0.6, mult=3.5 -> b=2.5; f* = 0.6 - 0.4/2.5 = 0.44; 0.25 Kelly of $1000 = 110
+    expect(kellyStake(0.6, 3.5, 1000, 0.25)).toBeCloseTo(1000 * 0.25 * 0.44, 4);
+  });
+  it("returns 0 when the edge is non-positive or the multiplier <= 1", () => {
+    expect(kellyStake(0.3, 2, 1000, 0.25)).toBe(0);   // f* = 0.3 - 0.7/1 = -0.4 -> 0
+    expect(kellyStake(0.6, 1, 1000, 0.25)).toBe(0);   // b = 0 -> no edge
   });
 });
 
