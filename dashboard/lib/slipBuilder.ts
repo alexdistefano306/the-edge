@@ -9,6 +9,7 @@ export interface BuilderLeg {
   line: number;
   side: "over" | "under";
   confidence: number | null;      // skill Confidence % (null if no logged pick)
+  bet_status: string | null;      // STRONG BET / BET / NO BET (null if no logged pick)
   prob: number;                   // P(hit) in [0,1]
   hasLoggedPick: boolean;
   byPlatform: Record<string, PlatformEdge>;
@@ -34,7 +35,7 @@ export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
     legs.push({
       player: p.player, team: p.team, opponent: p.opponent,
       prop_type: p.prop_type, line: p.line, side: e.side,
-      confidence, prob, hasLoggedPick: pk != null,
+      confidence, bet_status: pk?.bet_status ?? null, prob, hasLoggedPick: pk != null,
       byPlatform: e.by_platform, bestPlatform: e.best.platform, american: e.best.american,
     });
   }

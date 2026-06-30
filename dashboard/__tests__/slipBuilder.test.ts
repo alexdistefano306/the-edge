@@ -19,7 +19,7 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
 }
 
 const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE"): SkillPick =>
-  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending" });
+  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
 
 describe("buildLegs", () => {
   it("overlays confidence onto focus legs and flags un-logged ones", () => {
@@ -31,6 +31,8 @@ describe("buildLegs", () => {
     expect(a.confidence).toBe(64);
     expect(a.prob).toBeCloseTo(0.64, 4);
     expect(a.hasLoggedPick).toBe(true);
+    expect(a.bet_status).toBe("BET");
+    expect(b.bet_status).toBe(null);
     expect(b.confidence).toBe(null);
     expect(b.hasLoggedPick).toBe(false);
     expect(b.prob).toBeCloseTo(0.6, 4);   // board prob_over fallback
@@ -87,7 +89,7 @@ describe("allHitProb + EV", () => {
 describe("routing", () => {
   function legOn(player: string, platform: string): import("@/lib/slipBuilder").BuilderLeg {
     return { player, team: "DET", opponent: "CLE", prop_type: "Hits", line: 1.5, side: "over",
-      confidence: 60, prob: 0.6, hasLoggedPick: true,
+      confidence: 60, bet_status: "BET", prob: 0.6, hasLoggedPick: true,
       byPlatform: {}, bestPlatform: platform, american: -120 };
   }
   it("bestBook returns the leg's best platform", () => {

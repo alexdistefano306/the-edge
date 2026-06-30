@@ -101,7 +101,7 @@ function cfgPicks(env?: PicksEnv): PicksEnv {
 export interface SkillPick {
   player: string; prop_type: string; line: number; direction: "over" | "under";
   confidence: number | null; team: string | null; opponent: string | null;
-  game_date: string; result: string;
+  game_date: string; result: string; bet_status: string | null;
 }
 
 export function normDir(s: string): "over" | "under" {
@@ -121,6 +121,7 @@ export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPic
     opponent: f["Opponent"] != null ? String(f["Opponent"]) : null,
     game_date: String(f["Game Date"] ?? ""),
     result: String(f["Result"] ?? "Pending"),
+    bet_status: f["Bet Status"] != null ? String(f["Bet Status"]) : null,
   };
 }
 

@@ -18,11 +18,13 @@ describe("picks read", () => {
   it("fieldsToPick maps fields and keeps null confidence", () => {
     const p = fieldsToPick({ fields: { Player: "A", "Prop Type": "Strikeouts", Line: 6.5,
       Direction: "OVER", "Confidence %": 64, Team: "DET", Opponent: "CLE",
-      "Game Date": "2026-06-26", Result: "Pending" } });
+      "Game Date": "2026-06-26", Result: "Pending", "Bet Status": "BET" } });
     expect(p).toEqual({ player: "A", prop_type: "Strikeouts", line: 6.5, direction: "over",
-      confidence: 64, team: "DET", opponent: "CLE", game_date: "2026-06-26", result: "Pending" });
+      confidence: 64, team: "DET", opponent: "CLE", game_date: "2026-06-26", result: "Pending",
+      bet_status: "BET" });
     const q = fieldsToPick({ fields: { Player: "B" } });
     expect(q.confidence).toBe(null);
+    expect(q.bet_status).toBe(null);
   });
   it("listTodaysPicks GETs the Picks table and filters to today's game date", async () => {
     const f = fakeFetch({ records: [

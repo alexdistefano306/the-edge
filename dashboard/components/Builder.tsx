@@ -77,6 +77,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           <div key={i} className="flex items-center justify-between border-b border-neutral-900 py-1">
             <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}
               <span className="ml-2 text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "no pick"}</span>
+              <BetTag status={l.bet_status} />
               {corrKeys.has(l.player + l.prop_type) && <span className="ml-2 text-amber-400" title="same-game leg">corr</span>}
               <span className="ml-2 text-neutral-600">best: {l.bestPlatform}</span>
             </span>
@@ -88,7 +89,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
           {pickable.map((l) => (
             <button key={l.player + l.prop_type + l.line} onClick={() => add(l)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
-              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}</span>
+              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} /></span>
               <span className="text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "—"} · {l.bestPlatform}</span>
             </button>
           ))}
@@ -117,6 +118,13 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
       </div>
     </div>
   );
+}
+
+function BetTag({ status }: { status: string | null }) {
+  if (!status) return null;
+  const s = status.toUpperCase();
+  const cls = s.includes("STRONG") ? "text-emerald-400" : s.includes("NO") ? "text-neutral-600" : "text-emerald-300";
+  return <span className={`ml-2 text-[10px] uppercase tracking-wide ${cls}`} title="skill bet status">{status}</span>;
 }
 
 function Stat({ label, value, accent }: { label: string; value: string; accent?: "pos" | "neg" }) {
