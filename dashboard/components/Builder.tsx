@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 import type { Platform, PlayType } from "@/lib/betTypes";
-import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, type BuilderLeg } from "@/lib/slipBuilder";
+import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, type BuilderLeg } from "@/lib/slipBuilder";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import { fmtMoney, fmtSignedMoney, fmtPct } from "@/lib/format";
 
@@ -16,11 +16,15 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   const [playType, setPlayType] = useState<PlayType>("Power");
   const [stake, setStake] = useState(20);
   const [haircut, setHaircut] = useState(0.9);
+  const [bankroll, setBankroll] = useState(1000);
+  const [kellyFraction, setKellyFraction] = useState(0.25);
   const [saving, setSaving] = useState(false);
+  const [picksError, setPicksError] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/picks", { cache: "no-store" }).then((r) => r.json())
-      .then((j) => setPicks(j.picks ?? [])).catch(() => setPicks([]));
+      .then((j) => { setPicks(j.picks ?? []); setPicksError(j.error ?? null); })
+      .catch((e) => setPicksError(String(e)));
   }, []);
 
   const focus = useMemo(() => boardProps.filter((p) => p.in_focus), [boardProps]);
@@ -39,6 +43,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   }, [platform, playType, selected]);
   const winP = useMemo(() => allHitProb(selected, haircut), [selected, haircut]);
   const ev = multiplier > 0 ? slipEV(stake, multiplier, winP) : 0;
+  const suggested = multiplier > 0 ? kellyStake(winP, multiplier, bankroll, kellyFraction) : 0;
   const route = useMemo(() => routePlan(selected), [selected]);
 
   function add(l: BuilderLeg) { setSelected([...selected, l]); }
@@ -69,6 +74,11 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
             <input type="number" min={1} value={stake} onChange={(e) => setStake(Number(e.target.value))} className="w-20 rounded border border-neutral-700 bg-neutral-900 px-2 py-1" /></label>
           <label className="flex items-center gap-1 text-neutral-500">corr
             <input type="number" step={0.05} min={0} max={1} value={haircut} onChange={(e) => setHaircut(Number(e.target.value))} className="w-16 rounded border border-neutral-700 bg-neutral-900 px-2 py-1" /></label>
+          <label className="flex items-center gap-1 text-neutral-500">bank $
+            <input type="number" min={0} step={50} value={bankroll} onChange={(e) => setBankroll(Number(e.target.value))} className="w-24 rounded border border-neutral-700 bg-neutral-900 px-2 py-1" /></label>
+          <select value={kellyFraction} onChange={(e) => setKellyFraction(Number(e.target.value))} className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1" title="Kelly fraction">
+            <option value={0.25}>¼ Kelly</option><option value={0.5}>½ Kelly</option>
+          </select>
         </div>
 
         <div className="mb-2 text-xs uppercase tracking-wide text-neutral-500">Slip ({selected.length})</div>
@@ -77,6 +87,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           <div key={i} className="flex items-center justify-between border-b border-neutral-900 py-1">
             <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}
               <span className="ml-2 text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "no pick"}</span>
+              <BetTag status={l.bet_status} />
               {corrKeys.has(l.player + l.prop_type) && <span className="ml-2 text-amber-400" title="same-game leg">corr</span>}
               <span className="ml-2 text-neutral-600">best: {l.bestPlatform}</span>
             </span>
@@ -86,9 +97,10 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
 
         <div className="mt-3 max-h-72 overflow-y-auto">
           <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
+          {picksError && <div className="mb-1 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">picks failed to load: {picksError}</div>}
           {pickable.map((l) => (
             <button key={l.player + l.prop_type + l.line} onClick={() => add(l)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
-              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}</span>
+              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} /></span>
               <span className="text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "—"} · {l.bestPlatform}</span>
             </button>
           ))}
@@ -102,6 +114,14 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           <Stat label="Payout" value={fmtMoney(multiplier > 0 ? potentialPayout(stake, multiplier) : null)} />
           <Stat label="EV (info)" value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
         </div>
+        {selected.length > 0 && (
+          <div className="mb-3 flex items-center justify-between text-xs">
+            <span className="text-neutral-500" title="suggested — only as good as the win prob">
+              {kellyFraction === 0.5 ? "½" : "¼"} Kelly stake: <span className="text-neutral-200">{fmtMoney(suggested)}</span>
+            </span>
+            <button onClick={() => setStake(Math.max(1, Math.round(suggested)))} className="rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800">use</button>
+          </div>
+        )}
         {corr.length > 0 && <div className="mb-3 rounded border border-amber-900/50 bg-amber-950/30 p-2 text-xs text-amber-300">
           {corr.length} same-game group{corr.length > 1 ? "s" : ""} — win prob haircut applied. Correlated legs share game risk.
         </div>}
@@ -117,6 +137,13 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
       </div>
     </div>
   );
+}
+
+function BetTag({ status }: { status: string | null }) {
+  if (!status) return null;
+  const s = status.toUpperCase();
+  const cls = s.includes("STRONG") ? "text-emerald-400" : s.includes("NO") ? "text-neutral-600" : "text-emerald-300";
+  return <span className={`ml-2 text-[10px] uppercase tracking-wide ${cls}`} title="skill bet status">{status}</span>;
 }
 
 function Stat({ label, value, accent }: { label: string; value: string; accent?: "pos" | "neg" }) {

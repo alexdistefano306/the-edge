@@ -9,6 +9,7 @@ export interface BuilderLeg {
   line: number;
   side: "over" | "under";
   confidence: number | null;      // skill Confidence % (null if no logged pick)
+  bet_status: string | null;      // STRONG BET / BET / NO BET (null if no logged pick)
   prob: number;                   // P(hit) in [0,1]
   hasLoggedPick: boolean;
   byPlatform: Record<string, PlatformEdge>;
@@ -16,22 +17,25 @@ export interface BuilderLeg {
   american: number | null;
 }
 
-const pickKey = (player: string, prop_type: string, line: number) =>
-  `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}|${line}`;
+// Join on player + prop_type only — NOT the line. The skill reasons blind and reveals its
+// own line, which is independently sourced and can differ from the board's; a player rarely
+// has two same-type props on one slate. (Date scoping happens in the /api/picks route.)
+const pickKey = (player: string, prop_type: string) =>
+  `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}`;
 
 export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
-  const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type, p.line), p]));
+  const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type), p]));
   const legs: BuilderLeg[] = [];
   for (const p of props) {
     const e = p.edge;
     if (!e || !e.best) continue;
-    const pk = byKey.get(pickKey(p.player, p.prop_type, p.line));
+    const pk = byKey.get(pickKey(p.player, p.prop_type));
     const confidence = pk?.confidence ?? null;
     const prob = confidence != null ? confidence / 100 : (p.projection?.prob_over ?? e.my_p);
     legs.push({
       player: p.player, team: p.team, opponent: p.opponent,
       prop_type: p.prop_type, line: p.line, side: e.side,
-      confidence, prob, hasLoggedPick: pk != null,
+      confidence, bet_status: pk?.bet_status ?? null, prob, hasLoggedPick: pk != null,
       byPlatform: e.by_platform, bestPlatform: e.best.platform, american: e.best.american,
     });
   }
@@ -62,6 +66,16 @@ export function allHitProb(legs: BuilderLeg[], haircut = 0.9): number {
 
 export function slipEV(stake: number, multiplier: number, allHit: number): number {
   return allHit * (stake * multiplier) - stake;
+}
+
+/** Fractional-Kelly suggested stake. `f* = p − (1−p)/b` where b = multiplier − 1; stake =
+ * bankroll × fraction × max(0, f*). Returns 0 for a non-positive edge or multiplier ≤ 1.
+ * Only as good as `winProb` — informational until calibration validates the model. */
+export function kellyStake(winProb: number, multiplier: number, bankroll: number, fraction: number): number {
+  const b = multiplier - 1;
+  if (b <= 0) return 0;
+  const f = winProb - (1 - winProb) / b;
+  return f > 0 ? bankroll * fraction * f : 0;
 }
 
 export const SINGLE_BET_BOOKS = new Set(["Fliff", "Rebet", "Onyx"]);

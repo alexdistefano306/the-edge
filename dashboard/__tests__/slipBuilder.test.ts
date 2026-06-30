@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -19,7 +19,7 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
 }
 
 const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE"): SkillPick =>
-  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending" });
+  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
 
 describe("buildLegs", () => {
   it("overlays confidence onto focus legs and flags un-logged ones", () => {
@@ -31,6 +31,8 @@ describe("buildLegs", () => {
     expect(a.confidence).toBe(64);
     expect(a.prob).toBeCloseTo(0.64, 4);
     expect(a.hasLoggedPick).toBe(true);
+    expect(a.bet_status).toBe("BET");
+    expect(b.bet_status).toBe(null);
     expect(b.confidence).toBe(null);
     expect(b.hasLoggedPick).toBe(false);
     expect(b.prob).toBeCloseTo(0.6, 4);   // board prob_over fallback
@@ -40,6 +42,13 @@ describe("buildLegs", () => {
     const noEdge = prop({ player: "C", prop_type: "Hits", line: 1.5 });
     (noEdge as { edge: unknown }).edge = null;
     expect(buildLegs([noEdge], [])).toHaveLength(0);
+  });
+  it("matches a pick to its board prop even when the revealed line differs (line is NOT a join key)", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];
+    // The skill reasons blind and reveals its own line (1.0) — different from the board's 1.5.
+    const legs = buildLegs(props, [pick("A", "Hits", 1.0, 64)]);
+    expect(legs[0].hasLoggedPick).toBe(true);
+    expect(legs[0].confidence).toBe(64);
   });
 });
 
@@ -77,10 +86,21 @@ describe("allHitProb + EV", () => {
   });
 });
 
+describe("kellyStake", () => {
+  it("fractional-Kelly stake from win prob, multiplier, bankroll", () => {
+    // p=0.6, mult=3.5 -> b=2.5; f* = 0.6 - 0.4/2.5 = 0.44; 0.25 Kelly of $1000 = 110
+    expect(kellyStake(0.6, 3.5, 1000, 0.25)).toBeCloseTo(1000 * 0.25 * 0.44, 4);
+  });
+  it("returns 0 when the edge is non-positive or the multiplier <= 1", () => {
+    expect(kellyStake(0.3, 2, 1000, 0.25)).toBe(0);   // f* = 0.3 - 0.7/1 = -0.4 -> 0
+    expect(kellyStake(0.6, 1, 1000, 0.25)).toBe(0);   // b = 0 -> no edge
+  });
+});
+
 describe("routing", () => {
   function legOn(player: string, platform: string): import("@/lib/slipBuilder").BuilderLeg {
     return { player, team: "DET", opponent: "CLE", prop_type: "Hits", line: 1.5, side: "over",
-      confidence: 60, prob: 0.6, hasLoggedPick: true,
+      confidence: 60, bet_status: "BET", prob: 0.6, hasLoggedPick: true,
       byPlatform: {}, bestPlatform: platform, american: -120 };
   }
   it("bestBook returns the leg's best platform", () => {
