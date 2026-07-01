@@ -30,7 +30,16 @@ from edge.projection.context import (
     LEAGUE_K_PCT, LEAGUE_HITS_PER_PA, LEAGUE_TB_PER_PA, PSEUDO_PA, PSEUDO_BF,
 )
 
-SEASON = 2026
+def _current_season():
+    """MLB seasons live inside one calendar year; ET guards the late-night UTC edge."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York")).year
+    except Exception:
+        return datetime.now(timezone.utc).year
+
+
+SEASON = _current_season()
 DEFAULT_EXPECTED_IP = 5.5
 # Canonical props we can numerically project today (others are sourced + gradeable
 # but not auto-ranked until a projector exists for them).
