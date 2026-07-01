@@ -2,8 +2,8 @@ name: settle
 
 # Auto-settle pending real-money slips from MLB box scores (Build 2b). Reads Pending
 # rows from the Airtable Bets table, grades each leg against the final box score, and
-# writes back Win/Loss + P/L (Settled By = auto). Flex partials are left Pending for
-# manual settlement until the per-platform Flex partial-payout rows are verified.
+# writes back Win/Loss/Partial + P/L (Settled By = auto). Flex partials settle
+# automatically (PrizePicks flat table; Underdog miss-tier x surviving legs).
 # A slip whose box score isn't posted yet is left Pending and retried on the next run.
 #
 # Requires the repo secret AIRTABLE_API_KEY. The base + Bets table ids default in code

@@ -42,3 +42,9 @@ def test_reasoning_packet_strips_line_derived_fields():
 def test_reasoning_packet_meta_keeps_line_for_the_reveal():
     pkt = _to_reasoning_packet(_entry())
     assert pkt["meta"]["line"] == 6.5
+
+
+def test_season_tracks_the_current_year():
+    from datetime import datetime
+    from edge.scan import SEASON
+    assert SEASON == datetime.now().year   # ET vs local can't differ by a year mid-season
