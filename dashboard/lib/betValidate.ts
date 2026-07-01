@@ -1,5 +1,6 @@
 import type { Slip, SlipResult, Platform, PlayType, Leg } from "./betTypes";
 import { multiplierFor, potentialPayout, plForResult } from "./ledger";
+import { etDateString } from "./dates";
 
 const PLATFORMS: Platform[] = ["PrizePicks", "Underdog", "Sleeper", "ParlayPlay", "Fliff", "Rebet", "Onyx"];
 const PLAY_TYPES: PlayType[] = ["Power", "Flex"];
@@ -34,7 +35,7 @@ export function buildSlipFromInput(input: Record<string, unknown>): Slip {
   const firstAmerican = legs[0]?.american ?? null;
   const multiplier = multiplierFor(platform, play_type, size, legs.map((l) => l.multiplier), firstAmerican);
   return {
-    date: String(input.date ?? new Date().toISOString().slice(0, 10)),
+    date: String(input.date ?? etDateString()),
     platform, play_type, size, legs, stake,
     multiplier, potential_payout: potentialPayout(stake, multiplier),
     result: "Pending", hits: null, actual_pl: 0, settled_by: null,
