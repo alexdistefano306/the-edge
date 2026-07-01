@@ -22,7 +22,7 @@ tags:
   - NHL
   - MLB
   - sharp betting
-last_updated: June 2026 (v3.0 — blind focus-list workflow)
+last_updated: July 2026 (v3.0.1 — blind export hardened)
 predecessor: The Edge v2.1
 ---
 
@@ -625,14 +625,14 @@ Expected input (one object per prop; `line` is absent by design):
 [
   {
     "player": "Aaron Judge", "team": "NYY", "opponent": "BOS", "prop_type": "Hits",
-    "projection": { "mu": 1.8, "prob_over": 0.82, "variance_class": "stable", "lean": "OVER" },
+    "projection": { "mu": 1.8, "variance_class": "stable" },
     "recent_form": { }, "splits": { }, "inputs": { }, "data_gaps": []
   }
 ]
 ```
 
 Field meaning:
-- `projection.mu` / `prob_over` / `lean` — the dashboard model's projected value, over-probability, and directional lean. A **reference anchor for Step 1's numerical sanity check and a prior to confirm or overturn — never the verdict.**
+- `projection.mu` / `variance_class` — the dashboard model's projected value and volatility class. A **reference anchor for Step 1's numerical sanity check — never the verdict.** The model's over-probability and lean are line-derived and are deliberately withheld until the Line Reveal.
 - `recent_form`, `splits`, `inputs` — pre-pulled context; **may be `null`.** Null does not excuse the mandatory Tier-1 data pull.
 - `data_gaps` — gaps the dashboard already flagged; carry them into the pick card's DATA GAPS line and apply Discipline Rule 9.
 
@@ -787,6 +787,8 @@ Model versioning rule: Every time this document is updated, all picks from that 
 ---
 
 ## VERSION HISTORY
+
+v3.0.1 — blind export hardened: the focus packet no longer carries prob_over, lean, per-game over flags, over_count, or over_rate_vs_current_line (all line-derived; they let the line be reconstructed during "blind" reasoning). Reasoning inputs are now mu, variance_class, raw game values, splits, opponent context, conditions.
 
 v3.0 — June 2026
 Blind focus-list workflow. Workflow 1 now ingests the dashboard's line-withheld JSON focus export (replacing the `Player | Stat | Line | Book` quick-entry); Steps 1–5 reason blind; a LINE REVEAL step injects the book line (DFS-platform line, user-pasted if not self-sourced) only before Step 6's reveal-and-compare verdict. Logging contract tightened for the downstream Builder: Prop Type logged verbatim from the export, Game Date in ISO ET, new Bet Status field (STRONG BET / BET / NO BET), Model Version = v3.0. Supersedes v2.0/v2.1 (those draft files deleted).
