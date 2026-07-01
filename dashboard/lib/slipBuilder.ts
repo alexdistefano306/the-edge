@@ -1,5 +1,7 @@
 import type { Prop, PlatformEdge } from "./types";
 import type { SkillPick } from "./airtableServer";
+import { flexReturnMultiplier } from "./ledger";
+import type { Platform } from "./betTypes";
 
 export interface BuilderLeg {
   player: string;
@@ -72,17 +74,66 @@ export function correlationGroups(legs: BuilderLeg[]): BuilderLeg[][] {
   return [...by.values()].filter((g) => g.length >= 2);
 }
 
-/** Conservative correlation-adjusted joint hit probability for a Power slip:
- * product of per-leg P(hit), reduced by `haircut` once per EXTRA same-game leg.
- * An approximation — flags correlation risk; not a fitted joint model. */
+/** Correlation-adjusted joint hit probability. Structure-aware approximation, not a
+ * fitted joint model: within each same-game group, same-TEAM legs share offense/pitcher
+ * outcomes (full `haircut` per extra leg) while cross-team legs share only game
+ * environment (half-strength haircut per extra team). */
 export function allHitProb(legs: BuilderLeg[], haircut = 0.9): number {
   let p = legs.reduce((acc, l) => acc * l.prob, 1);
-  for (const group of correlationGroups(legs)) p *= Math.pow(haircut, group.length - 1);
+  const light = 1 - (1 - haircut) / 2;
+  for (const group of correlationGroups(legs)) {
+    const byTeam = new Map<string, number>();
+    for (const l of group) {
+      const t = (l.team ?? "?").toUpperCase();
+      byTeam.set(t, (byTeam.get(t) ?? 0) + 1);
+    }
+    for (const n of byTeam.values()) p *= Math.pow(haircut, n - 1); // same-team stack
+    p *= Math.pow(light, byTeam.size - 1);                          // cross-team, same game
+  }
   return p;
+}
+
+/** Pairs that pull AGAINST each other: a pitcher's Strikeouts over needs the opposing
+ * lineup to make outs at the plate, which fights that lineup's hitter overs. The haircut
+ * model can't express negative correlation, so surface these for the user instead. */
+export function antiCorrelatedPairs(legs: BuilderLeg[]): [BuilderLeg, BuilderLeg][] {
+  const out: [BuilderLeg, BuilderLeg][] = [];
+  for (const a of legs) {
+    if (a.prop_type !== "Strikeouts" || a.side !== "over") continue;
+    for (const b of legs) {
+      if (b.prop_type === "Strikeouts" || b.side !== "over") continue;
+      if (a.opponent && b.team && a.opponent.toUpperCase() === b.team.toUpperCase()
+          && gameKey(a) === gameKey(b)) out.push([a, b]);
+    }
+  }
+  return out;
 }
 
 export function slipEV(stake: number, multiplier: number, allHit: number): number {
   return allHit * (stake * multiplier) - stake;
+}
+
+/** Exact Flex EV by enumerating all 2^n outcomes against the partial-payout tiers.
+ * Assumes independent legs — the correlation haircut is not applied here (a haircut on
+ * the all-hit prob has no defined redistribution across tiers). n <= 8, so <= 256 terms. */
+export function flexSlipEV(
+  platform: Platform, stake: number, entryMultiplier: number,
+  probs: number[], legMultipliers: number[],
+): number {
+  const n = probs.length;
+  let expectedReturn = 0;
+  for (let mask = 0; mask < 1 << n; mask++) {
+    let pOutcome = 1, hits = 0, surviving = 1;
+    for (let i = 0; i < n; i++) {
+      const hit = ((mask >> i) & 1) === 1;
+      pOutcome *= hit ? probs[i] : 1 - probs[i];
+      if (hit) { hits++; surviving *= legMultipliers[i] || 1; }
+    }
+    const mult = hits === n ? entryMultiplier
+      : flexReturnMultiplier(platform, n, hits, surviving) ?? 0;
+    expectedReturn += pOutcome * mult;
+  }
+  return stake * expectedReturn - stake;
 }
 
 /** Fractional-Kelly suggested stake. `f* = p − (1−p)/b` where b = multiplier − 1; stake =

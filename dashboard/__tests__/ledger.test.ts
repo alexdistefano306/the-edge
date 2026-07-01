@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  multiplierFor, potentialPayout, plForResult, summarizeLedger,
+  multiplierFor, potentialPayout, plForResult, summarizeLedger, flexReturnMultiplier,
 } from "@/lib/ledger";
 import type { Slip } from "@/lib/betTypes";
 
@@ -25,6 +25,18 @@ describe("ledger payout math (TS twin of edge/ledger.py)", () => {
     expect(plForResult("Loss", 20, 6.5, null)).toBeCloseTo(-20, 4);
     expect(plForResult("Partial", 20, 6.5, 5)).toBeCloseTo(5, 4);
     expect(plForResult("Pending", 20, 6.5, null)).toBe(0);
+  });
+});
+
+describe("flexReturnMultiplier", () => {
+  it("PrizePicks pays the flat table and null below it", () => {
+    expect(flexReturnMultiplier("PrizePicks", 5, 4, 1)).toBe(2.0);
+    expect(flexReturnMultiplier("PrizePicks", 5, 3, 1)).toBe(0.4);
+    expect(flexReturnMultiplier("PrizePicks", 5, 2, 1)).toBeNull();
+  });
+  it("Underdog scales the miss tier by surviving legs' multipliers", () => {
+    expect(flexReturnMultiplier("Underdog", 5, 4, 1.2)).toBeCloseTo(2.5 * 1.2, 6);
+    expect(flexReturnMultiplier("Underdog", 5, 3, 1)).toBeNull();   // 2 misses at size 5: no tier
   });
 });
 

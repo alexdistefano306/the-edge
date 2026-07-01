@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 import type { Platform, PlayType } from "@/lib/betTypes";
-import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, offeredOn, type BuilderLeg } from "@/lib/slipBuilder";
+import { buildLegs, correlationGroups, allHitProb, slipEV, flexSlipEV, routePlan, kellyStake, offeredOn, antiCorrelatedPairs, type BuilderLeg } from "@/lib/slipBuilder";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import { fmtMoney, fmtSignedMoney, fmtPct } from "@/lib/format";
 
@@ -16,16 +16,24 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   const [playType, setPlayType] = useState<PlayType>("Power");
   const [stake, setStake] = useState(20);
   const [haircut, setHaircut] = useState(0.9);
-  const [bankroll, setBankroll] = useState(1000);
+  const [bankroll, setBankroll] = useState(() => {
+    if (typeof window === "undefined") return 1000;
+    const v = Number(localStorage.getItem("edge.bankroll"));
+    return Number.isFinite(v) && v > 0 ? v : 1000;
+  });
   const [kellyFraction, setKellyFraction] = useState(0.25);
   const [saving, setSaving] = useState(false);
   const [picksError, setPicksError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch("/api/picks", { cache: "no-store" }).then((r) => r.json())
-      .then((j) => { setPicks(j.picks ?? []); setPicksError(j.error ?? null); })
-      .catch((e) => setPicksError(String(e)));
-  }, []);
+  async function loadPicks() {
+    try {
+      const r = await fetch("/api/picks", { cache: "no-store" });
+      const j = await r.json();
+      setPicks(j.picks ?? []); setPicksError(j.error ?? null);
+    } catch (e) { setPicksError(String(e)); }
+  }
+  useEffect(() => { void loadPicks(); }, []);
+  useEffect(() => { localStorage.setItem("edge.bankroll", String(bankroll)); }, [bankroll]);
 
   const focus = useMemo(() => boardProps.filter((p) => p.in_focus), [boardProps]);
   const legs = useMemo(() => buildLegs(focus, picks), [focus, picks]);
@@ -36,13 +44,18 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
 
   const corr = useMemo(() => correlationGroups(selected), [selected]);
   const corrKeys = useMemo(() => new Set(corr.flat().map((l) => l.player + l.prop_type)), [corr]);
+  const anti = useMemo(() => antiCorrelatedPairs(selected), [selected]);
   const multiplier = useMemo(() => {
     if (selected.length === 0) return 0;
     try { return multiplierFor(platform, playType, selected.length, selected.map((l) => l.byPlatform[platform]?.multiplier ?? 1), selected[0]?.american ?? null); }
     catch { return 0; }
   }, [platform, playType, selected]);
   const winP = useMemo(() => allHitProb(selected, haircut), [selected, haircut]);
-  const ev = multiplier > 0 ? slipEV(stake, multiplier, winP) : 0;
+  const ev = multiplier <= 0 ? 0
+    : playType === "Flex"
+      ? flexSlipEV(platform, stake, multiplier, selected.map((l) => l.prob),
+                   selected.map((l) => l.byPlatform[platform]?.multiplier ?? 1))
+      : slipEV(stake, multiplier, winP);
   const suggested = multiplier > 0 ? kellyStake(winP, multiplier, bankroll, kellyFraction) : 0;
   const route = useMemo(() => routePlan(selected), [selected]);
   const notOnPlatform = useMemo(() => selected.filter((l) => !offeredOn(l, platform)), [selected, platform]);
@@ -98,7 +111,10 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         ))}
 
         <div className="mt-3 max-h-72 overflow-y-auto">
-          <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs uppercase tracking-wide text-neutral-500">Focus picks</span>
+            <button onClick={() => void loadPicks()} className="text-xs text-neutral-500 hover:text-neutral-300">refresh picks</button>
+          </div>
           {picksError && <div className="mb-1 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">picks failed to load: {picksError}</div>}
           {pickable.map((l) => {
             const ok = offeredOn(l, platform);
@@ -121,9 +137,9 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           <Stat label="Win prob (shrunk)" value={fmtPct(selected.length ? winP : null)} />
           <Stat label="Multiplier" value={multiplier > 0 ? `${multiplier.toFixed(2)}×` : "—"} />
           <Stat label="Payout" value={fmtMoney(multiplier > 0 ? potentialPayout(stake, multiplier) : null)} />
-          <Stat label="EV (info)" value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
+          <Stat label={playType === "Flex" ? "EV (tiers, indep.)" : "EV (info)"} value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
         </div>
-        {selected.length > 0 && (
+        {selected.length > 0 && playType !== "Flex" && (
           <div className="mb-3 flex items-center justify-between text-xs">
             <span className="text-neutral-500" title="suggested — only as good as the win prob">
               {kellyFraction === 0.5 ? "½" : "¼"} Kelly stake: <span className="text-neutral-200">{fmtMoney(suggested)}</span>
@@ -131,8 +147,14 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
             <button onClick={() => setStake(Math.max(1, Math.round(suggested)))} className="rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800">use</button>
           </div>
         )}
+        {selected.length > 0 && playType === "Flex" && (
+          <div className="mb-3 text-xs text-neutral-600">Kelly sizing is Power/single-only — Flex tiers need a multi-outcome Kelly.</div>
+        )}
         {corr.length > 0 && <div className="mb-3 rounded border border-amber-900/50 bg-amber-950/30 p-2 text-xs text-amber-300">
           {corr.length} same-game group{corr.length > 1 ? "s" : ""} — win prob haircut applied. Correlated legs share game risk.
+        </div>}
+        {anti.length > 0 && <div className="mb-3 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-300">
+          {anti.map(([a, b]) => `${a.player} K-over pulls against ${b.player} ${b.prop_type}-over`).join(" · ")} — these legs fight each other.
         </div>}
         <div className="mb-2 text-xs uppercase tracking-wide text-neutral-500">Routing</div>
         {Object.entries(route.byBook).map(([book, ls]) => (

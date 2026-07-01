@@ -33,6 +33,29 @@ export function multiplierFor(
   return legMultipliers.reduce((acc, m) => acc * m, base);
 }
 
+// Flex partial payouts, mirrored from edge/ledger.py. PP is a flat [size][hits] table;
+// Underdog pays the miss-tier base scaled by the SURVIVING legs' multiplier product.
+export const PRIZEPICKS_FLEX_PARTIAL: Record<number, Record<number, number>> = {
+  3: { 2: 1.0 }, 4: { 3: 1.5 }, 5: { 4: 2.0, 3: 0.4 }, 6: { 5: 2.0, 4: 0.4 },
+};
+export const UNDERDOG_FLEX_1: Record<number, number> = { 3: 1.09, 4: 1.5, 5: 2.5, 6: 2.6, 7: 2.75, 8: 3 };
+export const UNDERDOG_FLEX_2: Record<number, number> = { 6: 0.25, 7: 0.5, 8: 1 };
+
+/** Total-return multiplier for a Flex slip with misses, or null when that miss count
+ * pays nothing. `survivingProduct` = product of the HIT legs' payout multipliers (UD). */
+export function flexReturnMultiplier(
+  platform: Platform, size: number, hits: number, survivingProduct: number,
+): number | null {
+  const kind = platformKind(platform);
+  if (kind === "pp") return PRIZEPICKS_FLEX_PARTIAL[size]?.[hits] ?? null;
+  if (kind === "ud") {
+    const misses = size - hits;
+    const base = misses === 1 ? UNDERDOG_FLEX_1[size] : misses === 2 ? UNDERDOG_FLEX_2[size] : undefined;
+    return base === undefined ? null : base * survivingProduct;
+  }
+  return null;
+}
+
 export function potentialPayout(stake: number, multiplier: number): number {
   return stake * multiplier;
 }
