@@ -112,7 +112,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
 
       <div className="rounded border border-neutral-800 bg-neutral-950 p-4 text-sm">
         <div className="mb-3 grid grid-cols-2 gap-3">
-          <Stat label="True win prob" value={fmtPct(selected.length ? winP : null)} />
+          <Stat label="Win prob (shrunk)" value={fmtPct(selected.length ? winP : null)} />
           <Stat label="Multiplier" value={multiplier > 0 ? `${multiplier.toFixed(2)}×` : "—"} />
           <Stat label="Payout" value={fmtMoney(multiplier > 0 ? potentialPayout(stake, multiplier) : null)} />
           <Stat label="EV (info)" value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />

@@ -24,6 +24,15 @@ export interface BuilderLeg {
 const pickKey = (player: string, prop_type: string) =>
   `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}`;
 
+/** Shrink a probability toward a coin flip. Skill confidence and the model's my_p are
+ * uncalibrated until the graduation bar (50 decided picks, edge/calibrate.py) — feeding
+ * them raw into Kelly/EV systematically overbets. Retire or retune once the reliability
+ * curve (calibrate.py by_confidence) validates them. */
+export const CONFIDENCE_SHRINK = 0.6;
+export function shrinkProb(p: number, shrink = CONFIDENCE_SHRINK): number {
+  return 0.5 + (p - 0.5) * shrink;
+}
+
 export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
   const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type), p]));
   const legs: BuilderLeg[] = [];
@@ -39,7 +48,7 @@ export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
     const sideMismatch = pk != null && pk.direction !== e.side;
     // e.my_p is already the probability of e.side; prob_over is the OVER prob and is
     // wrong for under-lean legs.
-    const prob = confidence != null ? confidence / 100 : e.my_p;
+    const prob = shrinkProb(confidence != null ? confidence / 100 : e.my_p);
     legs.push({
       player: p.player, team: p.team, opponent: p.opponent,
       prop_type: p.prop_type, line, side,
