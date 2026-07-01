@@ -51,8 +51,9 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
 
 - GitHub → repo **Actions → settle** → the latest run should be green. The log prints
   `Settled: N  Skipped (box score not posted yet): M`.
-- **Manual fallback:** PrizePicks **Flex partials** still settle by hand — use the Ledger's
-  **W / P / L** buttons on those rows. (Power, full-hit Flex, and single-bets auto-settle.)
+- **Manual fallback:** the Ledger's **W / P / L** buttons cover anything the auto-settler
+  skips (box score never posted, odd prop type). Power, Flex (including partials), and
+  single-bets all auto-settle.
 
 ---
 
