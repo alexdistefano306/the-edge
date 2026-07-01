@@ -35,6 +35,21 @@ def test_small_sample_flag():
     assert rep["below_threshold"] is True   # < 50 decided
 
 
+def test_reliability_buckets_by_confidence_decade():
+    rep = calibrate(PICKS)
+    # PICKS: Win@68, Loss@66 -> 60s bucket; Win@61 -> 60s too; Push excluded
+    assert rep["by_confidence"]["60s"]["decided"] == 3
+    assert rep["by_confidence"]["60s"]["wins"] == 2
+    assert abs(rep["by_confidence"]["60s"]["hit_rate"] - 2/3) < 1e-9
+
+
+def test_reliability_excludes_none_confidence():
+    rep = calibrate([{"result": "Win", "confidence": None, "edge_type": "X",
+                      "prop_type": "Hits", "direction": "OVER",
+                      "model_correct": True, "baseline_correct": None}])
+    assert rep["by_confidence"] == {}
+
+
 ROWS = [
     {"fields": {"Result": "Win", "Direction": "OVER", "Prop Type": "Strikeouts",
                 "Confidence %": 65, "Baseline Lean": "OVER"}},
