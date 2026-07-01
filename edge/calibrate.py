@@ -24,6 +24,15 @@ def calibrate(picks):
 
     overs = sum(1 for p in decided if p.get("direction") == "OVER")
 
+    by_conf = defaultdict(lambda: {"decided": 0, "wins": 0})
+    for p in decided:
+        c = p.get("confidence")
+        if c is None:
+            continue
+        b = by_conf[f"{int(c // 10) * 10}s"]
+        b["decided"] += 1
+        b["wins"] += 1 if p["result"] == "Win" else 0
+
     return {
         "sample": len(picks),
         "decided": len(decided),
@@ -33,6 +42,8 @@ def calibrate(picks):
         "over_share": _rate(overs, len(decided)),
         "by_edge_type": {k: {**v, "hit_rate": _rate(v["wins"], v["decided"])} for k, v in by_edge.items()},
         "by_prop_type": {k: {**v, "hit_rate": _rate(v["wins"], v["decided"])} for k, v in by_prop.items()},
+        "by_confidence": {k: {**v, "hit_rate": _rate(v["wins"], v["decided"])}
+                          for k, v in sorted(by_conf.items())},
         "below_threshold": len(decided) < GRADUATION_SAMPLE,
     }
 
@@ -88,4 +99,7 @@ def format_report(rep):
     ]
     for k, v in rep["by_edge_type"].items():
         lines.append(f"  {k}: {v['hit_rate']:.1%} ({v['decided']})")
+    lines.append("Reliability (hit rate by stated confidence):")
+    for k, v in rep["by_confidence"].items():
+        lines.append(f"  {k}: {v['hit_rate']:.1%} ({v['decided']}) — stated ~{k[:-1]}%")
     return "\n".join(lines)

@@ -96,6 +96,33 @@ def test_board_envelope_wraps_entries_with_metadata():
     assert env["props"] == entries
 
 
+def _mk_enrich(probs):
+    """enrich stub: per-player prob_over + variance_class."""
+    def enrich(prop):
+        prob, var = probs[prop["player"]]
+        return {"projection": {"mu": 1.0, "prob_over": prob, "variance_class": var},
+                "inputs": {}, "recent_form": None, "splits": None,
+                "opponent_context": None, "conditions": None, "data_gaps": []}
+    return enrich
+
+
+def _pp_prop(player):
+    return {"player": player, "prop_type": "Hits", "line": 1.5, "platform": "PrizePicks",
+            "platforms": ["PrizePicks"], "team": "DET"}
+
+
+def test_ranking_clamps_extreme_probs_and_discounts_volatility():
+    # A: extreme + volatile (classic model error profile). B: moderate + stable.
+    # Unclamped edge ranking would put A first; clamped(0.70) x 0.7 weight ranks B first.
+    probs = {"A": (0.95, "volatile"), "B": (0.68, "stable")}
+    entries = build_board([_pp_prop("A"), _pp_prop("B")], _mk_enrich(probs), top_n=1)
+    by_player = {e["player"]: e for e in entries}
+    assert by_player["B"]["rank"] == 1 and by_player["B"]["in_focus"]
+    assert by_player["A"]["rank"] == 2 and not by_player["A"]["in_focus"]
+    # displayed edge still reflects the TRUE prob, not the clamped one
+    assert by_player["A"]["edge"]["my_p"] == 0.95
+
+
 import pytest
 from edge.board import edge_block
 

@@ -7,11 +7,16 @@ data structure. Pure — timestamps and source counts are injected by the caller
 """
 import re
 
-from edge.prerank import prerank_score
+from edge.prerank import prerank_score, VARIANCE_WEIGHT
 from edge.odds import UD_BASE, PP_BASE, dfs_breakeven, compute_edge
 
 # prop_type -> the per-game gamelog stat key it maps to
 PROP_STAT_KEY = {"Strikeouts": "strikeOuts", "Hits": "hits", "Total Bases": "totalBases"}
+
+# Rank with prob_over clamped to 0.5 +/- this. The model's most extreme outputs are
+# disproportionately its biggest errors (winner's curse); capping what extremity can buy
+# in the ranking keeps them from monopolizing the focus set. Displayed edge stays true.
+RANK_PROB_CLAMP = 0.20
 
 
 def _kebab(s):
@@ -137,8 +142,12 @@ def build_board(props, enrich, top_n=15):
         prob_over = e["projection"]["prob_over"]
         eb = edge_block(prop, prob_over)
         prerank = prerank_score(prob_over, e["projection"]["variance_class"])
-        best_edge = eb["best"]["edge"] if eb["best"] else -999.0
-        scored.append((best_edge, prerank, prop, e, eb))
+        clamped = min(max(prob_over, 0.5 - RANK_PROB_CLAMP), 0.5 + RANK_PROB_CLAMP)
+        rank_eb = edge_block(prop, clamped)
+        rank_edge = rank_eb["best"]["edge"] if rank_eb["best"] else -999.0
+        weight = VARIANCE_WEIGHT.get(e["projection"]["variance_class"], 0.85)
+        rank_score = rank_edge * weight if rank_edge > -999.0 else -999.0
+        scored.append((rank_score, prerank, prop, e, eb))
     scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
     ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n),
                                 prerank=round(pr, 4), edge=eb)
