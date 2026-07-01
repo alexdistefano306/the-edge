@@ -101,6 +101,12 @@ export function bestBook(leg: BuilderLeg): string | null {
   return leg.bestPlatform;
 }
 
+/** Whether this leg has pricing on the given platform (byPlatform holds only the
+ * platforms that actually offer the prop). */
+export function offeredOn(leg: BuilderLeg, platform: string): boolean {
+  return leg.byPlatform[platform] != null;
+}
+
 export interface RoutePlan {
   byBook: Record<string, BuilderLeg[]>;   // legs grouped by best DFS book
   singles: BuilderLeg[];                   // legs whose best book is a single-bet book

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb, offeredOn } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -160,5 +160,14 @@ describe("routing", () => {
     expect(plan.byBook["PrizePicks"]).toHaveLength(1);
     expect(plan.singles.map((l) => l.player)).toEqual(["D"]);   // Fliff -> single-bet book
     expect(plan.byBook["Fliff"]).toBeUndefined();
+  });
+});
+
+describe("offeredOn", () => {
+  it("true only when the leg has pricing for that platform", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];  // Underdog-only fixture
+    const [leg] = buildLegs(props, []);
+    expect(offeredOn(leg, "Underdog")).toBe(true);
+    expect(offeredOn(leg, "PrizePicks")).toBe(false);
   });
 });
