@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 import type { Platform, PlayType } from "@/lib/betTypes";
-import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, offeredOn, type BuilderLeg } from "@/lib/slipBuilder";
+import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, offeredOn, antiCorrelatedPairs, type BuilderLeg } from "@/lib/slipBuilder";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import { fmtMoney, fmtSignedMoney, fmtPct } from "@/lib/format";
 
@@ -36,6 +36,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
 
   const corr = useMemo(() => correlationGroups(selected), [selected]);
   const corrKeys = useMemo(() => new Set(corr.flat().map((l) => l.player + l.prop_type)), [corr]);
+  const anti = useMemo(() => antiCorrelatedPairs(selected), [selected]);
   const multiplier = useMemo(() => {
     if (selected.length === 0) return 0;
     try { return multiplierFor(platform, playType, selected.length, selected.map((l) => l.byPlatform[platform]?.multiplier ?? 1), selected[0]?.american ?? null); }
@@ -133,6 +134,9 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         )}
         {corr.length > 0 && <div className="mb-3 rounded border border-amber-900/50 bg-amber-950/30 p-2 text-xs text-amber-300">
           {corr.length} same-game group{corr.length > 1 ? "s" : ""} — win prob haircut applied. Correlated legs share game risk.
+        </div>}
+        {anti.length > 0 && <div className="mb-3 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-300">
+          {anti.map(([a, b]) => `${a.player} K-over pulls against ${b.player} ${b.prop_type}-over`).join(" · ")} — these legs fight each other.
         </div>}
         <div className="mb-2 text-xs uppercase tracking-wide text-neutral-500">Routing</div>
         {Object.entries(route.byBook).map(([book, ls]) => (

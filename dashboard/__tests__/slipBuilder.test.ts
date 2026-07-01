@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb, offeredOn } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb, offeredOn, antiCorrelatedPairs } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -123,14 +123,39 @@ describe("allHitProb + EV", () => {
     const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60, "DET", "CLE"), pick("C", "Hits", 1.5, 50, "NYY", "BOS")]);
     expect(allHitProb(legs, 0.9)).toBeCloseTo(0.56 * 0.5, 4);  // no same-game pair -> no haircut
   });
-  it("applies one haircut per extra same-game leg", () => {
+  it("cross-team same-game legs get the light haircut", () => {
     const props = [prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
                    prop({ player: "B", prop_type: "Runs", line: 0.5, team: "CLE", opponent: "DET" })];
     const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60, "DET", "CLE"), pick("B", "Runs", 0.5, 50, "CLE", "DET")]);
-    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.56 * 0.5 * 0.9, 4);  // 2 same-game legs -> 1 haircut
+    // shrunk probs 0.56, 0.5; 2 teams in one game -> one light haircut 1-(1-0.9)/2 = 0.95
+    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.56 * 0.5 * 0.95, 4);
+  });
+  it("same-team stacks get the full haircut per extra leg", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
+                   prop({ player: "B", prop_type: "Total Bases", line: 1.5, team: "DET", opponent: "CLE" })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60), pick("B", "Total Bases", 1.5, 50)]);
+    // one team, 2 legs -> one full 0.9 haircut, no cross-team factor
+    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.56 * 0.5 * 0.9, 4);
   });
   it("slipEV = allHitProb*payout - stake", () => {
     expect(slipEV(20, 3.5, 0.5)).toBeCloseTo(0.5 * 20 * 3.5 - 20, 4);  // = +15
+  });
+});
+
+describe("antiCorrelatedPairs", () => {
+  it("flags K-over vs opposing-hitter-over in the same game", () => {
+    const props = [prop({ player: "P", prop_type: "Strikeouts", line: 6.5, team: "DET", opponent: "CLE" }),
+                   prop({ player: "H", prop_type: "Hits", line: 1.5, team: "CLE", opponent: "DET" })];
+    const legs = buildLegs(props, []);
+    const pairs = antiCorrelatedPairs(legs);
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0][0].player).toBe("P");
+    expect(pairs[0][1].player).toBe("H");
+  });
+  it("no flag for same-team or different-game combos", () => {
+    const props = [prop({ player: "P", prop_type: "Strikeouts", line: 6.5, team: "DET", opponent: "CLE" }),
+                   prop({ player: "H", prop_type: "Hits", line: 1.5, team: "NYY", opponent: "BOS" })];
+    expect(antiCorrelatedPairs(buildLegs(props, []))).toHaveLength(0);
   });
 });
 
