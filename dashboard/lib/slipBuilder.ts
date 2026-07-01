@@ -31,7 +31,9 @@ export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
     if (!e || !e.best) continue;
     const pk = byKey.get(pickKey(p.player, p.prop_type));
     const confidence = pk?.confidence ?? null;
-    const prob = confidence != null ? confidence / 100 : (p.projection?.prob_over ?? e.my_p);
+    // e.my_p is already the probability of e.side; prob_over is the OVER prob and is
+    // wrong for under-lean legs.
+    const prob = confidence != null ? confidence / 100 : e.my_p;
     legs.push({
       player: p.player, team: p.team, opponent: p.opponent,
       prop_type: p.prop_type, line: p.line, side: e.side,

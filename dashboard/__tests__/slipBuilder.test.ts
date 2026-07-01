@@ -22,6 +22,16 @@ const pick = (player: string, prop_type: string, line: number, confidence: numbe
   ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
 
 describe("buildLegs", () => {
+  it("uses the side-consistent probability for under-lean legs with no logged pick", () => {
+    const p = prop({ player: "U", prop_type: "Strikeouts", line: 6.5 });
+    p.projection = { mu: 5.1, prob_over: 0.38, variance_class: "med", lean: "UNDER" };
+    p.edge = { my_p: 0.62, side: "under",
+      best: { platform: "Underdog", breakeven: 0.55, edge: 0.07, source: "underdog_real", american: -130, multiplier: 1.0 },
+      by_platform: { Underdog: { breakeven: 0.55, edge: 0.07, source: "underdog_real", american: -130, multiplier: 1.0 } } };
+    const legs = buildLegs([p], []);
+    expect(legs[0].side).toBe("under");
+    expect(legs[0].prob).toBeCloseTo(0.62, 4);   // NOT 0.38 (prob_over)
+  });
   it("overlays confidence onto focus legs and flags un-logged ones", () => {
     const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 }),
                    prop({ player: "B", prop_type: "Hits", line: 1.5 })];
@@ -35,7 +45,7 @@ describe("buildLegs", () => {
     expect(b.bet_status).toBe(null);
     expect(b.confidence).toBe(null);
     expect(b.hasLoggedPick).toBe(false);
-    expect(b.prob).toBeCloseTo(0.6, 4);   // board prob_over fallback
+    expect(b.prob).toBeCloseTo(0.6, 4);   // board my_p fallback
     expect(a.bestPlatform).toBe("Underdog");
   });
   it("skips props with no edge", () => {
