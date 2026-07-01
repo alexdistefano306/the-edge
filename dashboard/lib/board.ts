@@ -22,3 +22,10 @@ export async function loadBoard(): Promise<LoadedBoard> {
   }
   return { board: sample as unknown as Board, live: false };
 }
+
+/** Drop non-projectable entries before shipping to the client. They're ~85% of the
+ * board but carry only a skip_reason; serializing them into the HTML + RSC payload
+ * cost ~1.3 MB/request. MetricStrip reads source_counts, so the funnel tiles survive. */
+export function slimBoard(board: Board): Board {
+  return { ...board, props: board.props.filter((p) => p.projectable) };
+}
