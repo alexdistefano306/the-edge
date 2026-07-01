@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 import type { Platform, PlayType } from "@/lib/betTypes";
-import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, offeredOn, antiCorrelatedPairs, type BuilderLeg } from "@/lib/slipBuilder";
+import { buildLegs, correlationGroups, allHitProb, slipEV, flexSlipEV, routePlan, kellyStake, offeredOn, antiCorrelatedPairs, type BuilderLeg } from "@/lib/slipBuilder";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import { fmtMoney, fmtSignedMoney, fmtPct } from "@/lib/format";
 
@@ -43,7 +43,11 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
     catch { return 0; }
   }, [platform, playType, selected]);
   const winP = useMemo(() => allHitProb(selected, haircut), [selected, haircut]);
-  const ev = multiplier > 0 ? slipEV(stake, multiplier, winP) : 0;
+  const ev = multiplier <= 0 ? 0
+    : playType === "Flex"
+      ? flexSlipEV(platform, stake, multiplier, selected.map((l) => l.prob),
+                   selected.map((l) => l.byPlatform[platform]?.multiplier ?? 1))
+      : slipEV(stake, multiplier, winP);
   const suggested = multiplier > 0 ? kellyStake(winP, multiplier, bankroll, kellyFraction) : 0;
   const route = useMemo(() => routePlan(selected), [selected]);
   const notOnPlatform = useMemo(() => selected.filter((l) => !offeredOn(l, platform)), [selected, platform]);
@@ -122,15 +126,18 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           <Stat label="Win prob (shrunk)" value={fmtPct(selected.length ? winP : null)} />
           <Stat label="Multiplier" value={multiplier > 0 ? `${multiplier.toFixed(2)}×` : "—"} />
           <Stat label="Payout" value={fmtMoney(multiplier > 0 ? potentialPayout(stake, multiplier) : null)} />
-          <Stat label="EV (info)" value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
+          <Stat label={playType === "Flex" ? "EV (tiers, indep.)" : "EV (info)"} value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
         </div>
-        {selected.length > 0 && (
+        {selected.length > 0 && playType !== "Flex" && (
           <div className="mb-3 flex items-center justify-between text-xs">
             <span className="text-neutral-500" title="suggested — only as good as the win prob">
               {kellyFraction === 0.5 ? "½" : "¼"} Kelly stake: <span className="text-neutral-200">{fmtMoney(suggested)}</span>
             </span>
             <button onClick={() => setStake(Math.max(1, Math.round(suggested)))} className="rounded border border-neutral-700 px-2 py-0.5 text-neutral-300 hover:bg-neutral-800">use</button>
           </div>
+        )}
+        {selected.length > 0 && playType === "Flex" && (
+          <div className="mb-3 text-xs text-neutral-600">Kelly sizing is Power/single-only — Flex tiers need a multi-outcome Kelly.</div>
         )}
         {corr.length > 0 && <div className="mb-3 rounded border border-amber-900/50 bg-amber-950/30 p-2 text-xs text-amber-300">
           {corr.length} same-game group{corr.length > 1 ? "s" : ""} — win prob haircut applied. Correlated legs share game risk.

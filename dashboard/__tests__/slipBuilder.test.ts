@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb, offeredOn, antiCorrelatedPairs } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb, offeredOn, antiCorrelatedPairs, flexSlipEV } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -156,6 +156,18 @@ describe("antiCorrelatedPairs", () => {
     const props = [prop({ player: "P", prop_type: "Strikeouts", line: 6.5, team: "DET", opponent: "CLE" }),
                    prop({ player: "H", prop_type: "Hits", line: 1.5, team: "NYY", opponent: "BOS" })];
     expect(antiCorrelatedPairs(buildLegs(props, []))).toHaveLength(0);
+  });
+});
+
+describe("flexSlipEV", () => {
+  it("PP Flex 3 at p=0.6 each: exact tier enumeration", () => {
+    // all-hit 0.6^3 pays 3x; exactly-2 (3 x 0.6^2 x 0.4) pays 1.0x; else 0.
+    const expReturn = Math.pow(0.6, 3) * 3 + 3 * 0.36 * 0.4 * 1.0;
+    expect(flexSlipEV("PrizePicks", 10, 3, [0.6, 0.6, 0.6], [1, 1, 1]))
+      .toBeCloseTo(10 * expReturn - 10, 4);
+  });
+  it("degenerate certainty sanity check", () => {
+    expect(flexSlipEV("PrizePicks", 10, 3, [1, 1, 1], [1, 1, 1])).toBeCloseTo(20, 4); // 10*3-10
   });
 });
 

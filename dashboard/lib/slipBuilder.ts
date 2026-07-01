@@ -1,5 +1,7 @@
 import type { Prop, PlatformEdge } from "./types";
 import type { SkillPick } from "./airtableServer";
+import { flexReturnMultiplier } from "./ledger";
+import type { Platform } from "./betTypes";
 
 export interface BuilderLeg {
   player: string;
@@ -109,6 +111,29 @@ export function antiCorrelatedPairs(legs: BuilderLeg[]): [BuilderLeg, BuilderLeg
 
 export function slipEV(stake: number, multiplier: number, allHit: number): number {
   return allHit * (stake * multiplier) - stake;
+}
+
+/** Exact Flex EV by enumerating all 2^n outcomes against the partial-payout tiers.
+ * Assumes independent legs — the correlation haircut is not applied here (a haircut on
+ * the all-hit prob has no defined redistribution across tiers). n <= 8, so <= 256 terms. */
+export function flexSlipEV(
+  platform: Platform, stake: number, entryMultiplier: number,
+  probs: number[], legMultipliers: number[],
+): number {
+  const n = probs.length;
+  let expectedReturn = 0;
+  for (let mask = 0; mask < 1 << n; mask++) {
+    let pOutcome = 1, hits = 0, surviving = 1;
+    for (let i = 0; i < n; i++) {
+      const hit = ((mask >> i) & 1) === 1;
+      pOutcome *= hit ? probs[i] : 1 - probs[i];
+      if (hit) { hits++; surviving *= legMultipliers[i] || 1; }
+    }
+    const mult = hits === n ? entryMultiplier
+      : flexReturnMultiplier(platform, n, hits, surviving) ?? 0;
+    expectedReturn += pOutcome * mult;
+  }
+  return stake * expectedReturn - stake;
 }
 
 /** Fractional-Kelly suggested stake. `f* = p − (1−p)/b` where b = multiplier − 1; stake =
