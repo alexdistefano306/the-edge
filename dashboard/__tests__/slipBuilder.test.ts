@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake } from "@/lib/slipBuilder";
+import { buildLegs, gameKey, correlationGroups, allHitProb, slipEV, bestBook, routePlan, kellyStake, shrinkProb, offeredOn } from "@/lib/slipBuilder";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 
@@ -18,10 +18,21 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
   } as Prop;
 }
 
-const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE"): SkillPick =>
-  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
+const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE",
+              direction: "over" | "under" = "over"): SkillPick =>
+  ({ player, prop_type, line, direction, confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
 
 describe("buildLegs", () => {
+  it("uses the side-consistent probability for under-lean legs with no logged pick", () => {
+    const p = prop({ player: "U", prop_type: "Strikeouts", line: 6.5 });
+    p.projection = { mu: 5.1, prob_over: 0.38, variance_class: "med", lean: "UNDER" };
+    p.edge = { my_p: 0.62, side: "under",
+      best: { platform: "Underdog", breakeven: 0.55, edge: 0.07, source: "underdog_real", american: -130, multiplier: 1.0 },
+      by_platform: { Underdog: { breakeven: 0.55, edge: 0.07, source: "underdog_real", american: -130, multiplier: 1.0 } } };
+    const legs = buildLegs([p], []);
+    expect(legs[0].side).toBe("under");
+    expect(legs[0].prob).toBeCloseTo(0.572, 4);   // shrunk 0.62; NOT 0.38 (prob_over)
+  });
   it("overlays confidence onto focus legs and flags un-logged ones", () => {
     const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 }),
                    prop({ player: "B", prop_type: "Hits", line: 1.5 })];
@@ -29,13 +40,13 @@ describe("buildLegs", () => {
     const a = legs.find((l) => l.player === "A")!;
     const b = legs.find((l) => l.player === "B")!;
     expect(a.confidence).toBe(64);
-    expect(a.prob).toBeCloseTo(0.64, 4);
+    expect(a.prob).toBeCloseTo(0.584, 4);   // shrunk 0.64
     expect(a.hasLoggedPick).toBe(true);
     expect(a.bet_status).toBe("BET");
     expect(b.bet_status).toBe(null);
     expect(b.confidence).toBe(null);
     expect(b.hasLoggedPick).toBe(false);
-    expect(b.prob).toBeCloseTo(0.6, 4);   // board prob_over fallback
+    expect(b.prob).toBeCloseTo(0.56, 4);   // shrunk board my_p fallback
     expect(a.bestPlatform).toBe("Underdog");
   });
   it("skips props with no edge", () => {
@@ -49,6 +60,43 @@ describe("buildLegs", () => {
     const legs = buildLegs(props, [pick("A", "Hits", 1.0, 64)]);
     expect(legs[0].hasLoggedPick).toBe(true);
     expect(legs[0].confidence).toBe(64);
+    expect(legs[0].line).toBe(1.0);
+  });
+  it("a logged pick's direction and line override the board lean", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];   // board lean: over
+    const legs = buildLegs(props, [pick("A", "Hits", 2.5, 70, "DET", "CLE", "under")]);
+    expect(legs[0].side).toBe("under");        // skill's call wins
+    expect(legs[0].line).toBe(2.5);            // the line the skill revealed (what you bet)
+    expect(legs[0].prob).toBeCloseTo(0.62, 4); // shrunk 0.70; confidence applies to the pick's side
+    expect(legs[0].sideMismatch).toBe(true);   // board leaned over — flag it
+  });
+  it("no mismatch flag when pick and board agree; unlogged legs never mismatch", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 }),
+                   prop({ player: "B", prop_type: "Hits", line: 1.5 })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 64)]);
+    expect(legs.find((l) => l.player === "A")!.sideMismatch).toBe(false);
+    expect(legs.find((l) => l.player === "B")!.sideMismatch).toBe(false);
+  });
+  it("a pick with no logged line (0) keeps the board line", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];
+    const legs = buildLegs(props, [pick("A", "Hits", 0, 64)]);
+    expect(legs[0].line).toBe(1.5);
+  });
+});
+
+describe("shrinkProb", () => {
+  it("shrinks toward a coin flip by the shrink factor", () => {
+    expect(shrinkProb(0.70)).toBeCloseTo(0.62, 6);   // 0.5 + 0.2*0.6
+    expect(shrinkProb(0.30)).toBeCloseTo(0.38, 6);
+    expect(shrinkProb(0.5)).toBeCloseTo(0.5, 6);
+  });
+  it("buildLegs applies it to both logged confidence and the board fallback", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 }),
+                   prop({ player: "B", prop_type: "Hits", line: 1.5 })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 70)]);
+    expect(legs.find((l) => l.player === "A")!.prob).toBeCloseTo(0.62, 4);  // shrunk 0.70
+    expect(legs.find((l) => l.player === "A")!.confidence).toBe(70);        // raw for display
+    expect(legs.find((l) => l.player === "B")!.prob).toBeCloseTo(0.56, 4);  // shrunk my_p 0.6
   });
 });
 
@@ -73,13 +121,13 @@ describe("allHitProb + EV", () => {
     const props = [prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
                    prop({ player: "C", prop_type: "Hits", line: 1.5, team: "NYY", opponent: "BOS" })];
     const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60, "DET", "CLE"), pick("C", "Hits", 1.5, 50, "NYY", "BOS")]);
-    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.6 * 0.5, 4);  // no same-game pair -> no haircut
+    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.56 * 0.5, 4);  // no same-game pair -> no haircut
   });
   it("applies one haircut per extra same-game leg", () => {
     const props = [prop({ player: "A", prop_type: "Hits", line: 1.5, team: "DET", opponent: "CLE" }),
                    prop({ player: "B", prop_type: "Runs", line: 0.5, team: "CLE", opponent: "DET" })];
     const legs = buildLegs(props, [pick("A", "Hits", 1.5, 60, "DET", "CLE"), pick("B", "Runs", 0.5, 50, "CLE", "DET")]);
-    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.6 * 0.5 * 0.9, 4);  // 2 same-game legs -> 1 haircut
+    expect(allHitProb(legs, 0.9)).toBeCloseTo(0.56 * 0.5 * 0.9, 4);  // 2 same-game legs -> 1 haircut
   });
   it("slipEV = allHitProb*payout - stake", () => {
     expect(slipEV(20, 3.5, 0.5)).toBeCloseTo(0.5 * 20 * 3.5 - 20, 4);  // = +15
@@ -100,7 +148,7 @@ describe("kellyStake", () => {
 describe("routing", () => {
   function legOn(player: string, platform: string): import("@/lib/slipBuilder").BuilderLeg {
     return { player, team: "DET", opponent: "CLE", prop_type: "Hits", line: 1.5, side: "over",
-      confidence: 60, bet_status: "BET", prob: 0.6, hasLoggedPick: true,
+      confidence: 60, bet_status: "BET", prob: 0.6, hasLoggedPick: true, sideMismatch: false,
       byPlatform: {}, bestPlatform: platform, american: -120 };
   }
   it("bestBook returns the leg's best platform", () => {
@@ -112,5 +160,14 @@ describe("routing", () => {
     expect(plan.byBook["PrizePicks"]).toHaveLength(1);
     expect(plan.singles.map((l) => l.player)).toEqual(["D"]);   // Fliff -> single-bet book
     expect(plan.byBook["Fliff"]).toBeUndefined();
+  });
+});
+
+describe("offeredOn", () => {
+  it("true only when the leg has pricing for that platform", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];  // Underdog-only fixture
+    const [leg] = buildLegs(props, []);
+    expect(offeredOn(leg, "Underdog")).toBe(true);
+    expect(offeredOn(leg, "PrizePicks")).toBe(false);
   });
 });

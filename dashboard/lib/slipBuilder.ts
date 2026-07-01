@@ -12,6 +12,7 @@ export interface BuilderLeg {
   bet_status: string | null;      // STRONG BET / BET / NO BET (null if no logged pick)
   prob: number;                   // P(hit) in [0,1]
   hasLoggedPick: boolean;
+  sideMismatch: boolean;          // logged pick's direction contradicts the board lean
   byPlatform: Record<string, PlatformEdge>;
   bestPlatform: string | null;
   american: number | null;
@@ -23,6 +24,15 @@ export interface BuilderLeg {
 const pickKey = (player: string, prop_type: string) =>
   `${player.toLowerCase().trim()}|${prop_type.toLowerCase().trim()}`;
 
+/** Shrink a probability toward a coin flip. Skill confidence and the model's my_p are
+ * uncalibrated until the graduation bar (50 decided picks, edge/calibrate.py) — feeding
+ * them raw into Kelly/EV systematically overbets. Retire or retune once the reliability
+ * curve (calibrate.py by_confidence) validates them. */
+export const CONFIDENCE_SHRINK = 0.6;
+export function shrinkProb(p: number, shrink = CONFIDENCE_SHRINK): number {
+  return 0.5 + (p - 0.5) * shrink;
+}
+
 export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
   const byKey = new Map(picks.map((p) => [pickKey(p.player, p.prop_type), p]));
   const legs: BuilderLeg[] = [];
@@ -31,11 +41,18 @@ export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
     if (!e || !e.best) continue;
     const pk = byKey.get(pickKey(p.player, p.prop_type));
     const confidence = pk?.confidence ?? null;
-    const prob = confidence != null ? confidence / 100 : (p.projection?.prob_over ?? e.my_p);
+    // The skill's reasoning is the selector: a logged pick's direction and revealed line
+    // override the board lean/line (the revealed line is the one actually bet and settled).
+    const side = pk ? pk.direction : e.side;
+    const line = pk && pk.line > 0 ? pk.line : p.line;
+    const sideMismatch = pk != null && pk.direction !== e.side;
+    // e.my_p is already the probability of e.side; prob_over is the OVER prob and is
+    // wrong for under-lean legs.
+    const prob = shrinkProb(confidence != null ? confidence / 100 : e.my_p);
     legs.push({
       player: p.player, team: p.team, opponent: p.opponent,
-      prop_type: p.prop_type, line: p.line, side: e.side,
-      confidence, bet_status: pk?.bet_status ?? null, prob, hasLoggedPick: pk != null,
+      prop_type: p.prop_type, line, side,
+      confidence, bet_status: pk?.bet_status ?? null, prob, hasLoggedPick: pk != null, sideMismatch,
       byPlatform: e.by_platform, bestPlatform: e.best.platform, american: e.best.american,
     });
   }
@@ -82,6 +99,12 @@ export const SINGLE_BET_BOOKS = new Set(["Fliff", "Rebet", "Onyx"]);
 
 export function bestBook(leg: BuilderLeg): string | null {
   return leg.bestPlatform;
+}
+
+/** Whether this leg has pricing on the given platform (byPlatform holds only the
+ * platforms that actually offer the prop). */
+export function offeredOn(leg: BuilderLeg, platform: string): boolean {
+  return leg.byPlatform[platform] != null;
 }
 
 export interface RoutePlan {

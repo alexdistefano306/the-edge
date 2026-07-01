@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Prop } from "@/lib/types";
 import type { SkillPick } from "@/lib/airtableServer";
 import type { Platform, PlayType } from "@/lib/betTypes";
-import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, type BuilderLeg } from "@/lib/slipBuilder";
+import { buildLegs, correlationGroups, allHitProb, slipEV, routePlan, kellyStake, offeredOn, type BuilderLeg } from "@/lib/slipBuilder";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import { fmtMoney, fmtSignedMoney, fmtPct } from "@/lib/format";
 
@@ -45,6 +45,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   const ev = multiplier > 0 ? slipEV(stake, multiplier, winP) : 0;
   const suggested = multiplier > 0 ? kellyStake(winP, multiplier, bankroll, kellyFraction) : 0;
   const route = useMemo(() => routePlan(selected), [selected]);
+  const notOnPlatform = useMemo(() => selected.filter((l) => !offeredOn(l, platform)), [selected, platform]);
 
   function add(l: BuilderLeg) { setSelected([...selected, l]); }
   function remove(i: number) { setSelected(selected.filter((_, idx) => idx !== i)); }
@@ -89,6 +90,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
               <span className="ml-2 text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "no pick"}</span>
               <BetTag status={l.bet_status} />
               {corrKeys.has(l.player + l.prop_type) && <span className="ml-2 text-amber-400" title="same-game leg">corr</span>}
+              {l.sideMismatch && <span className="ml-2 text-amber-400" title="skill called the opposite side of the board lean — platform odds shown are for the board's side; verify at the book">side≠board</span>}
               <span className="ml-2 text-neutral-600">best: {l.bestPlatform}</span>
             </span>
             <button onClick={() => remove(i)} className="text-neutral-500 hover:text-red-400">×</button>
@@ -98,18 +100,25 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         <div className="mt-3 max-h-72 overflow-y-auto">
           <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
           {picksError && <div className="mb-1 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">picks failed to load: {picksError}</div>}
-          {pickable.map((l) => (
-            <button key={l.player + l.prop_type + l.line} onClick={() => add(l)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
-              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} /></span>
-              <span className="text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "—"} · {l.bestPlatform}</span>
-            </button>
-          ))}
+          {pickable.map((l) => {
+            const ok = offeredOn(l, platform);
+            return (
+              <button key={l.player + l.prop_type + l.line} onClick={() => ok && add(l)} disabled={!ok}
+                className={`flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left ${ok ? "hover:bg-neutral-900" : "opacity-40 cursor-not-allowed"}`}>
+                <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} />
+                  {l.sideMismatch && <span className="ml-2 text-amber-400" title="skill called the opposite side of the board lean — platform odds shown are for the board's side; verify at the book">side≠board</span>}
+                  {!ok && <span className="ml-2 text-[10px] uppercase text-neutral-600">not on {platform}</span>}
+                </span>
+                <span className="text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "—"} · {l.bestPlatform}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       <div className="rounded border border-neutral-800 bg-neutral-950 p-4 text-sm">
         <div className="mb-3 grid grid-cols-2 gap-3">
-          <Stat label="True win prob" value={fmtPct(selected.length ? winP : null)} />
+          <Stat label="Win prob (shrunk)" value={fmtPct(selected.length ? winP : null)} />
           <Stat label="Multiplier" value={multiplier > 0 ? `${multiplier.toFixed(2)}×` : "—"} />
           <Stat label="Payout" value={fmtMoney(multiplier > 0 ? potentialPayout(stake, multiplier) : null)} />
           <Stat label="EV (info)" value={selected.length ? fmtSignedMoney(ev) : "—"} accent={ev >= 0 ? "pos" : "neg"} />
@@ -131,7 +140,10 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         ))}
         {route.singles.length > 0 && <div className="py-1 text-emerald-400">Better as singles: {route.singles.map((l) => `${l.player.split(" ").slice(-1)} (${l.bestPlatform})`).join(", ")}</div>}
         {unlogged.length > 0 && <div className="mt-3 text-xs text-neutral-600">{unlogged.length} focus prop{unlogged.length > 1 ? "s" : ""} with no logged pick — run through the skill.</div>}
-        <button disabled={saving || selected.length === 0} onClick={save} className="mt-4 w-full rounded bg-emerald-700 px-3 py-2 font-medium text-white disabled:opacity-40">
+        {notOnPlatform.length > 0 && <div className="mt-3 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">
+          Not offered on {platform}: {notOnPlatform.map((l) => l.player).join(", ")} — switch platform or remove.
+        </div>}
+        <button disabled={saving || selected.length === 0 || notOnPlatform.length > 0} onClick={save} className="mt-4 w-full rounded bg-emerald-700 px-3 py-2 font-medium text-white disabled:opacity-40">
           {saving ? "Saving…" : "Send to Ledger"}
         </button>
       </div>

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { buildSlipFromInput, validatePatch } from "@/lib/betValidate";
+import { etDateString } from "@/lib/dates";
 
 const goodInput = {
   date: "2026-06-24", platform: "Underdog", play_type: "Power",
@@ -28,6 +29,10 @@ describe("buildSlipFromInput", () => {
   });
   it("rejects an unknown platform", () => {
     expect(() => buildSlipFromInput({ ...goodInput, platform: "DraftKings" })).toThrow(/platform/i);
+  });
+  it("defaults the slip date to the ET calendar date (evening UTC rollover guard)", () => {
+    const slip = buildSlipFromInput({ ...goodInput, date: undefined });
+    expect(slip.date).toBe(etDateString());
   });
 });
 
