@@ -5,7 +5,7 @@ from edge.scan import _to_reasoning_packet
 def test_reasoning_packet_meta_carries_edge():
     entry = {
         "player": "x", "team": None, "opponent": None, "prop_type": "Hits",
-        "projection": {"prob_over": 0.6}, "recent_form": None, "splits": None,
+        "projection": {"mu": 1.5, "prob_over": 0.6, "variance_class": "med", "lean": "OVER"}, "recent_form": None, "splits": None,
         "opponent_context": None, "conditions": None, "inputs": None, "data_gaps": [],
         "line": 1.5, "book": "Underdog", "player_id": 1,
         "edge": {"side": "over", "my_p": 0.6,
@@ -15,3 +15,30 @@ def test_reasoning_packet_meta_carries_edge():
     # edge lives in meta (non-blind), not in the blind reasoning_view
     assert pkt["meta"]["edge"]["best"]["edge"] == 0.07
     assert "edge" not in pkt["reasoning_view"]
+
+
+def _entry():
+    return {
+        "player": "P", "team": "DET", "opponent": "CLE", "prop_type": "Strikeouts",
+        "line": 6.5, "book": "Underdog", "player_id": 1, "edge": None,
+        "projection": {"mu": 6.2, "prob_over": 0.71, "variance_class": "stable", "lean": "OVER"},
+        "recent_form": {"stat_key": "strikeOuts", "sample": 2, "over_count": 1,
+                        "over_rate_vs_current_line": 0.5, "l5_avg": 6.0, "l15_avg": 5.8,
+                        "games": [{"date": "2026-06-28", "opp": "CLE", "value": 7, "over": True},
+                                  {"date": "2026-06-22", "opp": "KC", "value": 5, "over": False}]},
+        "splits": None, "opponent_context": None, "conditions": None,
+        "inputs": {"model": "pitcher_k"}, "data_gaps": [],
+    }
+
+
+def test_reasoning_packet_strips_line_derived_fields():
+    rv = _to_reasoning_packet(_entry())["reasoning_view"]
+    assert rv["projection"] == {"mu": 6.2, "variance_class": "stable"}          # no prob_over/lean
+    assert "over_count" not in rv["recent_form"]
+    assert "over_rate_vs_current_line" not in rv["recent_form"]
+    assert rv["recent_form"]["games"][0] == {"date": "2026-06-28", "opp": "CLE", "value": 7}
+
+
+def test_reasoning_packet_meta_keeps_line_for_the_reveal():
+    pkt = _to_reasoning_packet(_entry())
+    assert pkt["meta"]["line"] == 6.5
