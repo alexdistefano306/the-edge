@@ -6,3 +6,13 @@ __pycache__/
 .~lock.*
 *_sample.json
 focus_set.json
+
+# local tool state / build artifacts — never track
+ruvector.db
+dashboard/ruvector.db
+*.tsbuildinfo
+.playwright-mcp/
+.claude-flow/
+.swarm/
+.mcp.json
+board.json
