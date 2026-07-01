@@ -89,6 +89,7 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
               <span className="ml-2 text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "no pick"}</span>
               <BetTag status={l.bet_status} />
               {corrKeys.has(l.player + l.prop_type) && <span className="ml-2 text-amber-400" title="same-game leg">corr</span>}
+              {l.sideMismatch && <span className="ml-2 text-amber-400" title="skill called the opposite side of the board lean — platform odds shown are for the board's side; verify at the book">side≠board</span>}
               <span className="ml-2 text-neutral-600">best: {l.bestPlatform}</span>
             </span>
             <button onClick={() => remove(i)} className="text-neutral-500 hover:text-red-400">×</button>
@@ -100,7 +101,9 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
           {picksError && <div className="mb-1 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">picks failed to load: {picksError}</div>}
           {pickable.map((l) => (
             <button key={l.player + l.prop_type + l.line} onClick={() => add(l)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
-              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} /></span>
+              <span>{l.player} {l.prop_type} {l.side === "over" ? "o" : "u"}{l.line}<BetTag status={l.bet_status} />
+                {l.sideMismatch && <span className="ml-2 text-amber-400" title="skill called the opposite side of the board lean — platform odds shown are for the board's side; verify at the book">side≠board</span>}
+              </span>
               <span className="text-neutral-500">{l.confidence != null ? `${l.confidence}%` : "—"} · {l.bestPlatform}</span>
             </button>
           ))}

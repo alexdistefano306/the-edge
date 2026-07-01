@@ -12,6 +12,7 @@ export interface BuilderLeg {
   bet_status: string | null;      // STRONG BET / BET / NO BET (null if no logged pick)
   prob: number;                   // P(hit) in [0,1]
   hasLoggedPick: boolean;
+  sideMismatch: boolean;          // logged pick's direction contradicts the board lean
   byPlatform: Record<string, PlatformEdge>;
   bestPlatform: string | null;
   american: number | null;
@@ -31,13 +32,18 @@ export function buildLegs(props: Prop[], picks: SkillPick[]): BuilderLeg[] {
     if (!e || !e.best) continue;
     const pk = byKey.get(pickKey(p.player, p.prop_type));
     const confidence = pk?.confidence ?? null;
+    // The skill's reasoning is the selector: a logged pick's direction and revealed line
+    // override the board lean/line (the revealed line is the one actually bet and settled).
+    const side = pk ? pk.direction : e.side;
+    const line = pk && pk.line > 0 ? pk.line : p.line;
+    const sideMismatch = pk != null && pk.direction !== e.side;
     // e.my_p is already the probability of e.side; prob_over is the OVER prob and is
     // wrong for under-lean legs.
     const prob = confidence != null ? confidence / 100 : e.my_p;
     legs.push({
       player: p.player, team: p.team, opponent: p.opponent,
-      prop_type: p.prop_type, line: p.line, side: e.side,
-      confidence, bet_status: pk?.bet_status ?? null, prob, hasLoggedPick: pk != null,
+      prop_type: p.prop_type, line, side,
+      confidence, bet_status: pk?.bet_status ?? null, prob, hasLoggedPick: pk != null, sideMismatch,
       byPlatform: e.by_platform, bestPlatform: e.best.platform, american: e.best.american,
     });
   }

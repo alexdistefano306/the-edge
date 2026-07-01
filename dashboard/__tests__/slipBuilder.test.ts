@@ -18,8 +18,9 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
   } as Prop;
 }
 
-const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE"): SkillPick =>
-  ({ player, prop_type, line, direction: "over", confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
+const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE",
+              direction: "over" | "under" = "over"): SkillPick =>
+  ({ player, prop_type, line, direction, confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
 
 describe("buildLegs", () => {
   it("uses the side-consistent probability for under-lean legs with no logged pick", () => {
@@ -59,6 +60,27 @@ describe("buildLegs", () => {
     const legs = buildLegs(props, [pick("A", "Hits", 1.0, 64)]);
     expect(legs[0].hasLoggedPick).toBe(true);
     expect(legs[0].confidence).toBe(64);
+    expect(legs[0].line).toBe(1.0);
+  });
+  it("a logged pick's direction and line override the board lean", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];   // board lean: over
+    const legs = buildLegs(props, [pick("A", "Hits", 2.5, 70, "DET", "CLE", "under")]);
+    expect(legs[0].side).toBe("under");        // skill's call wins
+    expect(legs[0].line).toBe(2.5);            // the line the skill revealed (what you bet)
+    expect(legs[0].prob).toBeCloseTo(0.70, 4); // confidence applies to the pick's side
+    expect(legs[0].sideMismatch).toBe(true);   // board leaned over — flag it
+  });
+  it("no mismatch flag when pick and board agree; unlogged legs never mismatch", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 }),
+                   prop({ player: "B", prop_type: "Hits", line: 1.5 })];
+    const legs = buildLegs(props, [pick("A", "Hits", 1.5, 64)]);
+    expect(legs.find((l) => l.player === "A")!.sideMismatch).toBe(false);
+    expect(legs.find((l) => l.player === "B")!.sideMismatch).toBe(false);
+  });
+  it("a pick with no logged line (0) keeps the board line", () => {
+    const props = [prop({ player: "A", prop_type: "Hits", line: 1.5 })];
+    const legs = buildLegs(props, [pick("A", "Hits", 0, 64)]);
+    expect(legs[0].line).toBe(1.5);
   });
 });
 
@@ -110,7 +132,7 @@ describe("kellyStake", () => {
 describe("routing", () => {
   function legOn(player: string, platform: string): import("@/lib/slipBuilder").BuilderLeg {
     return { player, team: "DET", opponent: "CLE", prop_type: "Hits", line: 1.5, side: "over",
-      confidence: 60, bet_status: "BET", prob: 0.6, hasLoggedPick: true,
+      confidence: 60, bet_status: "BET", prob: 0.6, hasLoggedPick: true, sideMismatch: false,
       byPlatform: {}, bestPlatform: platform, american: -120 };
   }
   it("bestBook returns the leg's best platform", () => {
