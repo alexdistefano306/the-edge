@@ -37,4 +37,21 @@ describe("picks read", () => {
     expect(out).toHaveLength(1);
     expect(out[0].player).toBe("A");
   });
+  it("filters by Game Date server-side and follows the offset cursor", async () => {
+    const rec = (player: string) => ({ fields: { Player: player, "Prop Type": "Hits", Line: 1.5,
+      Direction: "Over", "Confidence %": 60, "Game Date": "2026-07-01", Result: "Pending" } });
+    const pages = [
+      { records: [rec("A")], offset: "cur1" },
+      { records: [rec("B")] },
+    ];
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, json: async () => pages.shift() } as Response;
+    }) as unknown as typeof fetch;
+    const picks = await listTodaysPicks("2026-07-01", { fetchImpl, env });
+    expect(picks).toHaveLength(2);
+    expect(decodeURIComponent(urls[0])).toContain("{Game Date}='2026-07-01'");
+    expect(urls[1]).toContain("offset=cur1");
+  });
 });

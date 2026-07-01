@@ -50,6 +50,22 @@ describe("airtableServer calls", () => {
     expect(out).toHaveLength(1);
     expect(out[0].id).toBe("rec1");
   });
+  it("listBets follows the offset cursor across pages", async () => {
+    const rec = (id: string) => ({ id, fields: { Date: "2026-07-01", Platform: "Underdog", "Play Type": "Power",
+      Size: 2, Legs: "[]", Stake: 10, Multiplier: 3, "Potential Payout": 30, Result: "Pending" } });
+    const pages = [
+      { records: [rec("r1"), rec("r2")], offset: "cursor123" },
+      { records: [rec("r3")] },
+    ];
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, json: async () => pages.shift() } as Response;
+    }) as unknown as typeof fetch;
+    const slips = await listBets({ fetchImpl, env });
+    expect(slips).toHaveLength(3);
+    expect(urls[1]).toContain("offset=cursor123");
+  });
   it("updateBet PATCHes a single record by id", async () => {
     const f = fakeFetch({ id: "rec1", fields: slipToFields(SLIP) });
     await updateBet("rec1", { result: "Win", actual_pl: 50, settled_by: "manual" }, { fetchImpl: f, env });

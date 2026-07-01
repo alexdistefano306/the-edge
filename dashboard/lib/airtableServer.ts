@@ -65,8 +65,18 @@ export async function createBet(s: Slip, o: Opts = {}): Promise<Slip> {
 
 export async function listBets(o: Opts = {}): Promise<Slip[]> {
   const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const data = await call(`${baseUrl(e)}?pageSize=100&sort%5B0%5D%5Bfield%5D=Date&sort%5B0%5D%5Bdirection%5D=desc`, { method: "GET" }, e, fetchImpl);
-  return ((data as { records?: Rec[] }).records ?? []).map(fieldsToSlip);
+  const out: Slip[] = [];
+  let offset: string | undefined;
+  do {
+    // Airtable caps pages at 100 records; follow the offset cursor so the ledger —
+    // and the lifetime ROI computed from it — never silently truncates.
+    const url = `${baseUrl(e)}?pageSize=100&sort%5B0%5D%5Bfield%5D=Date&sort%5B0%5D%5Bdirection%5D=desc`
+      + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
+    const data = await call(url, { method: "GET" }, e, fetchImpl) as { records?: Rec[]; offset?: string };
+    out.push(...(data.records ?? []).map(fieldsToSlip));
+    offset = data.offset;
+  } while (offset);
+  return out;
 }
 
 export async function updateBet(
@@ -129,12 +139,18 @@ export async function listTodaysPicks(
   today: string, o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
 ): Promise<SkillPick[]> {
   const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
-    + `?pageSize=100&sort%5B0%5D%5Bfield%5D=Pick%20Date&sort%5B0%5D%5Bdirection%5D=desc`;
-  const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
-  if (!res.ok) throw new Error(`airtable ${res.status}`);
-  const data = await res.json();
-  return ((data as { records?: { fields: Record<string, unknown> }[] }).records ?? [])
-    .map(fieldsToPick)
-    .filter((p) => p.game_date === today);
+  const out: SkillPick[] = [];
+  let offset: string | undefined;
+  const formula = encodeURIComponent(`{Game Date}='${today}'`);
+  do {
+    const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
+      + `?pageSize=100&filterByFormula=${formula}`
+      + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
+    const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
+    if (!res.ok) throw new Error(`airtable ${res.status}`);
+    const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
+    out.push(...(data.records ?? []).map(fieldsToPick));
+    offset = data.offset;
+  } while (offset);
+  return out.filter((p) => p.game_date === today);   // belt-and-braces
 }
