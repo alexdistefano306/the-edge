@@ -16,16 +16,24 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   const [playType, setPlayType] = useState<PlayType>("Power");
   const [stake, setStake] = useState(20);
   const [haircut, setHaircut] = useState(0.9);
-  const [bankroll, setBankroll] = useState(1000);
+  const [bankroll, setBankroll] = useState(() => {
+    if (typeof window === "undefined") return 1000;
+    const v = Number(localStorage.getItem("edge.bankroll"));
+    return Number.isFinite(v) && v > 0 ? v : 1000;
+  });
   const [kellyFraction, setKellyFraction] = useState(0.25);
   const [saving, setSaving] = useState(false);
   const [picksError, setPicksError] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch("/api/picks", { cache: "no-store" }).then((r) => r.json())
-      .then((j) => { setPicks(j.picks ?? []); setPicksError(j.error ?? null); })
-      .catch((e) => setPicksError(String(e)));
-  }, []);
+  async function loadPicks() {
+    try {
+      const r = await fetch("/api/picks", { cache: "no-store" });
+      const j = await r.json();
+      setPicks(j.picks ?? []); setPicksError(j.error ?? null);
+    } catch (e) { setPicksError(String(e)); }
+  }
+  useEffect(() => { void loadPicks(); }, []);
+  useEffect(() => { localStorage.setItem("edge.bankroll", String(bankroll)); }, [bankroll]);
 
   const focus = useMemo(() => boardProps.filter((p) => p.in_focus), [boardProps]);
   const legs = useMemo(() => buildLegs(focus, picks), [focus, picks]);
@@ -103,7 +111,10 @@ export function Builder({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         ))}
 
         <div className="mt-3 max-h-72 overflow-y-auto">
-          <div className="mb-1 text-xs uppercase tracking-wide text-neutral-500">Focus picks</div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs uppercase tracking-wide text-neutral-500">Focus picks</span>
+            <button onClick={() => void loadPicks()} className="text-xs text-neutral-500 hover:text-neutral-300">refresh picks</button>
+          </div>
           {picksError && <div className="mb-1 rounded border border-red-900/50 bg-red-950/30 p-2 text-xs text-red-400">picks failed to load: {picksError}</div>}
           {pickable.map((l) => {
             const ok = offeredOn(l, platform);
