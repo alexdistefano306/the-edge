@@ -270,13 +270,37 @@ def main(top_n=15, publish=False):
         print("\nNext: open the dashboard, or run with --publish to upload board.json.")
 
 
+def _blind_projection(proj):
+    """mu is the Step-1 anchor; prob_over/lean are computed vs the line and would let
+    the skill reconstruct it."""
+    if not proj:
+        return None
+    return {"mu": proj["mu"], "variance_class": proj["variance_class"]}
+
+
+def _blind_recent_form(rf):
+    """Raw per-game values only — the over flags / over-rate are vs the current line."""
+    if not rf:
+        return None
+    return {
+        "stat_key": rf["stat_key"],
+        "games": [{"date": g.get("date"), "opp": g.get("opp"), "value": g.get("value")}
+                  for g in rf.get("games", [])],
+        "sample": rf.get("sample"), "l5_avg": rf.get("l5_avg"), "l15_avg": rf.get("l15_avg"),
+    }
+
+
 def _to_reasoning_packet(entry):
-    """A focus entry -> the v3.0 skill's reasoning_view/meta shape (line withheld)."""
+    """A focus entry -> the v3.0 skill's reasoning_view/meta shape. The reasoning view is
+    BLIND: the line and every line-derived field are withheld; meta carries the line for
+    the reveal step only."""
     return {
         "reasoning_view": {
             "player": entry["player"], "team": entry["team"], "opponent": entry["opponent"],
-            "prop_type": entry["prop_type"], "projection": entry["projection"],
-            "recent_form": entry["recent_form"], "splits": entry["splits"],
+            "prop_type": entry["prop_type"],
+            "projection": _blind_projection(entry["projection"]),
+            "recent_form": _blind_recent_form(entry["recent_form"]),
+            "splits": entry["splits"],
             "opponent_context": entry["opponent_context"], "conditions": entry["conditions"],
             "inputs": entry["inputs"], "data_gaps": entry["data_gaps"],
         },
