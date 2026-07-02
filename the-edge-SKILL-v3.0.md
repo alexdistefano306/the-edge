@@ -1,6 +1,6 @@
 ---
 name: The Edge
-version: "3.0"
+version: "3.0.1"
 description: >
   AI-first sports reasoning system for NBA, NHL, and MLB player props.
   Reasons BLIND over a line-withheld focus list exported from the dashboard, reveals the
@@ -27,7 +27,7 @@ predecessor: The Edge v2.1
 ---
 
 # THE EDGE
-## AI Sports Reasoning System | v3.0
+## AI Sports Reasoning System | v3.0.1
 ### Reasoning-first, blind over the dashboard focus list; line revealed at the verdict
 
 ---
@@ -804,5 +804,5 @@ Initial release. Reasoning-first architecture replaces formula-based projection.
 
 ---
 
-*The Edge | v3.0 | June 2026*
-*v3.0 reasons blind over the dashboard focus list and reveals the line only at the verdict*
+*The Edge | v3.0.1 | July 2026*
+*v3.0.1 reasons blind over the dashboard focus list and reveals the line only at the verdict*
