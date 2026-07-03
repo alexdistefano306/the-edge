@@ -97,3 +97,55 @@ def test_score_pending_writes_scored_counts_pending_and_skipped():
     assert summary == {"scored": 1, "pending": 1, "skipped": 1}
     assert t.updates == [("r1", {"Closing Line": 7.0, "CLV": 0.5,
                                  "Closing Captured At": "2026-07-02T23:30:00Z"})]
+
+
+from edge.clv import snapshot_paths_for_dates
+from edge.clv_fields import ensure_clv_fields
+
+
+def test_snapshot_paths_filters_by_et_date_and_sorts():
+    paths = [
+        "lines/2026-07-03T02-30-00-000Z.json",   # 22:30 ET on the 2nd -> in
+        "lines/2026-07-02T16-00-00-000Z.json",   # noon ET on the 2nd -> in
+        "lines/2026-07-01T20-00-00-000Z.json",   # the 1st -> out
+        "board.json",                             # not a snapshot -> out
+    ]
+    got = snapshot_paths_for_dates(paths, {"2026-07-02"})
+    assert got == ["lines/2026-07-02T16-00-00-000Z.json", "lines/2026-07-03T02-30-00-000Z.json"]
+
+
+class FakeHttp:
+    """Stub for the two Metadata API calls ensure_clv_fields makes."""
+    def __init__(self, existing_fields):
+        self.posted = []
+        self._existing = existing_fields
+
+    def get(self, url, headers=None, timeout=None):
+        return _Resp(200, {"tables": [{"id": "tblOW46BXyD7XyNlF",
+                                       "fields": [{"name": n} for n in self._existing]}]})
+
+    def post(self, url, headers=None, json=None, timeout=None):
+        self.posted.append(json)
+        return _Resp(200, {"id": "fldNEW"})
+
+
+class _Resp:
+    def __init__(self, status, body):
+        self.status_code = status
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+def test_ensure_clv_fields_creates_only_missing():
+    http = FakeHttp(existing_fields=["Player", "CLV"])   # CLV already there
+    created = ensure_clv_fields("key", "appZnLemex9T5mqfj", "tblOW46BXyD7XyNlF", http=http)
+    assert created == ["Closing Line", "Closing Captured At"]
+    assert {p["name"] for p in http.posted} == {"Closing Line", "Closing Captured At"}
+
+
+def test_ensure_clv_fields_noop_when_all_exist():
+    http = FakeHttp(existing_fields=["Closing Line", "CLV", "Closing Captured At"])
+    assert ensure_clv_fields("key", "b", "tblOW46BXyD7XyNlF", http=http) == []
+    assert http.posted == []

@@ -101,3 +101,10 @@ def score_pending(client, dates, snapshots):
         client.write(rec["id"], patch)
         scored += 1
     return {"scored": scored, "pending": pending, "skipped": skipped}
+
+
+def snapshot_paths_for_dates(pathnames, dates):
+    """Blob pathnames -> the snapshot paths whose ET slate date is in `dates`,
+    chronologically sorted (the stamps are fixed-width ISO-derived, so lexicographic
+    order IS time order)."""
+    return sorted(p for p in pathnames if stamp_to_et_date(p) in dates)
