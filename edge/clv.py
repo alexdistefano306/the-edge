@@ -27,17 +27,20 @@ def stamp_to_et_date(pathname):
 
 
 def closing_lines(snapshots):
-    """Snapshot dicts (chronological order) -> {key: {line, captured_at}} where each
-    key holds its LAST appearance. Later snapshots overwrite earlier ones."""
+    """Snapshot dicts (chronological order) -> {key: {line, captured_at[, prob_over, lean]}}
+    where each key holds its LAST appearance. Later snapshots overwrite earlier ones."""
     closing = {}
     for snap in snapshots:
         at = snap.get("captured_at")
         for p in snap.get("props", []):
             if p.get("line") is None:
                 continue
-            closing[pick_key(p["player"], p["prop_type"])] = {
-                "line": float(p["line"]), "captured_at": at,
-            }
+            entry = {"line": float(p["line"]), "captured_at": at}
+            if p.get("prob_over") is not None:
+                entry["prob_over"] = float(p["prob_over"])
+            if p.get("lean"):
+                entry["lean"] = str(p["lean"])
+            closing[pick_key(p["player"], p["prop_type"])] = entry
     return closing
 
 
@@ -56,7 +59,15 @@ def clv_for_pick(fields, closing):
     close = hit["line"]
     under = str(fields.get("Direction", "")).lower().startswith("u")
     clv = (line - close) if under else (close - line)
-    return {"Closing Line": close, "CLV": round(clv, 1), "Closing Captured At": hit["captured_at"]}
+    patch = {"Closing Line": close, "CLV": round(clv, 1), "Closing Captured At": hit["captured_at"]}
+    # Model backfill (learning loop): what OUR model believed at the close — one
+    # consistent convention, zero extra downloads. Neutral "lean" writes nothing.
+    if hit.get("prob_over") is not None:
+        patch["Model P(over)"] = round(hit["prob_over"], 2)
+    lean = str(hit.get("lean") or "").upper()
+    if lean in ("OVER", "UNDER"):
+        patch["Baseline Lean"] = lean.capitalize()
+    return patch
 
 
 class PicksClvClient:
