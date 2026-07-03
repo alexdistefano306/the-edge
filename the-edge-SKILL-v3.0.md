@@ -1,6 +1,6 @@
 ---
 name: The Edge
-version: "3.0.1"
+version: "3.1.0"
 description: >
   AI-first sports reasoning system for NBA, NHL, and MLB player props.
   Reasons BLIND over a line-withheld focus list exported from the dashboard, reveals the
@@ -22,12 +22,12 @@ tags:
   - NHL
   - MLB
   - sharp betting
-last_updated: July 2026 (v3.0.1 — blind export hardened)
+last_updated: July 2026 (v3.1 — structured provenance logging)
 predecessor: The Edge v2.1
 ---
 
 # THE EDGE
-## AI Sports Reasoning System | v3.0.1
+## AI Sports Reasoning System | v3.1
 ### Reasoning-first, blind over the dashboard focus list; line revealed at the verdict
 
 ---
@@ -642,7 +642,7 @@ Process:
 3. Pass each prop through Steps 1–5 **blind** (no book line).
 4. **Line Reveal** (see the LINE REVEAL section between Step 5 and Step 6): obtain the book line for each prop, then run Step 6.
 5. Output pick cards and the summary table.
-6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.0**.
+6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.1**, and the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection — see the logging contract; ALL FOUR ARE REQUIRED ON EVERY PICK, including NO BETs).
 
 ### Workflow 2: Full-Slate Scan
 
@@ -721,9 +721,15 @@ Every pick — BET or NO BET — must be logged to Airtable immediately after th
 | Bet Status | `fldJvnz0IxZw4fE7a` | singleSelect | **STRONG BET / BET / NO BET** — required; drives whether the Builder offers the leg for a slip. |
 | Edge Score | `fldFJLbMxCeET5hBe` | number | Composite edge score (2 decimal) |
 | Odds | `fld8X5F7O5Rqjppdj` | number | American odds (e.g. -110) |
-| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.0" from this version forward |
+| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.1" from this version forward |
 | Actual Value | `fld4zIzp9NKBzmglV` | number | Filled in when grading |
 | Notes | `fldRdTIPCn18KxXzU` | multilineText | Primary reason + key factors (1-2 sentences) |
+| Edge Type | (by name) | singleSelect | REQUIRED. The primary edge bucket from Step 5: Structural / Situational / Statistical / Market / Other. |
+| Key Factors | (by name) | multipleSelects | REQUIRED. 2–4 tags, ONLY from this fixed vocabulary (never invent new tags): `platoon`, `park`, `weather`, `opp-pitcher`, `opp-lineup-k`, `recent-form`, `lineup-spot`, `rest-workload`, `bullpen`, `market-signal`, `injury-news`, `umpire`. |
+| Reasoning | (by name) | multilineText | REQUIRED. The pick's full reasoning card VERBATIM — projection logic, factors weighed, what was dismissed, risk flags. This is the post-mortem record; do not summarize. |
+| Blind Projection | (by name) | number | REQUIRED. Your frozen Step-1 numeric projection of the stat, recorded EXACTLY as it stood BEFORE the line reveal (e.g. 7.2). Never adjust it after seeing the line. |
+| Model P(over) | (by name) | number | NEVER write — backfilled nightly by the CLV job. |
+| Baseline Lean | (by name) | singleSelect | NEVER write — backfilled nightly by the CLV job. |
 
 ### Logging a Pick (Workflows 1 & 2)
 
@@ -750,7 +756,11 @@ records: [{
     fldFJLbMxCeET5hBe: 1.85,
     fld8X5F7O5Rqjppdj: -110,
     fldiXCAABsQBeLe0J: "v3.0",
-    fldRdTIPCn18KxXzU: "Butler out — Tatum absorbs heat-check role. Opponent ranks 27th in pts allowed to SFs L10."
+    fldRdTIPCn18KxXzU: "Butler out — Tatum absorbs heat-check role. Opponent ranks 27th in pts allowed to SFs L10.",
+    "Edge Type": "Structural",
+    "Key Factors": ["opp-pitcher", "recent-form"],
+    "Reasoning": "<the full reasoning card for this pick, verbatim — all steps>",
+    "Blind Projection": 29.1,
   }
 }]
 ```
@@ -788,6 +798,8 @@ Model versioning rule: Every time this document is updated, all picks from that 
 
 ## VERSION HISTORY
 
+v3.1 — structured provenance: every pick now logs Edge Type (primary bucket), Key Factors (2–4 tags from a fixed 12-item vocabulary), the full Reasoning card verbatim, and the frozen pre-reveal Blind Projection. All four are REQUIRED on every logged pick including NO BETs — the learning loop's Eval tab slices results by these fields and tracks logging completeness, so a skipped field is a visible defect. Model P(over) and Baseline Lean are backfilled nightly by the pipeline; never write them. Model Version = v3.1.
+
 v3.0.1 — blind export hardened: the focus packet no longer carries prob_over, lean, per-game over flags, over_count, or over_rate_vs_current_line (all line-derived; they let the line be reconstructed during "blind" reasoning). Reasoning inputs are now mu, variance_class, raw game values, splits, opponent context, conditions.
 
 v3.0 — June 2026
@@ -804,5 +816,5 @@ Initial release. Reasoning-first architecture replaces formula-based projection.
 
 ---
 
-*The Edge | v3.0.1 | July 2026*
-*v3.0.1 reasons blind over the dashboard focus list and reveals the line only at the verdict*
+*The Edge | v3.1 | July 2026*
+*v3.1 reasons blind, reveals the line at the verdict, and logs its full reasoning for the learning loop*
