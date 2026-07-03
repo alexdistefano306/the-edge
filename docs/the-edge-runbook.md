@@ -77,3 +77,22 @@ change: rebuild the bundle (`the-edge.skill`, already built from `the-edge-SKILL
 **upload it through Claude Desktop's skill UI**. Editing/committing the repo `.md` alone does
 **not** change what `/the-edge` runs. After uploading, re-run step 1 of the pre-flight to
 confirm the v3.0 banner.
+
+---
+
+## The review ritual (learning loop)
+
+The **Eval** tab shows a "Review due" banner every 25 decided picks under the current
+Model Version. When it fires:
+
+1. Open the Eval tab in a session with Claude.
+2. Read the worst cohorts first — lowest hit-rate Edge Type / Key Factor slices with
+   real sample sizes — and pull those picks' **Reasoning** cards from Airtable. Read
+   what the logic actually said; don't guess from the tags.
+3. Decide specific skill changes (weighting, a heuristic to kill, a factor to demand
+   an ingestor for). Ship them; rebuild + re-upload the skill bundle.
+4. **Bump Model Version** (v3.1 → v3.2) in the skill. This resets the banner and keeps
+   cohorts comparable — the next 25 picks measure whether the change actually helped.
+
+Never rename a Key Factors tag (it orphans history). Add tags only alongside the data
+ingestor that feeds them.
