@@ -1,4 +1,4 @@
-"""Self-provision the three CLV fields on the Picks table via Airtable's Metadata API.
+"""Self-provision the CLV + learning-loop provenance fields on the Picks table via Airtable's Metadata API.
 Idempotent: reads the schema and creates only what's missing, so the nightly job can
 call it unconditionally. Needs a PAT with schema.bases:write scope."""
 import requests
@@ -9,6 +9,28 @@ CLV_FIELDS = [
     {"name": "Closing Captured At", "type": "singleLineText"},
 ]
 
+# Fixed Key Factors vocabulary. NEVER rename an existing tag — renames orphan every
+# already-logged pick and break slice history. Add tags only when a new data ingestor
+# lands (additions are safe).
+KEY_FACTORS = ["platoon", "park", "weather", "opp-pitcher", "opp-lineup-k", "recent-form",
+               "lineup-spot", "rest-workload", "bullpen", "market-signal", "injury-news",
+               "umpire"]
+
+# Learning-loop provenance (spec 2026-07-02-the-edge-learning-loop-design.md).
+# First four are written by the skill at pick time; last two are backfilled nightly.
+PROVENANCE_FIELDS = [
+    {"name": "Edge Type", "type": "singleSelect",
+     "options": {"choices": [{"name": n} for n in
+                 ["Structural", "Situational", "Statistical", "Market", "Other"]]}},
+    {"name": "Key Factors", "type": "multipleSelects",
+     "options": {"choices": [{"name": n} for n in KEY_FACTORS]}},
+    {"name": "Reasoning", "type": "multilineText"},
+    {"name": "Blind Projection", "type": "number", "options": {"precision": 2}},
+    {"name": "Model P(over)", "type": "number", "options": {"precision": 2}},
+    {"name": "Baseline Lean", "type": "singleSelect",
+     "options": {"choices": [{"name": "Over"}, {"name": "Under"}]}},
+]
+
 
 def ensure_clv_fields(api_key, base_id, table_id, http=requests):
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
@@ -17,8 +39,7 @@ def ensure_clv_fields(api_key, base_id, table_id, http=requests):
     if r.status_code == 403:
         raise RuntimeError(
             "Airtable PAT lacks schema.bases:write — add the scope at airtable.com/create/tokens, "
-            "or create the 3 fields via the Airtable MCP/UI: Closing Line (number, precision 1), "
-            "CLV (number, precision 1), Closing Captured At (single line text)")
+            "or create the fields via the Airtable MCP/UI (see CLV_FIELDS + PROVENANCE_FIELDS in edge/clv_fields.py)")
     if r.status_code >= 300:
         raise RuntimeError(f"schema read failed ({r.status_code})")
     tables = r.json().get("tables", [])
@@ -27,7 +48,7 @@ def ensure_clv_fields(api_key, base_id, table_id, http=requests):
         raise RuntimeError(f"table {table_id} not found in base {base_id}")
     existing = {f["name"] for f in table.get("fields", [])}
     created = []
-    for spec in CLV_FIELDS:
+    for spec in CLV_FIELDS + PROVENANCE_FIELDS:
         if spec["name"] in existing:
             continue
         resp = http.post(f"https://api.airtable.com/v0/meta/bases/{base_id}/tables/{table_id}/fields",

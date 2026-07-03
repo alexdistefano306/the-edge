@@ -141,11 +141,44 @@ class _Resp:
 def test_ensure_clv_fields_creates_only_missing():
     http = FakeHttp(existing_fields=["Player", "CLV"])   # CLV already there
     created = ensure_clv_fields("key", "appZnLemex9T5mqfj", "tblOW46BXyD7XyNlF", http=http)
-    assert created == ["Closing Line", "Closing Captured At"]
-    assert {p["name"] for p in http.posted} == {"Closing Line", "Closing Captured At"}
+    assert created == ["Closing Line", "Closing Captured At", "Edge Type", "Key Factors",
+                       "Reasoning", "Blind Projection", "Model P(over)", "Baseline Lean"]
+    assert {p["name"] for p in http.posted} == {"Closing Line", "Closing Captured At",
+                                                 "Edge Type", "Key Factors", "Reasoning",
+                                                 "Blind Projection", "Model P(over)",
+                                                 "Baseline Lean"}
 
 
 def test_ensure_clv_fields_noop_when_all_exist():
-    http = FakeHttp(existing_fields=["Closing Line", "CLV", "Closing Captured At"])
+    http = FakeHttp(existing_fields=["Closing Line", "CLV", "Closing Captured At",
+                                     "Edge Type", "Key Factors", "Reasoning",
+                                     "Blind Projection", "Model P(over)", "Baseline Lean"])
     assert ensure_clv_fields("key", "b", "tblOW46BXyD7XyNlF", http=http) == []
     assert http.posted == []
+
+
+from edge.clv_fields import PROVENANCE_FIELDS, KEY_FACTORS
+
+
+def test_provenance_field_specs_match_the_contract():
+    by_name = {f["name"]: f for f in PROVENANCE_FIELDS}
+    assert set(by_name) == {"Edge Type", "Key Factors", "Reasoning",
+                            "Blind Projection", "Model P(over)", "Baseline Lean"}
+    assert by_name["Edge Type"]["type"] == "singleSelect"
+    assert [c["name"] for c in by_name["Edge Type"]["options"]["choices"]] == \
+        ["Structural", "Situational", "Statistical", "Market", "Other"]
+    assert by_name["Key Factors"]["type"] == "multipleSelects"
+    assert [c["name"] for c in by_name["Key Factors"]["options"]["choices"]] == KEY_FACTORS
+    assert len(KEY_FACTORS) == 12
+    assert by_name["Reasoning"]["type"] == "multilineText"
+    assert by_name["Blind Projection"] == {"name": "Blind Projection", "type": "number",
+                                           "options": {"precision": 2}}
+    assert by_name["Baseline Lean"]["options"]["choices"] == [{"name": "Over"}, {"name": "Under"}]
+
+
+def test_ensure_creates_missing_provenance_fields_too():
+    # All 3 CLV fields exist; all 6 provenance fields are missing -> exactly 6 creates.
+    http = FakeHttp(existing_fields=["Closing Line", "CLV", "Closing Captured At"])
+    created = ensure_clv_fields("key", "appZnLemex9T5mqfj", "tblOW46BXyD7XyNlF", http=http)
+    assert created == ["Edge Type", "Key Factors", "Reasoning",
+                       "Blind Projection", "Model P(over)", "Baseline Lean"]
