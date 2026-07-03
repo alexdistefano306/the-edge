@@ -1,0 +1,38 @@
+name: clv
+
+# Score last night's picks against their closing lines (CLV). The closing line is a
+# prop's line in the last lines/*.json snapshot that still contains it (DFS apps pull
+# props at lock). Writes Closing Line / CLV / Closing Captured At onto each pick's
+# Airtable row — fill-empty-only, so re-runs are idempotent, with a 3-day lookback to
+# self-heal a missed night. Own workflow (not settle.yml) so a CLV failure can't block
+# slip settlement.
+
+on:
+  schedule:
+    - cron: "0 8 * * *"   # ~4am ET — after the last games lock and the final snapshot
+  workflow_dispatch: {}   # manual run
+
+concurrency:
+  group: edge-clv
+  cancel-in-progress: false
+
+jobs:
+  clv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Score picks vs closing lines
+        env:
+          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: python -m edge.clv_run_cli

@@ -44,6 +44,10 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
 8. **Send to Ledger** → creates a **Pending** row in the Bets table.
 9. **Settle** runs overnight (`settle.yml`, ~12am/2am/9am ET) and grades each leg from the box
    score → Win / Loss / Partial + P/L.
+10. **CLV** runs overnight too (`clv.yml`, ~4am ET) and scores every pick against its
+    closing line — see the dashboard's **CLV** tab. Positive avg CLV (and BET picks
+    beating NO-BET picks) is the leading indicator the edge is real, long before
+    win/loss records mean anything.
 
 ---
 
