@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { normDir, fieldsToPick, listTodaysPicks, listPicksForDates } from "@/lib/airtableServer";
+import { normDir, fieldsToPick, listTodaysPicks, listPicksForDates, listAllPicks } from "@/lib/airtableServer";
 
 const env = { AIRTABLE_API_KEY: "k", AIRTABLE_BASE_ID: "appX", AIRTABLE_PICKS_TABLE_ID: "tblP" };
 
@@ -21,7 +21,9 @@ describe("picks read", () => {
       "Game Date": "2026-06-26", Result: "Pending", "Bet Status": "BET" } });
     expect(p).toEqual({ player: "A", prop_type: "Strikeouts", line: 6.5, direction: "over",
       confidence: 64, team: "DET", opponent: "CLE", game_date: "2026-06-26", result: "Pending",
-      bet_status: "BET", closing_line: null, clv: null });
+      bet_status: "BET", closing_line: null, clv: null, edge_type: null, key_factors: [],
+      blind_projection: null, model_p_over: null, baseline_lean: null, actual_value: null,
+      model_version: null });
     const q = fieldsToPick({ fields: { Player: "B" } });
     expect(q.confidence).toBe(null);
     expect(q.bet_status).toBe(null);
@@ -80,5 +82,43 @@ describe("picks read", () => {
     expect(decodeURIComponent(urls[0])).toContain("OR({Game Date}='2026-07-01',{Game Date}='2026-07-02')");
     expect(urls[1]).toContain("offset=cur1");
     expect(picks[0].clv).toBe(0.5);
+  });
+  it("fieldsToPick maps the provenance fields (arrays, zeros, absences)", () => {
+    const p = fieldsToPick({ fields: { Player: "A", "Prop Type": "Hits", Line: 1.5,
+      Direction: "Over", "Game Date": "2026-07-02", "Edge Type": "Structural",
+      "Key Factors": ["platoon", "park"], "Blind Projection": 1.8, "Model P(over)": 0.5,
+      "Baseline Lean": "Over", "Actual Value": 0, "Model Version": "v3.1" } });
+    expect(p.edge_type).toBe("Structural");
+    expect(p.key_factors).toEqual(["platoon", "park"]);
+    expect(p.blind_projection).toBe(1.8);
+    expect(p.model_p_over).toBe(0.5);
+    expect(p.baseline_lean).toBe("Over");
+    expect(p.actual_value).toBe(0);              // zero is real data
+    expect(p.model_version).toBe("v3.1");
+  });
+  it("fieldsToPick defaults provenance fields when absent", () => {
+    const p = fieldsToPick({ fields: { Player: "A", "Prop Type": "Hits", Line: 1.5,
+      Direction: "Over", "Game Date": "2026-07-02" } });
+    expect(p.edge_type).toBeNull();
+    expect(p.key_factors).toEqual([]);
+    expect(p.blind_projection).toBeNull();
+    expect(p.model_p_over).toBeNull();
+    expect(p.baseline_lean).toBeNull();
+    expect(p.actual_value).toBeNull();
+    expect(p.model_version).toBeNull();
+  });
+  it("listAllPicks pages through the whole table with no filter", async () => {
+    const rec = (player: string) => ({ fields: { Player: player, "Prop Type": "Hits",
+      Line: 1.5, Direction: "Over", "Game Date": "2026-07-01" } });
+    const pages = [{ records: [rec("A")], offset: "c1" }, { records: [rec("B")] }];
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, json: async () => pages.shift() } as Response;
+    }) as unknown as typeof fetch;
+    const picks = await listAllPicks({ fetchImpl, env });
+    expect(picks).toHaveLength(2);
+    expect(urls[0]).not.toContain("filterByFormula");
+    expect(urls[1]).toContain("offset=c1");
   });
 });

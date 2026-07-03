@@ -5,7 +5,9 @@ import type { SkillPick } from "@/lib/airtableServer";
 function pk(clv: number | null, bet_status: string | null, prop_type = "Strikeouts"): SkillPick {
   return { player: "A", prop_type, line: 6.5, direction: "over", confidence: 65,
     team: null, opponent: null, game_date: "2026-07-02", result: "Pending",
-    bet_status, closing_line: clv == null ? null : 6.5 + clv, clv };
+    bet_status, closing_line: clv == null ? null : 6.5 + clv, clv,
+    edge_type: null, key_factors: [], blind_projection: null, model_p_over: null,
+    baseline_lean: null, actual_value: null, model_version: null };
 }
 
 describe("summarizeClv", () => {
