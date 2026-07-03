@@ -5,7 +5,8 @@ SNAP1 = {"captured_at": "2026-07-02T20:00:00Z", "props": [
     {"player": "Riley Greene", "prop_type": "Total Bases", "line": 1.5, "book": "PrizePicks"},
 ]}
 SNAP2 = {"captured_at": "2026-07-02T23:30:00Z", "props": [
-    {"player": "Kevin Gausman", "prop_type": "Strikeouts", "line": 7.0, "book": "Underdog"},
+    {"player": "Kevin Gausman", "prop_type": "Strikeouts", "line": 7.0, "book": "Underdog",
+     "prob_over": 0.64, "lean": "OVER"},
     # Riley Greene pulled -> his game locked; SNAP1 holds his closing line
 ]}
 
@@ -27,7 +28,8 @@ def test_stamp_to_et_date_none_on_junk():
 
 def test_closing_lines_keeps_last_appearance():
     closing = closing_lines([SNAP1, SNAP2])
-    assert closing["kevin gausman|strikeouts"] == {"line": 7.0, "captured_at": "2026-07-02T23:30:00Z"}
+    assert closing["kevin gausman|strikeouts"] == {"line": 7.0, "captured_at": "2026-07-02T23:30:00Z",
+                                                    "prob_over": 0.64, "lean": "OVER"}
     assert closing["riley greene|total bases"] == {"line": 1.5, "captured_at": "2026-07-02T20:00:00Z"}
 
 
@@ -37,7 +39,36 @@ def _pick(direction, line, player="Kevin Gausman", prop="Strikeouts"):
 
 def test_clv_positive_when_over_line_rises():
     patch = clv_for_pick(_pick("Over", 6.5), closing_lines([SNAP1, SNAP2]))
-    assert patch == {"Closing Line": 7.0, "CLV": 0.5, "Closing Captured At": "2026-07-02T23:30:00Z"}
+    assert patch == {"Closing Line": 7.0, "CLV": 0.5, "Closing Captured At": "2026-07-02T23:30:00Z",
+                     "Model P(over)": 0.64, "Baseline Lean": "Over"}
+
+
+def test_closing_lines_carries_model_view_when_present():
+    closing = closing_lines([SNAP1, SNAP2])
+    assert closing["kevin gausman|strikeouts"]["prob_over"] == 0.64
+    assert closing["kevin gausman|strikeouts"]["lean"] == "OVER"
+    assert "prob_over" not in closing["riley greene|total bases"]   # SNAP1 had no model keys
+
+
+def test_clv_patch_includes_model_backfill():
+    patch = clv_for_pick(_pick("Over", 6.5), closing_lines([SNAP1, SNAP2]))
+    assert patch["Model P(over)"] == 0.64
+    assert patch["Baseline Lean"] == "Over"
+
+
+def test_clv_patch_omits_model_keys_when_snapshot_lacks_them():
+    patch = clv_for_pick(_pick("Over", 1.0, player="Riley Greene", prop="Total Bases"),
+                         closing_lines([SNAP1, SNAP2]))
+    assert "Model P(over)" not in patch
+    assert "Baseline Lean" not in patch
+
+
+def test_neutral_lean_is_not_written():
+    snap = {"captured_at": "t", "props": [{"player": "A", "prop_type": "Hits",
+                                           "line": 1.5, "prob_over": 0.51, "lean": "lean"}]}
+    patch = clv_for_pick(_pick("Over", 1.5, player="A", prop="Hits"), closing_lines([snap]))
+    assert patch["Model P(over)"] == 0.51
+    assert "Baseline Lean" not in patch    # neutral "lean" -> field left blank per spec
 
 
 def test_clv_negative_when_under_line_rises():
@@ -96,7 +127,8 @@ def test_score_pending_writes_scored_counts_pending_and_skipped():
     summary = score_pending(PicksClvClient(t), ["2026-07-02"], [SNAP1, SNAP2])
     assert summary == {"scored": 1, "pending": 1, "skipped": 1}
     assert t.updates == [("r1", {"Closing Line": 7.0, "CLV": 0.5,
-                                 "Closing Captured At": "2026-07-02T23:30:00Z"})]
+                                 "Closing Captured At": "2026-07-02T23:30:00Z",
+                                 "Model P(over)": 0.64, "Baseline Lean": "Over"})]
 
 
 from edge.clv import snapshot_paths_for_dates
