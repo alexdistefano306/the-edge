@@ -57,3 +57,47 @@ def clv_for_pick(fields, closing):
     under = str(fields.get("Direction", "")).lower().startswith("u")
     clv = (line - close) if under else (close - line)
     return {"Closing Line": close, "CLV": round(clv, 1), "Closing Captured At": hit["captured_at"]}
+
+
+class PicksClvClient:
+    """Injectable-table client (real pyairtable Table or a fake), mirroring
+    edge/bets.BetsClient. Fill-empty-only is enforced at fetch time: only rows whose
+    Closing Captured At is blank are candidates, so re-runs are idempotent. The text
+    field is the sentinel because a number field holding 0 satisfies {CLV}=BLANK()
+    in Airtable formulas — zero-CLV picks would be refetched forever."""
+
+    def __init__(self, table):
+        self.table = table
+
+    def get_unscored(self, dates):
+        days = ",".join(f"{{Game Date}}='{d}'" for d in dates)
+        formula = f"AND({{Closing Captured At}}='', {{Line}}>0, OR({days}))"
+        return self.table.all(formula=formula)
+
+    def write(self, record_id, patch):
+        return self.table.update(record_id, patch)
+
+
+def score_pending(client, dates, snapshots):
+    """Score every candidate pick (Game Date in `dates`, not yet scored) against the
+    closing lines. Returns {"scored", "pending", "skipped"}: scored = patch written;
+    pending = prop never appeared in a snapshot (retried next night while inside the
+    lookback window); skipped = unusable line despite the fetch filter."""
+    closing = closing_lines(snapshots)
+    scored = pending = skipped = 0
+    for rec in client.get_unscored(dates):
+        fields = rec.get("fields", {})
+        try:
+            line_ok = float(fields.get("Line") or 0) > 0
+        except (TypeError, ValueError):
+            line_ok = False
+        if not line_ok:
+            skipped += 1
+            continue
+        patch = clv_for_pick(fields, closing)
+        if patch is None:
+            pending += 1
+            continue
+        client.write(rec["id"], patch)
+        scored += 1
+    return {"scored": scored, "pending": pending, "skipped": skipped}

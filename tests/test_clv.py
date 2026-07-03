@@ -54,3 +54,46 @@ def test_clv_none_when_prop_never_snapshotted_or_line_missing():
     closing = closing_lines([SNAP1, SNAP2])
     assert clv_for_pick(_pick("Over", 6.5, player="Nobody"), closing) is None
     assert clv_for_pick(_pick("Over", 0), closing) is None
+
+
+from edge.clv import PicksClvClient, score_pending
+
+
+class FakeTable:
+    def __init__(self, records):
+        self._records = records
+        self.updates = []
+        self.formula = None
+
+    def all(self, formula=None):
+        self.formula = formula
+        return self._records
+
+    def update(self, record_id, fields):
+        self.updates.append((record_id, fields))
+
+
+def _rec(rec_id, player, prop, line, direction, game_date="2026-07-02"):
+    return {"id": rec_id, "fields": {"Player": player, "Prop Type": prop, "Line": line,
+                                     "Direction": direction, "Game Date": game_date}}
+
+
+def test_get_unscored_formula_uses_text_sentinel_and_dates():
+    t = FakeTable([])
+    PicksClvClient(t).get_unscored(["2026-07-01", "2026-07-02"])
+    assert "{Closing Captured At}=''" in t.formula
+    assert "{Game Date}='2026-07-01'" in t.formula and "{Game Date}='2026-07-02'" in t.formula
+    assert "{Line}>0" in t.formula
+
+
+def test_score_pending_writes_scored_counts_pending_and_skipped():
+    recs = [
+        _rec("r1", "Kevin Gausman", "Strikeouts", 6.5, "Over"),   # scorable -> +0.5
+        _rec("r2", "Nobody", "Hits", 1.5, "Over"),                # never snapshotted -> pending
+        _rec("r3", "Kevin Gausman", "Strikeouts", 0, "Over"),     # no logged line -> skipped
+    ]
+    t = FakeTable(recs)
+    summary = score_pending(PicksClvClient(t), ["2026-07-02"], [SNAP1, SNAP2])
+    assert summary == {"scored": 1, "pending": 1, "skipped": 1}
+    assert t.updates == [("r1", {"Closing Line": 7.0, "CLV": 0.5,
+                                 "Closing Captured At": "2026-07-02T23:30:00Z"})]
