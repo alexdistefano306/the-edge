@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { normDir, fieldsToPick, listTodaysPicks } from "@/lib/airtableServer";
+import { normDir, fieldsToPick, listTodaysPicks, listPicksForDates } from "@/lib/airtableServer";
 
 const env = { AIRTABLE_API_KEY: "k", AIRTABLE_BASE_ID: "appX", AIRTABLE_PICKS_TABLE_ID: "tblP" };
 
@@ -21,7 +21,7 @@ describe("picks read", () => {
       "Game Date": "2026-06-26", Result: "Pending", "Bet Status": "BET" } });
     expect(p).toEqual({ player: "A", prop_type: "Strikeouts", line: 6.5, direction: "over",
       confidence: 64, team: "DET", opponent: "CLE", game_date: "2026-06-26", result: "Pending",
-      bet_status: "BET" });
+      bet_status: "BET", closing_line: null, clv: null });
     const q = fieldsToPick({ fields: { Player: "B" } });
     expect(q.confidence).toBe(null);
     expect(q.bet_status).toBe(null);
@@ -53,5 +53,32 @@ describe("picks read", () => {
     expect(picks).toHaveLength(2);
     expect(decodeURIComponent(urls[0])).toContain("{Game Date}='2026-07-01'");
     expect(urls[1]).toContain("offset=cur1");
+  });
+  it("fieldsToPick maps CLV fields, preserving zero", () => {
+    const p = fieldsToPick({ fields: { Player: "A", "Prop Type": "Hits", Line: 1.5,
+      Direction: "Over", "Game Date": "2026-07-02", "Closing Line": 1.5, CLV: 0 } });
+    expect(p.closing_line).toBe(1.5);
+    expect(p.clv).toBe(0);          // matched the close — real data, not null
+  });
+  it("fieldsToPick leaves CLV null when unscored", () => {
+    const p = fieldsToPick({ fields: { Player: "A", "Prop Type": "Hits", Line: 1.5,
+      Direction: "Over", "Game Date": "2026-07-02" } });
+    expect(p.closing_line).toBeNull();
+    expect(p.clv).toBeNull();
+  });
+  it("listPicksForDates ORs the dates server-side and follows the cursor", async () => {
+    const rec = (player: string) => ({ fields: { Player: player, "Prop Type": "Hits", Line: 1.5,
+      Direction: "Over", "Game Date": "2026-07-01", CLV: 0.5, "Closing Line": 2.0 } });
+    const pages = [{ records: [rec("A")], offset: "cur1" }, { records: [rec("B")] }];
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, json: async () => pages.shift() } as Response;
+    }) as unknown as typeof fetch;
+    const picks = await listPicksForDates(["2026-07-01", "2026-07-02"], { fetchImpl, env });
+    expect(picks).toHaveLength(2);
+    expect(decodeURIComponent(urls[0])).toContain("OR({Game Date}='2026-07-01',{Game Date}='2026-07-02')");
+    expect(urls[1]).toContain("offset=cur1");
+    expect(picks[0].clv).toBe(0.5);
   });
 });
