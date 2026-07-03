@@ -20,7 +20,8 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
 
 const pick = (player: string, prop_type: string, line: number, confidence: number, team = "DET", opponent = "CLE",
               direction: "over" | "under" = "over"): SkillPick =>
-  ({ player, prop_type, line, direction, confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET" });
+  ({ player, prop_type, line, direction, confidence, team, opponent, game_date: "2026-06-26", result: "Pending", bet_status: "BET",
+    closing_line: null, clv: null });
 
 describe("buildLegs", () => {
   it("uses the side-consistent probability for under-lean legs with no logged pick", () => {

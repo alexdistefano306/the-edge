@@ -112,6 +112,8 @@ export interface SkillPick {
   player: string; prop_type: string; line: number; direction: "over" | "under";
   confidence: number | null; team: string | null; opponent: string | null;
   game_date: string; result: string; bet_status: string | null;
+  closing_line: number | null;    // from the nightly CLV job; null until scored
+  clv: number | null;             // signed, positive = beat the close; 0 = matched (real data)
 }
 
 export function normDir(s: string): "over" | "under" {
@@ -132,6 +134,8 @@ export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPic
     game_date: String(f["Game Date"] ?? ""),
     result: String(f["Result"] ?? "Pending"),
     bet_status: f["Bet Status"] != null ? String(f["Bet Status"]) : null,
+    closing_line: f["Closing Line"] === undefined || f["Closing Line"] === null ? null : Number(f["Closing Line"]),
+    clv: f["CLV"] === undefined || f["CLV"] === null ? null : Number(f["CLV"]),
   };
 }
 
@@ -153,4 +157,26 @@ export async function listTodaysPicks(
     offset = data.offset;
   } while (offset);
   return out.filter((p) => p.game_date === today);   // belt-and-braces
+}
+
+/** Picks for an explicit set of ET game dates (the CLV tab's window). Server-side
+ * OR-of-dates filter + offset pagination — mirrors listTodaysPicks. */
+export async function listPicksForDates(
+  dates: string[], o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
+): Promise<SkillPick[]> {
+  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const out: SkillPick[] = [];
+  let offset: string | undefined;
+  const formula = encodeURIComponent(`OR(${dates.map((d) => `{Game Date}='${d}'`).join(",")})`);
+  do {
+    const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
+      + `?pageSize=100&filterByFormula=${formula}`
+      + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
+    const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
+    if (!res.ok) throw new Error(`airtable ${res.status}`);
+    const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
+    out.push(...(data.records ?? []).map(fieldsToPick));
+    offset = data.offset;
+  } while (offset);
+  return out;
 }
