@@ -37,6 +37,9 @@ const snapshot = {
     book: p.book,
     lean: p.projection ? p.projection.lean : null,
     prob_over: p.projection ? p.projection.prob_over : null,
+    // Focus props carry their numeric factors — the raw material for future
+    // predictor analysis (learning loop). Non-focus entries stay slim.
+    ...(p.in_focus ? { mu: p.projection ? p.projection.mu : null, inputs: p.inputs } : {}),
   })),
 };
 const arc = await put(`lines/${stamp}.json`, JSON.stringify(snapshot), {

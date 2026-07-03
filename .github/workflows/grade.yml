@@ -1,0 +1,40 @@
+name: grade
+
+# Grade pending PICKS (not slips — settle.yml does those) from MLB box scores:
+# fills Result (Win/Loss/Push) + Actual Value on each Airtable pick row. This is the
+# learning loop's unblock: calibration, the Eval tab, and the review ritual all read
+# decided picks, and until this workflow existed grading was manual and never ran.
+# A pick whose box score isn't posted yet stays Pending and is retried next run.
+
+on:
+  schedule:
+    # UTC; mirrors settle.yml. ET games end late; sweep after midnight ET and mop up
+    # mid-morning.
+    - cron: "0 4 * * *"    # ~12am ET
+    - cron: "0 6 * * *"    # ~2am ET
+    - cron: "0 13 * * *"   # ~9am ET
+  workflow_dispatch: {}    # manual run
+
+concurrency:
+  group: edge-grade
+  cancel-in-progress: false
+
+jobs:
+  grade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Grade pending picks
+        env:
+          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
+        run: python -m edge.grade_run_cli
