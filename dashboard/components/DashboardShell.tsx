@@ -14,6 +14,7 @@ import { BetForm } from "./BetForm";
 import { Ledger } from "./Ledger";
 import { Builder } from "./Builder";
 import { ClvPanel } from "./ClvPanel";
+import { EvalPanel } from "./EvalPanel";
 
 export function DashboardShell({ board, live }: { board: Board; live: boolean }) {
   const [view, setView] = useState<View>("focus");
@@ -52,6 +53,8 @@ export function DashboardShell({ board, live }: { board: Board; live: boolean })
         <Builder boardProps={board.props} onSaved={() => { setView("ledger"); void refreshSlips(); }} />
       ) : view === "clv" ? (
         <ClvPanel />
+      ) : view === "eval" ? (
+        <EvalPanel />
       ) : view === "ledger" ? (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
           <BetForm boardProps={board.props} onSaved={refreshSlips} />

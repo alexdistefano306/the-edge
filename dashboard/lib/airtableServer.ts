@@ -114,11 +114,20 @@ export interface SkillPick {
   game_date: string; result: string; bet_status: string | null;
   closing_line: number | null;    // from the nightly CLV job; null until scored
   clv: number | null;             // signed, positive = beat the close; 0 = matched (real data)
+  edge_type: string | null;         // skill's primary edge bucket (v3.1+)
+  key_factors: string[];            // fixed-vocabulary tags (v3.1+)
+  blind_projection: number | null;  // skill's frozen pre-reveal stat estimate
+  model_p_over: number | null;      // backfilled: model's P(over) at the close
+  baseline_lean: string | null;     // backfilled: model's Over/Under at the close
+  actual_value: number | null;      // from grading; 0 is real data
+  model_version: string | null;
 }
 
 export function normDir(s: string): "over" | "under" {
   return String(s).toLowerCase().startsWith("u") ? "under" : "over";
 }
+
+const numOrNull = (v: unknown): number | null => (v === undefined || v === null ? null : Number(v));
 
 export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPick {
   const f = rec.fields;
@@ -136,6 +145,13 @@ export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPic
     bet_status: f["Bet Status"] != null ? String(f["Bet Status"]) : null,
     closing_line: f["Closing Line"] === undefined || f["Closing Line"] === null ? null : Number(f["Closing Line"]),
     clv: f["CLV"] === undefined || f["CLV"] === null ? null : Number(f["CLV"]),
+    edge_type: f["Edge Type"] != null ? String(f["Edge Type"]) : null,
+    key_factors: Array.isArray(f["Key Factors"]) ? (f["Key Factors"] as unknown[]).map(String) : [],
+    blind_projection: numOrNull(f["Blind Projection"]),
+    model_p_over: numOrNull(f["Model P(over)"]),
+    baseline_lean: f["Baseline Lean"] != null ? String(f["Baseline Lean"]) : null,
+    actual_value: numOrNull(f["Actual Value"]),
+    model_version: f["Model Version"] != null ? String(f["Model Version"]) : null,
   };
 }
 
@@ -172,6 +188,27 @@ export async function listPicksForDates(
     const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
       + `?pageSize=100&filterByFormula=${formula}`
       + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
+    const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
+    if (!res.ok) throw new Error(`airtable ${res.status}`);
+    const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
+    out.push(...(data.records ?? []).map(fieldsToPick));
+    offset = data.offset;
+  } while (offset);
+  return out;
+}
+
+/** Every pick in the table (offset pagination, no filter). The Eval tab needs lifetime
+ * history and the table is small (~15 picks/night), so a windowed formula isn't worth
+ * its complexity. */
+export async function listAllPicks(
+  o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
+): Promise<SkillPick[]> {
+  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const out: SkillPick[] = [];
+  let offset: string | undefined;
+  do {
+    const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
+      + `?pageSize=100` + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
     const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
     if (!res.ok) throw new Error(`airtable ${res.status}`);
     const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
