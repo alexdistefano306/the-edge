@@ -207,3 +207,51 @@ def test_parse_game_weather():
     assert w["temp_f"] == 74
     assert w["wind"] == "8 mph, Out To RF"
     assert parse_game_weather({}) == {}
+
+
+from edge.data.mlb import parse_person_hand, parse_platoon_splits
+
+
+def test_parse_person_hand_reads_pitch_and_bat_sides():
+    j = {"people": [{"pitchHand": {"code": "L"}, "batSide": {"code": "R"}}]}
+    assert parse_person_hand(j) == {"pitch": "L", "bat": "R"}
+
+
+def test_parse_person_hand_tolerates_missing():
+    assert parse_person_hand({"people": [{}]}) == {"pitch": None, "bat": None}
+    assert parse_person_hand({}) == {"pitch": None, "bat": None}
+
+
+def _platoon_payload(code_key="split"):
+    def entry(code, stat):
+        e = {"stat": stat}
+        if code_key == "split":
+            e["split"] = {"code": code}
+        else:
+            e["sitCode"] = code
+        return e
+    return {"stats": [{"splits": [
+        entry("vl", {"plateAppearances": 120, "hits": 36, "totalBases": 60}),
+        entry("vr", {"plateAppearances": 300, "hits": 66, "totalBases": 105}),
+    ]}]}
+
+
+def test_parse_platoon_splits_hitting_rates():
+    out = parse_platoon_splits(_platoon_payload())
+    assert out["vl"] == {"pa": 120, "hits_per_pa": 0.3, "tb_per_pa": 0.5}
+    assert out["vr"]["pa"] == 300
+    assert abs(out["vr"]["hits_per_pa"] - 0.22) < 1e-9
+
+
+def test_parse_platoon_splits_tolerates_sitcode_key_style():
+    out = parse_platoon_splits(_platoon_payload(code_key="sitCode"))
+    assert out["vl"]["pa"] == 120
+
+
+def test_parse_platoon_splits_pitching_group():
+    j = {"stats": [{"splits": [
+        {"split": {"code": "vl"}, "stat": {"battersFaced": 200, "strikeOuts": 50}},
+    ]}]}
+    out = parse_platoon_splits(j, group="pitching")
+    assert out["vl"] == {"bf": 200, "k_pct": 0.25}
+    assert "vr" not in out

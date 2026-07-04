@@ -161,6 +161,36 @@ def parse_game_weather(feed_json):
     return out
 
 
+def parse_person_hand(people_json):
+    """people/{id} payload -> throwing/batting sides. None when absent."""
+    people = people_json.get("people") or [{}]
+    p = people[0] if people else {}
+    return {"pitch": (p.get("pitchHand") or {}).get("code") or None,
+            "bat": (p.get("batSide") or {}).get("code") or None}
+
+
+def parse_platoon_splits(stats_json, group="hitting"):
+    """A statSplits payload (sitCodes vl,vr) -> per-side rates. Hitting sides carry
+    {pa, hits_per_pa, tb_per_pa}; pitching sides {bf, k_pct}. Sides missing from the
+    payload are omitted. Tolerates split.code and sitCode key styles."""
+    out = {}
+    for s in _splits(stats_json):
+        code = str((s.get("split") or {}).get("code") or s.get("sitCode") or "").lower()
+        if code not in ("vl", "vr"):
+            continue
+        st = s.get("stat", {})
+        if group == "hitting":
+            pa = st.get("plateAppearances", 0)
+            out[code] = {"pa": pa,
+                         "hits_per_pa": (st.get("hits", 0) / pa) if pa else 0.0,
+                         "tb_per_pa": (st.get("totalBases", 0) / pa) if pa else 0.0}
+        else:
+            bf = st.get("battersFaced", 0)
+            out[code] = {"bf": bf,
+                         "k_pct": (st.get("strikeOuts", 0) / bf) if bf else 0.0}
+    return out
+
+
 def extract_boxscore_stat(boxscore_json, player_id, stat_key, group=None):
     """Return a player's box-score stat. If `group` ('pitching'/'batting') is
     given, only that group is read — required for two-way players where keys like
