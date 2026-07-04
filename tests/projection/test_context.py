@@ -55,3 +55,27 @@ def test_shrink_barely_moves_large_samples():
 def test_shrink_no_sample_returns_prior():
     assert shrink(0.9, 0, 0.36, 30) == 0.36
     assert shrink(0.9, None, 0.36, 30) == 0.36
+
+
+from edge.projection.context import platoon_factor, expected_pa_for_slot
+
+
+def test_platoon_factor_shrinks_toward_base_then_ratios():
+    # vs-hand 0.30 over 120 PA, base 0.25, pseudo 60:
+    # shrunk = (0.30*120 + 0.25*60) / 180 = 0.28333; factor = 0.28333/0.25 = 1.1333
+    assert abs(platoon_factor(0.30, 120, 0.25) - 1.1333) < 1e-3
+
+
+def test_platoon_factor_clamped_and_neutral_on_missing():
+    assert platoon_factor(0.60, 5000, 0.20) == 1.25   # clamp ceiling
+    assert platoon_factor(0.05, 5000, 0.30) == 0.80   # clamp floor
+    assert platoon_factor(None, 120, 0.25) == 1.0
+    assert platoon_factor(0.30, 0, 0.25) == 1.0
+    assert platoon_factor(0.30, 120, 0.0) == 1.0
+
+
+def test_expected_pa_for_slot_table_and_default():
+    assert expected_pa_for_slot(1) == 4.7
+    assert expected_pa_for_slot(9) == 3.7
+    assert expected_pa_for_slot(None) == 4.3
+    assert expected_pa_for_slot(12) == 4.3

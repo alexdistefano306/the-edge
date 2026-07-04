@@ -207,3 +207,116 @@ def test_parse_game_weather():
     assert w["temp_f"] == 74
     assert w["wind"] == "8 mph, Out To RF"
     assert parse_game_weather({}) == {}
+
+
+from edge.data.mlb import parse_person_hand, parse_platoon_splits
+
+
+def test_parse_person_hand_reads_pitch_and_bat_sides():
+    j = {"people": [{"pitchHand": {"code": "L"}, "batSide": {"code": "R"}}]}
+    assert parse_person_hand(j) == {"pitch": "L", "bat": "R"}
+
+
+def test_parse_person_hand_tolerates_missing():
+    assert parse_person_hand({"people": [{}]}) == {"pitch": None, "bat": None}
+    assert parse_person_hand({}) == {"pitch": None, "bat": None}
+
+
+def _platoon_payload(code_key="split"):
+    def entry(code, stat):
+        e = {"stat": stat}
+        if code_key == "split":
+            e["split"] = {"code": code}
+        else:
+            e["sitCode"] = code
+        return e
+    return {"stats": [{"splits": [
+        entry("vl", {"plateAppearances": 120, "hits": 36, "totalBases": 60}),
+        entry("vr", {"plateAppearances": 300, "hits": 66, "totalBases": 105}),
+    ]}]}
+
+
+def test_parse_platoon_splits_hitting_rates():
+    out = parse_platoon_splits(_platoon_payload())
+    assert out["vl"] == {"pa": 120, "hits_per_pa": 0.3, "tb_per_pa": 0.5}
+    assert out["vr"]["pa"] == 300
+    assert abs(out["vr"]["hits_per_pa"] - 0.22) < 1e-9
+
+
+def test_parse_platoon_splits_tolerates_sitcode_key_style():
+    out = parse_platoon_splits(_platoon_payload(code_key="sitCode"))
+    assert out["vl"]["pa"] == 120
+
+
+def test_parse_platoon_splits_pitching_group():
+    j = {"stats": [{"splits": [
+        {"split": {"code": "vl"}, "stat": {"battersFaced": 200, "strikeOuts": 50}},
+    ]}]}
+    out = parse_platoon_splits(j, group="pitching")
+    assert out["vl"] == {"bf": 200, "k_pct": 0.25}
+    assert "vr" not in out
+
+
+from edge.data.mlb import parse_lineup_slots, parse_lineup_sides, parse_team_relief
+
+BOX = {"teams": {
+    "home": {"team": {"name": "Detroit Tigers"}, "battingOrder": [111, 222, 333]},
+    "away": {"team": {"name": "Cleveland Guardians"}, "battingOrder": [444, 555]},
+}}
+
+
+def test_parse_lineup_slots_maps_pid_to_slot():
+    slots = parse_lineup_slots(BOX)
+    assert slots[111] == 1 and slots[333] == 3 and slots[444] == 1
+
+
+def test_parse_lineup_slots_empty_before_lineups_post():
+    assert parse_lineup_slots({"teams": {"home": {"battingOrder": []}, "away": {}}}) == {}
+
+
+def test_parse_lineup_sides_keyed_by_team_name():
+    sides = parse_lineup_sides(BOX)
+    assert sides["detroit tigers"] == [111, 222, 333]
+    assert sides["cleveland guardians"] == [444, 555]
+
+
+def test_parse_team_relief_reads_rp_split():
+    j = {"stats": [{"splits": [
+        {"split": {"code": "rp"}, "stat": {"battersFaced": 2000, "strikeOuts": 520,
+                                           "era": "3.98", "inningsPitched": "450.1"}},
+    ]}]}
+    out = parse_team_relief(j)
+    assert abs(out["k_pct"] - 0.26) < 1e-9
+    assert out["era"] == 3.98
+    assert abs(out["ip"] - 450.333) < 0.01
+
+
+def test_parse_team_relief_empty_when_no_rp_split():
+    assert parse_team_relief({"stats": [{"splits": []}]}) == {}
+
+
+from edge.data.mlb import pitcher_workload, hitter_workload
+
+
+def _g(date, **stat):
+    return {"date": date, "stat": stat}
+
+
+def test_pitcher_workload_days_rest_and_last_pitches():
+    splits = [_g("2026-06-28", numberOfPitches=104), _g("2026-06-22", numberOfPitches=88)]
+    out = pitcher_workload(splits, "2026-07-03")
+    assert out == {"days_rest": 5, "last_pitch_count": 104}
+
+
+def test_pitcher_workload_none_when_no_dated_games():
+    assert pitcher_workload([], "2026-07-03") == {"days_rest": None, "last_pitch_count": None}
+    assert pitcher_workload([{"stat": {}}], "2026-07-03")["days_rest"] is None
+
+
+def test_hitter_workload_counts_last_7_days():
+    splits = [_g("2026-07-02"), _g("2026-07-01"), _g("2026-06-29"), _g("2026-06-20")]
+    assert hitter_workload(splits, "2026-07-03") == {"games_last_7": 3}
+
+
+def test_hitter_workload_none_on_bad_today():
+    assert hitter_workload([_g("2026-07-02")], "junk") == {"games_last_7": None}

@@ -32,6 +32,7 @@ export function buildExport(props: Prop[], includeLines = false): Record<string,
         projection: includeLines ? p.projection : blindProjection(p.projection),
         recent_form: includeLines ? p.recent_form : blindRecentForm(p.recent_form),
         splits: p.splits,
+        matchup: p.matchup,
         inputs: p.inputs,
         data_gaps: p.data_gaps,
       };

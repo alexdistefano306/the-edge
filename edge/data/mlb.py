@@ -161,6 +161,114 @@ def parse_game_weather(feed_json):
     return out
 
 
+def parse_person_hand(people_json):
+    """people/{id} payload -> throwing/batting sides. None when absent."""
+    people = people_json.get("people") or [{}]
+    p = people[0] if people else {}
+    return {"pitch": (p.get("pitchHand") or {}).get("code") or None,
+            "bat": (p.get("batSide") or {}).get("code") or None}
+
+
+def parse_platoon_splits(stats_json, group="hitting"):
+    """A statSplits payload (sitCodes vl,vr) -> per-side rates. Hitting sides carry
+    {pa, hits_per_pa, tb_per_pa}; pitching sides {bf, k_pct}. Sides missing from the
+    payload are omitted. Tolerates split.code and sitCode key styles."""
+    out = {}
+    for s in _splits(stats_json):
+        code = str((s.get("split") or {}).get("code") or s.get("sitCode") or "").lower()
+        if code not in ("vl", "vr"):
+            continue
+        st = s.get("stat", {})
+        if group == "hitting":
+            pa = st.get("plateAppearances", 0)
+            out[code] = {"pa": pa,
+                         "hits_per_pa": (st.get("hits", 0) / pa) if pa else 0.0,
+                         "tb_per_pa": (st.get("totalBases", 0) / pa) if pa else 0.0}
+        else:
+            bf = st.get("battersFaced", 0)
+            out[code] = {"bf": bf,
+                         "k_pct": (st.get("strikeOuts", 0) / bf) if bf else 0.0}
+    return out
+
+
+def parse_lineup_slots(boxscore_json):
+    """Boxscore -> {player_id: batting slot 1-9}, both teams flattened.
+    battingOrder is empty until lineups post (~1-4h pre-game)."""
+    slots = {}
+    for side in (boxscore_json.get("teams") or {}).values():
+        for i, pid in enumerate(side.get("battingOrder") or [], start=1):
+            if i <= 9:
+                slots[pid] = i
+    return slots
+
+
+def parse_lineup_sides(boxscore_json):
+    """Boxscore -> {team name (lowercased): [player_ids in batting order]}."""
+    sides = {}
+    for side in (boxscore_json.get("teams") or {}).values():
+        name = str(((side.get("team") or {}).get("name")) or "").lower()
+        order = side.get("battingOrder") or []
+        if name and order:
+            sides[name] = list(order)
+    return sides
+
+
+def parse_team_relief(stats_json):
+    """Team pitching statSplits (sitCode rp) -> bullpen aggregate {'k_pct','era','ip'},
+    or {} when the payload has no relief split."""
+    for s in _splits(stats_json):
+        code = str((s.get("split") or {}).get("code") or s.get("sitCode") or "").lower()
+        if code != "rp":
+            continue
+        st = s.get("stat", {})
+        out = {}
+        bf = st.get("battersFaced", 0)
+        if bf:
+            out["k_pct"] = st.get("strikeOuts", 0) / bf
+        era = _to_float(st.get("era"))
+        if era is not None:
+            out["era"] = era
+        if st.get("inningsPitched") is not None:
+            out["ip"] = _ip_to_float(st["inningsPitched"])
+        return out
+    return {}
+
+
+def pitcher_workload(splits, today):
+    """Newest-first gamelog splits -> rest/workload context. days_rest counts from the
+    most recent dated appearance to `today` (YYYY-MM-DD). Derivable from data the scan
+    already fetched — costs no API calls."""
+    from datetime import date
+    for s in splits:
+        d = s.get("date")
+        if not d:
+            continue
+        try:
+            days = (date.fromisoformat(str(today)) - date.fromisoformat(d)).days
+        except ValueError:
+            continue
+        return {"days_rest": days, "last_pitch_count": s.get("stat", {}).get("numberOfPitches")}
+    return {"days_rest": None, "last_pitch_count": None}
+
+
+def hitter_workload(splits, today, window=7):
+    """Games played in the last `window` days — fatigue context for hitter props."""
+    from datetime import date, timedelta
+    try:
+        cutoff = date.fromisoformat(str(today)) - timedelta(days=window)
+    except ValueError:
+        return {"games_last_7": None}
+    n = 0
+    for s in splits:
+        d = s.get("date")
+        try:
+            if d and date.fromisoformat(d) >= cutoff:
+                n += 1
+        except ValueError:
+            continue
+    return {"games_last_7": n}
+
+
 def extract_boxscore_stat(boxscore_json, player_id, stat_key, group=None):
     """Return a player's box-score stat. If `group` ('pitching'/'batting') is
     given, only that group is read — required for two-way players where keys like
@@ -290,3 +398,36 @@ def fetch_game_weather(game_pk):
     r = requests.get(f"{BASE}/game/{game_pk}/feed/live", timeout=TIMEOUT)
     r.raise_for_status()
     return parse_game_weather(r.json())
+
+
+# ---- matchup-ingestor live fetchers (smoke-tested manually) -----------------
+
+
+def fetch_person_hand(player_id):
+    r = requests.get(f"{BASE}/people/{player_id}", timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_person_hand(r.json())
+
+
+def fetch_platoon_splits(player_id, season, group="hitting"):
+    r = requests.get(f"{BASE}/people/{player_id}/stats",
+                     params={"stats": "statSplits", "group": group,
+                             "sitCodes": "vl,vr", "season": season}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_platoon_splits(r.json(), group=group)
+
+
+def fetch_lineup_slots(game_pk):
+    return parse_lineup_slots(fetch_boxscore(game_pk))
+
+
+def fetch_lineup_sides(game_pk):
+    return parse_lineup_sides(fetch_boxscore(game_pk))
+
+
+def fetch_team_relief(team_id, season):
+    r = requests.get(f"{BASE}/teams/{team_id}/stats",
+                     params={"stats": "statSplits", "group": "pitching",
+                             "sitCodes": "rp", "season": season}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_team_relief(r.json())

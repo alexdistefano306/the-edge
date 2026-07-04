@@ -8,7 +8,7 @@ const P = (over: number | null, extra: Partial<Prop>): Prop => ({
   projectable: over != null, in_focus: false, rank: extra.rank ?? null, prerank_score: null,
   projection: over == null ? null : { mu: 1, prob_over: over, variance_class: "stable", lean: "OVER" },
   inputs: null, recent_form: null, splits: null, opponent_context: null, conditions: null,
-  line_history: [], data_gaps: [], skip_reason: over == null ? "no_projector" : null,
+  matchup: null, line_history: [], data_gaps: [], skip_reason: over == null ? "no_projector" : null,
 });
 
 const PROPS: Prop[] = [

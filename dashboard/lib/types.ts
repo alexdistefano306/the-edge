@@ -57,6 +57,7 @@ export interface Prop {
   splits: Splits | null;
   opponent_context: unknown | null;
   conditions: unknown | null;
+  matchup: unknown | null;      // platoon/lineup/workload/bullpen context (line-free)
   line_history: unknown[];
   data_gaps: string[];
   skip_reason: string | null;

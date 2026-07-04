@@ -20,6 +20,8 @@ from edge.data.mlb import (
     aggregate_pitcher_gamelog, aggregate_hitter_gamelog,
     recent_form, splits_summary,
     fetch_schedule, fetch_team_id, fetch_team_hitting, fetch_pitcher_season_baa, fetch_game_weather,
+    fetch_person_hand, fetch_platoon_splits, fetch_lineup_slots, fetch_lineup_sides,
+    fetch_team_relief, pitcher_workload, hitter_workload,
 )
 from edge.data.parks import park_factor
 from edge.sources import merge_boards, dedupe_props
@@ -28,6 +30,7 @@ from edge.board import build_board, board_envelope, PROP_STAT_KEY
 from edge.projection.context import (
     opp_k_factor, opp_pitcher_factor, shrink,
     LEAGUE_K_PCT, LEAGUE_HITS_PER_PA, LEAGUE_TB_PER_PA, PSEUDO_PA, PSEUDO_BF,
+    platoon_factor, expected_pa_for_slot, DEFAULT_EXPECTED_PA,
 )
 
 def _current_season():
@@ -67,6 +70,7 @@ def make_enricher(season=SEASON):
     Opponent/weather lookups are cached and fail soft — a miss leaves the matchup
     factor neutral (1.0) and records a data gap rather than breaking the run."""
     id_cache, team_id_cache, team_hit_cache, baa_cache, weather_cache = {}, {}, {}, {}, {}
+    platoon_cache, hand_cache, lineup_cache, sides_cache, relief_cache = {}, {}, {}, {}, {}
     sched = {"loaded": False, "by_team": {}}
 
     def _load_schedule():
@@ -129,6 +133,71 @@ def make_enricher(season=SEASON):
                 pass
         return weather_cache[game_pk]
 
+    def _platoon(pid, group):
+        key = (pid, group)
+        if key not in platoon_cache:
+            platoon_cache[key] = {}
+            try:
+                platoon_cache[key] = fetch_platoon_splits(pid, season, group=group)
+            except Exception:
+                pass
+        return platoon_cache[key]
+
+    def _hand(pid):
+        if not pid:
+            return {}
+        if pid not in hand_cache:
+            hand_cache[pid] = {}
+            try:
+                hand_cache[pid] = fetch_person_hand(pid)
+            except Exception:
+                pass
+        return hand_cache[pid]
+
+    def _lineup(game_pk):
+        if not game_pk:
+            return {}
+        if game_pk not in lineup_cache:
+            lineup_cache[game_pk] = {}
+            try:
+                lineup_cache[game_pk] = fetch_lineup_slots(game_pk)
+            except Exception:
+                pass
+        return lineup_cache[game_pk]
+
+    def _lineup_sides(game_pk):
+        if not game_pk:
+            return {}
+        if game_pk not in sides_cache:
+            sides_cache[game_pk] = {}
+            try:
+                sides_cache[game_pk] = fetch_lineup_sides(game_pk)
+            except Exception:
+                pass
+        return sides_cache[game_pk]
+
+    def _relief(team_name):
+        if not team_name:
+            return {}
+        key = team_name.lower()
+        if key not in relief_cache:
+            relief_cache[key] = {}
+            try:
+                if key not in team_id_cache:
+                    team_id_cache[key] = fetch_team_id(team_name)
+                if team_id_cache[key]:
+                    relief_cache[key] = fetch_team_relief(team_id_cache[key], season)
+            except Exception:
+                pass
+        return relief_cache[key]
+
+    def _today_et():
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+        except Exception:
+            return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
     def enrich(prop):
         prop_type = prop["prop_type"]
         if prop_type not in PROJECTABLE:
@@ -149,6 +218,7 @@ def make_enricher(season=SEASON):
             venue = prop.get("venue") or team_info.get("venue")
             park = park_factor(venue)
             gaps, opponent_context = [], None
+            matchup = {}
             role = classify_prop(prop_type)
 
             if role == "pitcher":
@@ -195,6 +265,26 @@ def make_enricher(season=SEASON):
                           "expected_ip": round(expected_ip, 2), "expected_ip_source": ip_source,
                           "starter_confirmed": confirmed_starter, "games_sampled": agg["games"],
                           "opp_k_factor": round(stats.get("opp_k_factor", 1.0), 3)}
+
+                matchup["workload"] = pitcher_workload(splits, _today_et())
+                p_platoon = _platoon(pid, "pitching")
+                if p_platoon:
+                    mix = None
+                    opp_team_name = prop.get("opponent") or team_info.get("opponent") or ""
+                    order = _lineup_sides(team_info.get("game_pk")).get(str(opp_team_name).lower())
+                    if order:
+                        mix = {"L": 0, "R": 0, "S": 0}
+                        for opid in order[:9]:
+                            b = (_hand(opid) or {}).get("bat")
+                            if b in mix:
+                                mix[b] += 1
+                    matchup["platoon"] = {
+                        "k_pct_vs_lhb": round((p_platoon.get("vl") or {}).get("k_pct", 0.0), 4),
+                        "k_pct_vs_rhb": round((p_platoon.get("vr") or {}).get("k_pct", 0.0), 4),
+                        "opp_lineup_hand_mix": mix,
+                    }
+                else:
+                    gaps.append("platoon")
             else:
                 data = fetch_hitter_gamelog(pid, season)
                 splits = (data.get("stats") or [{}])[0].get("splits", [])
@@ -204,8 +294,34 @@ def make_enricher(season=SEASON):
                     return {"skip_reason": "insufficient_history"}
                 prior = LEAGUE_HITS_PER_PA if prop_type == "Hits" else LEAGUE_TB_PER_PA
                 rate = shrink(rate_raw, agg.get("pa"), prior, PSEUDO_PA)
-                stats = {"per_pa_rate": rate, "park_factor": park}
+
+                rate_key = "hits_per_pa" if prop_type == "Hits" else "tb_per_pa"
+                matchup["workload"] = hitter_workload(splits, _today_et())
                 starter = team_info.get("opp_pitcher") or {}
+                pmult, pblock = hitter_platoon(
+                    _platoon(pid, "hitting"), (_hand(starter.get("id")) or {}).get("pitch"),
+                    rate_key, rate)
+                if pblock:
+                    pblock["overall"]["pa"] = agg.get("pa")
+                    matchup["platoon"] = pblock
+                else:
+                    gaps.append("platoon")
+
+                slot = _lineup(team_info.get("game_pk")).get(pid)
+                expected_pa = expected_pa_for_slot(slot)
+                matchup["lineup"] = {"slot": slot, "posted": slot is not None}
+                if slot is None:
+                    gaps.append("lineup_unposted")
+
+                relief = _relief(prop.get("opponent") or team_info.get("opponent"))
+                if relief:
+                    matchup["opp_bullpen"] = {k: (round(v, 4) if isinstance(v, float) else v)
+                                              for k, v in relief.items()}
+                else:
+                    gaps.append("bullpen")
+
+                stats = {"per_pa_rate": rate, "park_factor": park,
+                         "platoon_mult": pmult, "expected_pa": expected_pa}
                 baa = _starter_baa(starter.get("id"))
                 if baa:
                     stats["opp_pitcher_factor"] = opp_pitcher_factor(baa)
@@ -215,7 +331,10 @@ def make_enricher(season=SEASON):
                     gaps.append("opponent")
                 inputs = {"model": "hitter_per_pa", "season": season,
                           "per_pa_rate": round(rate, 4), "per_pa_rate_raw": round(rate_raw, 4),
-                          "expected_pa": 4.3, "park_factor": park, "games_sampled": agg["games"],
+                          "expected_pa": round(expected_pa, 2),
+                          "expected_pa_source": "lineup_slot" if slot is not None else "default",
+                          "platoon_mult": round(pmult, 3),
+                          "park_factor": park, "games_sampled": agg["games"],
                           "opp_pitcher_factor": round(stats.get("opp_pitcher_factor", 1.0), 3)}
 
             projection = project_prop(prop, stats)
@@ -234,6 +353,7 @@ def make_enricher(season=SEASON):
                 "splits": splits_summary(splits, stat_key),
                 "opponent_context": opponent_context,
                 "conditions": conditions,
+                "matchup": matchup,
                 "data_gaps": gaps,
             }
         except Exception as e:
@@ -299,6 +419,20 @@ def _blind_recent_form(rf):
     }
 
 
+def hitter_platoon(platoon, opp_hand, rate_key, base_rate):
+    """(vl/vr splits, opposing starter hand, rate key, base rate) -> (multiplier,
+    matchup block). Neutral (1.0, None) when the hand or split is unknown."""
+    if opp_hand not in ("L", "R") or not platoon:
+        return 1.0, None
+    side = platoon.get("vl" if opp_hand == "L" else "vr") or {}
+    mult = platoon_factor(side.get(rate_key), side.get("pa"), base_rate)
+    block = {"opp_starter_hand": opp_hand,
+             "vs_hand": {"pa": side.get("pa"), "rate": round(side.get(rate_key) or 0.0, 4)},
+             "overall": {"rate": round(base_rate, 4)},
+             "factor_applied": round(mult, 3)}
+    return mult, block
+
+
 def _to_reasoning_packet(entry):
     """A focus entry -> the v3.0 skill's reasoning_view/meta shape. The reasoning view is
     BLIND: the line and every line-derived field are withheld; meta carries the line for
@@ -311,6 +445,7 @@ def _to_reasoning_packet(entry):
             "recent_form": _blind_recent_form(entry["recent_form"]),
             "splits": entry["splits"],
             "opponent_context": entry["opponent_context"], "conditions": entry["conditions"],
+            "matchup": entry["matchup"],
             "inputs": entry["inputs"], "data_gaps": entry["data_gaps"],
         },
         "meta": {"line": entry["line"], "platform": entry["book"],
