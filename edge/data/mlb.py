@@ -398,3 +398,36 @@ def fetch_game_weather(game_pk):
     r = requests.get(f"{BASE}/game/{game_pk}/feed/live", timeout=TIMEOUT)
     r.raise_for_status()
     return parse_game_weather(r.json())
+
+
+# ---- matchup-ingestor live fetchers (smoke-tested manually) -----------------
+
+
+def fetch_person_hand(player_id):
+    r = requests.get(f"{BASE}/people/{player_id}", timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_person_hand(r.json())
+
+
+def fetch_platoon_splits(player_id, season, group="hitting"):
+    r = requests.get(f"{BASE}/people/{player_id}/stats",
+                     params={"stats": "statSplits", "group": group,
+                             "sitCodes": "vl,vr", "season": season}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_platoon_splits(r.json(), group=group)
+
+
+def fetch_lineup_slots(game_pk):
+    return parse_lineup_slots(fetch_boxscore(game_pk))
+
+
+def fetch_lineup_sides(game_pk):
+    return parse_lineup_sides(fetch_boxscore(game_pk))
+
+
+def fetch_team_relief(team_id, season):
+    r = requests.get(f"{BASE}/teams/{team_id}/stats",
+                     params={"stats": "statSplits", "group": "pitching",
+                             "sitCodes": "rp", "season": season}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return parse_team_relief(r.json())
