@@ -629,6 +629,9 @@ Expected input (one object per prop; `line` is absent by design):
     "player": "Aaron Judge", "team": "NYY", "opponent": "BOS", "prop_type": "Hits",
     "projection": { "mu": 1.8, "variance_class": "stable" },
     "recent_form": { }, "splits": { },
+    "opponent_context": { "opp_starter": "Tanner Houck", "opp_starter_baa": 0.245, "pitcher_factor": 1.0 },
+    "conditions": { "venue": "Fenway Park", "park_factor": 1.05,
+      "weather": { "condition": "Clear", "temp_f": 74, "wind": "8 mph, Out To RF" } },
     "matchup": {
       "platoon": { "opp_starter_hand": "L", "vs_hand": { "pa": 120, "rate": 0.30 }, "overall": { "pa": 420, "rate": 0.25 }, "factor_applied": 1.13 },
       "lineup": { "slot": 2, "posted": true },
@@ -643,6 +646,8 @@ Expected input (one object per prop; `line` is absent by design):
 Field meaning:
 - `projection.mu` / `variance_class` — the dashboard model's projected value and volatility class. A **reference anchor for Step 1's numerical sanity check — never the verdict.** The model's over-probability and lean are line-derived and are deliberately withheld until the Line Reveal.
 - `recent_form`, `splits`, `inputs` — pre-pulled context; **may be `null`.** Null does not excuse the mandatory Tier-1 data pull.
+- `opponent_context` — the opposing starter's season BAA and the resulting pitcher factor already applied to `projection.mu` (hitter props); `null` when the schedule/opponent lookup missed (see `data_gaps: ["opponent"]`).
+- `conditions` — venue, park factor, and weather (temp/wind/condition) already applied where relevant; `weather` is `null` until it populates near game time.
 - `matchup` — pre-assembled matchup facts: platoon split vs tonight's starter hand (with the factor the model already applied — do NOT double-count it), posted lineup slot, recent workload, and the opposing bullpen's quality. **Analyze these; do not re-research them.** `lineup.posted=false` means lineups weren't out at scan time — treat slot as unknown. Pitcher packets carry `platoon.k_pct_vs_lhb/rhb` and, when lineups are posted, the opposing lineup's handedness mix.
 - `data_gaps` — gaps the dashboard already flagged; carry them into the pick card's DATA GAPS line and apply Discipline Rule 9.
 
