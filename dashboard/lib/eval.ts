@@ -39,11 +39,18 @@ function sliceBy(picks: SkillPick[], keysOf: (p: SkillPick) => string[]): Record
   return out;
 }
 
+/** The April v2.x rows predate the v3 workflow (different sports, no provenance
+ * contract) — they'd pollute calibration and completeness forever. History stays in
+ * Airtable; the Eval math sees v3+ only. */
+export const isV3Pick = (p: SkillPick) =>
+  p.model_version != null && p.model_version.startsWith("v3");
+
 /** The learning loop's read surface. Decided = Win/Loss (Push excluded, matching
  * edge/calibrate.py). Completeness covers v3.1+ picks only — earlier picks predate the
  * provenance contract and would read as missing forever. (String version compare; fine
  * until a hypothetical v3.10.) */
-export function summarizeEval(picks: SkillPick[]): EvalSummary {
+export function summarizeEval(allPicks: SkillPick[]): EvalSummary {
+  const picks = allPicks.filter(isV3Pick);
   const decided = picks.filter(isDecided);
   const wins = decided.filter((p) => p.result === "Win").length;
 
