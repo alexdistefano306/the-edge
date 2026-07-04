@@ -77,4 +77,12 @@ describe("summarizeEval", () => {
     expect(s.reviewDue).toBe(true);
     expect(summarizeEval([...old, ...cur.slice(1)]).reviewDue).toBe(false);
   });
+  it("excludes pre-v3 picks from every section", () => {
+    const v2 = pk({ model_version: "v2.1", result: "Win" });
+    const v3 = pk({ model_version: "v3.2", result: "Loss" });
+    const s = summarizeEval([v2, v2, v2, v3]);
+    expect(s.totalPicks).toBe(1);          // v2 rows invisible
+    expect(s.decided).toBe(1);
+    expect(s.hitRate).toBe(0);             // the v2 Wins must not inflate it
+  });
 });
