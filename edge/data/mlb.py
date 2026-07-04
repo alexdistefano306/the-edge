@@ -36,6 +36,15 @@ def _ip_to_float(ip):
     return whole + outs / 3.0
 
 
+def _reversed_gamelog(data):
+    """A gameLog stats payload -> the same shape with splits reversed newest-first.
+    Tolerates a missing/empty `stats` list (StatsAPI returns `"stats": []` for a
+    player with no games this season, e.g. injured all year)."""
+    splits = (data.get("stats") or [{}])[0].get("splits", [])
+    data["stats"] = [{"splits": list(reversed(splits))}]
+    return data
+
+
 def aggregate_pitcher_gamelog(stats_json, last_n=None):
     splits = _splits(stats_json)
     if last_n:
@@ -321,10 +330,7 @@ def fetch_pitcher_gamelog(player_id, season):
     params = {"stats": "gameLog", "group": "pitching", "season": season}
     r = requests.get(url, params=params, timeout=TIMEOUT)
     r.raise_for_status()
-    data = r.json()
-    splits = (data.get("stats") or [{}])[0].get("splits", [])
-    data["stats"][0]["splits"] = list(reversed(splits))  # newest first
-    return data
+    return _reversed_gamelog(r.json())
 
 
 def fetch_hitter_gamelog(player_id, season):
@@ -332,10 +338,7 @@ def fetch_hitter_gamelog(player_id, season):
     params = {"stats": "gameLog", "group": "hitting", "season": season}
     r = requests.get(url, params=params, timeout=TIMEOUT)
     r.raise_for_status()
-    data = r.json()
-    splits = (data.get("stats") or [{}])[0].get("splits", [])
-    data["stats"][0]["splits"] = list(reversed(splits))
-    return data
+    return _reversed_gamelog(r.json())
 
 
 def fetch_boxscore(game_pk):

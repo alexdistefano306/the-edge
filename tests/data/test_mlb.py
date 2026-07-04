@@ -71,6 +71,25 @@ def test_aggregate_hitter_per_pa_rates():
     assert agg["pa"] == 8
 
 
+from edge.data.mlb import _reversed_gamelog
+
+
+def test_reversed_gamelog_reverses_splits_newest_first():
+    data = {"stats": [{"splits": [{"date": "2026-06-01"}, {"date": "2026-05-01"}]}]}
+    out = _reversed_gamelog(data)
+    assert [s["date"] for s in out["stats"][0]["splits"]] == ["2026-05-01", "2026-06-01"]
+
+
+def test_reversed_gamelog_tolerates_empty_stats_list():
+    # StatsAPI returns "stats": [] for a player with no games this season (e.g. injured
+    # all year) — must not IndexError on the write-back.
+    assert _reversed_gamelog({"stats": []}) == {"stats": [{"splits": []}]}
+
+
+def test_reversed_gamelog_tolerates_missing_stats_key():
+    assert _reversed_gamelog({}) == {"stats": [{"splits": []}]}
+
+
 PITCHER_LOG_STARTS = {"stats": [{"splits": [
     {"stat": {"strikeOuts": 7, "battersFaced": 24, "inningsPitched": "6.0", "gamesStarted": 1}},
     {"stat": {"strikeOuts": 2, "battersFaced": 6, "inningsPitched": "1.1", "gamesStarted": 0}},
