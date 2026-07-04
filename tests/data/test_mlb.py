@@ -255,3 +255,41 @@ def test_parse_platoon_splits_pitching_group():
     out = parse_platoon_splits(j, group="pitching")
     assert out["vl"] == {"bf": 200, "k_pct": 0.25}
     assert "vr" not in out
+
+
+from edge.data.mlb import parse_lineup_slots, parse_lineup_sides, parse_team_relief
+
+BOX = {"teams": {
+    "home": {"team": {"name": "Detroit Tigers"}, "battingOrder": [111, 222, 333]},
+    "away": {"team": {"name": "Cleveland Guardians"}, "battingOrder": [444, 555]},
+}}
+
+
+def test_parse_lineup_slots_maps_pid_to_slot():
+    slots = parse_lineup_slots(BOX)
+    assert slots[111] == 1 and slots[333] == 3 and slots[444] == 1
+
+
+def test_parse_lineup_slots_empty_before_lineups_post():
+    assert parse_lineup_slots({"teams": {"home": {"battingOrder": []}, "away": {}}}) == {}
+
+
+def test_parse_lineup_sides_keyed_by_team_name():
+    sides = parse_lineup_sides(BOX)
+    assert sides["detroit tigers"] == [111, 222, 333]
+    assert sides["cleveland guardians"] == [444, 555]
+
+
+def test_parse_team_relief_reads_rp_split():
+    j = {"stats": [{"splits": [
+        {"split": {"code": "rp"}, "stat": {"battersFaced": 2000, "strikeOuts": 520,
+                                           "era": "3.98", "inningsPitched": "450.1"}},
+    ]}]}
+    out = parse_team_relief(j)
+    assert abs(out["k_pct"] - 0.26) < 1e-9
+    assert out["era"] == 3.98
+    assert abs(out["ip"] - 450.333) < 0.01
+
+
+def test_parse_team_relief_empty_when_no_rp_split():
+    assert parse_team_relief({"stats": [{"splits": []}]}) == {}

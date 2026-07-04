@@ -191,6 +191,49 @@ def parse_platoon_splits(stats_json, group="hitting"):
     return out
 
 
+def parse_lineup_slots(boxscore_json):
+    """Boxscore -> {player_id: batting slot 1-9}, both teams flattened.
+    battingOrder is empty until lineups post (~1-4h pre-game)."""
+    slots = {}
+    for side in (boxscore_json.get("teams") or {}).values():
+        for i, pid in enumerate(side.get("battingOrder") or [], start=1):
+            if i <= 9:
+                slots[pid] = i
+    return slots
+
+
+def parse_lineup_sides(boxscore_json):
+    """Boxscore -> {team name (lowercased): [player_ids in batting order]}."""
+    sides = {}
+    for side in (boxscore_json.get("teams") or {}).values():
+        name = str(((side.get("team") or {}).get("name")) or "").lower()
+        order = side.get("battingOrder") or []
+        if name and order:
+            sides[name] = list(order)
+    return sides
+
+
+def parse_team_relief(stats_json):
+    """Team pitching statSplits (sitCode rp) -> bullpen aggregate {'k_pct','era','ip'},
+    or {} when the payload has no relief split."""
+    for s in _splits(stats_json):
+        code = str((s.get("split") or {}).get("code") or s.get("sitCode") or "").lower()
+        if code != "rp":
+            continue
+        st = s.get("stat", {})
+        out = {}
+        bf = st.get("battersFaced", 0)
+        if bf:
+            out["k_pct"] = st.get("strikeOuts", 0) / bf
+        era = _to_float(st.get("era"))
+        if era is not None:
+            out["era"] = era
+        if st.get("inningsPitched") is not None:
+            out["ip"] = _ip_to_float(st["inningsPitched"])
+        return out
+    return {}
+
+
 def extract_boxscore_stat(boxscore_json, player_id, stat_key, group=None):
     """Return a player's box-score stat. If `group` ('pitching'/'batting') is
     given, only that group is read — required for two-way players where keys like
