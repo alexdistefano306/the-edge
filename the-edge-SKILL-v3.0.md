@@ -1,6 +1,6 @@
 ---
 name: The Edge
-version: "3.1.0"
+version: "3.2.0"
 description: >
   AI-first sports reasoning system for NBA, NHL, and MLB player props.
   Reasons BLIND over a line-withheld focus list exported from the dashboard, reveals the
@@ -22,12 +22,12 @@ tags:
   - NHL
   - MLB
   - sharp betting
-last_updated: July 2026 (v3.1 — structured provenance logging)
+last_updated: July 2026 (v3.2 — matchup ingestors)
 predecessor: The Edge v2.1
 ---
 
 # THE EDGE
-## AI Sports Reasoning System | v3.1
+## AI Sports Reasoning System | v3.2
 ### Reasoning-first, blind over the dashboard focus list; line revealed at the verdict
 
 ---
@@ -538,6 +538,8 @@ MLB-specific situational factors:
 - Ballpark factor: Some parks dramatically suppress or inflate scoring. Apply park factor as a directional modifier for hitting props.
 - Pitch count history: A pitcher who has been limited to 85 pitches in recent starts has a realistic ceiling on strikeout totals. Check recent outings.
 
+Use the packet's `matchup` block as the primary source for platoon, lineup, workload, and bullpen reads — it is pre-fetched and consistent. The `umpire` and `injury-news` Key Factors remain self-sourced: tag them only when you actually know the fact, and record a DATA GAP when you looked and couldn't confirm.
+
 ---
 
 ## WHAT THE EDGE KNOWS FROM EXPERIENCE
@@ -626,7 +628,14 @@ Expected input (one object per prop; `line` is absent by design):
   {
     "player": "Aaron Judge", "team": "NYY", "opponent": "BOS", "prop_type": "Hits",
     "projection": { "mu": 1.8, "variance_class": "stable" },
-    "recent_form": { }, "splits": { }, "inputs": { }, "data_gaps": []
+    "recent_form": { }, "splits": { },
+    "matchup": {
+      "platoon": { "opp_starter_hand": "L", "vs_hand": { "pa": 120, "rate": 0.30 }, "overall": { "pa": 420, "rate": 0.25 }, "factor_applied": 1.13 },
+      "lineup": { "slot": 2, "posted": true },
+      "workload": { "games_last_7": 6 },
+      "opp_bullpen": { "k_pct": 0.26, "era": 3.98, "ip": 450.3 }
+    },
+    "inputs": { }, "data_gaps": []
   }
 ]
 ```
@@ -634,6 +643,7 @@ Expected input (one object per prop; `line` is absent by design):
 Field meaning:
 - `projection.mu` / `variance_class` — the dashboard model's projected value and volatility class. A **reference anchor for Step 1's numerical sanity check — never the verdict.** The model's over-probability and lean are line-derived and are deliberately withheld until the Line Reveal.
 - `recent_form`, `splits`, `inputs` — pre-pulled context; **may be `null`.** Null does not excuse the mandatory Tier-1 data pull.
+- `matchup` — pre-assembled matchup facts: platoon split vs tonight's starter hand (with the factor the model already applied — do NOT double-count it), posted lineup slot, recent workload, and the opposing bullpen's quality. **Analyze these; do not re-research them.** `lineup.posted=false` means lineups weren't out at scan time — treat slot as unknown. Pitcher packets carry `platoon.k_pct_vs_lhb/rhb` and, when lineups are posted, the opposing lineup's handedness mix.
 - `data_gaps` — gaps the dashboard already flagged; carry them into the pick card's DATA GAPS line and apply Discipline Rule 9.
 
 Process:
@@ -642,7 +652,7 @@ Process:
 3. Pass each prop through Steps 1–5 **blind** (no book line).
 4. **Line Reveal** (see the LINE REVEAL section between Step 5 and Step 6): obtain the book line for each prop, then run Step 6.
 5. Output pick cards and the summary table.
-6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.1**, and the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection — see the logging contract; ALL FOUR ARE REQUIRED ON EVERY PICK, including NO BETs).
+6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.2**, and the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection — see the logging contract; ALL FOUR ARE REQUIRED ON EVERY PICK, including NO BETs).
 
 ### Workflow 2: Full-Slate Scan
 
@@ -721,7 +731,7 @@ Every pick — BET or NO BET — must be logged to Airtable immediately after th
 | Bet Status | `fldJvnz0IxZw4fE7a` | singleSelect | **STRONG BET / BET / NO BET** — required; drives whether the Builder offers the leg for a slip. |
 | Edge Score | `fldFJLbMxCeET5hBe` | number | Composite edge score (2 decimal) |
 | Odds | `fld8X5F7O5Rqjppdj` | number | American odds (e.g. -110) |
-| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.1" from this version forward |
+| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.2" from this version forward |
 | Actual Value | `fld4zIzp9NKBzmglV` | number | Filled in when grading |
 | Notes | `fldRdTIPCn18KxXzU` | multilineText | Primary reason + key factors (1-2 sentences) |
 | Edge Type | (by name) | singleSelect | REQUIRED. The primary edge bucket from Step 5: Structural / Situational / Statistical / Market / Other. |
@@ -798,6 +808,8 @@ Model versioning rule: Every time this document is updated, all picks from that 
 
 ## VERSION HISTORY
 
+v3.2 — matchup ingestors: the focus packet now carries a `matchup` block (platoon vs starter hand, posted lineup slot, rest/workload, opposing bullpen). Platoon and lineup-slot expected PA are already applied inside the model's projection (`inputs.platoon_mult`, `inputs.expected_pa`) — reason over them without double-counting. Umpire and injury-news stay self-sourced with explicit DATA GAPs. Model Version = v3.2.
+
 v3.1 — structured provenance: every pick now logs Edge Type (primary bucket), Key Factors (2–4 tags from a fixed 12-item vocabulary), the full Reasoning card verbatim, and the frozen pre-reveal Blind Projection. All four are REQUIRED on every logged pick including NO BETs — the learning loop's Eval tab slices results by these fields and tracks logging completeness, so a skipped field is a visible defect. Model P(over) and Baseline Lean are backfilled nightly by the pipeline; never write them. Model Version = v3.1.
 
 v3.0.1 — blind export hardened: the focus packet no longer carries prob_over, lean, per-game over flags, over_count, or over_rate_vs_current_line (all line-derived; they let the line be reconstructed during "blind" reasoning). Reasoning inputs are now mu, variance_class, raw game values, splits, opponent context, conditions.
@@ -816,5 +828,5 @@ Initial release. Reasoning-first architecture replaces formula-based projection.
 
 ---
 
-*The Edge | v3.1 | July 2026*
-*v3.1 reasons blind, reveals the line at the verdict, and logs its full reasoning for the learning loop*
+*The Edge | v3.2 | July 2026*
+*v3.2 reasons blind, reveals the line at the verdict, and logs its full reasoning for the learning loop*
