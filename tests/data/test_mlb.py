@@ -293,3 +293,30 @@ def test_parse_team_relief_reads_rp_split():
 
 def test_parse_team_relief_empty_when_no_rp_split():
     assert parse_team_relief({"stats": [{"splits": []}]}) == {}
+
+
+from edge.data.mlb import pitcher_workload, hitter_workload
+
+
+def _g(date, **stat):
+    return {"date": date, "stat": stat}
+
+
+def test_pitcher_workload_days_rest_and_last_pitches():
+    splits = [_g("2026-06-28", numberOfPitches=104), _g("2026-06-22", numberOfPitches=88)]
+    out = pitcher_workload(splits, "2026-07-03")
+    assert out == {"days_rest": 5, "last_pitch_count": 104}
+
+
+def test_pitcher_workload_none_when_no_dated_games():
+    assert pitcher_workload([], "2026-07-03") == {"days_rest": None, "last_pitch_count": None}
+    assert pitcher_workload([{"stat": {}}], "2026-07-03")["days_rest"] is None
+
+
+def test_hitter_workload_counts_last_7_days():
+    splits = [_g("2026-07-02"), _g("2026-07-01"), _g("2026-06-29"), _g("2026-06-20")]
+    assert hitter_workload(splits, "2026-07-03") == {"games_last_7": 3}
+
+
+def test_hitter_workload_none_on_bad_today():
+    assert hitter_workload([_g("2026-07-02")], "junk") == {"games_last_7": None}

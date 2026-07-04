@@ -234,6 +234,41 @@ def parse_team_relief(stats_json):
     return {}
 
 
+def pitcher_workload(splits, today):
+    """Newest-first gamelog splits -> rest/workload context. days_rest counts from the
+    most recent dated appearance to `today` (YYYY-MM-DD). Derivable from data the scan
+    already fetched — costs no API calls."""
+    from datetime import date
+    for s in splits:
+        d = s.get("date")
+        if not d:
+            continue
+        try:
+            days = (date.fromisoformat(str(today)) - date.fromisoformat(d)).days
+        except ValueError:
+            continue
+        return {"days_rest": days, "last_pitch_count": s.get("stat", {}).get("numberOfPitches")}
+    return {"days_rest": None, "last_pitch_count": None}
+
+
+def hitter_workload(splits, today, window=7):
+    """Games played in the last `window` days — fatigue context for hitter props."""
+    from datetime import date, timedelta
+    try:
+        cutoff = date.fromisoformat(str(today)) - timedelta(days=window)
+    except ValueError:
+        return {"games_last_7": None}
+    n = 0
+    for s in splits:
+        d = s.get("date")
+        try:
+            if d and date.fromisoformat(d) >= cutoff:
+                n += 1
+        except ValueError:
+            continue
+    return {"games_last_7": n}
+
+
 def extract_boxscore_stat(boxscore_json, player_id, stat_key, group=None):
     """Return a player's box-score stat. If `group` ('pitching'/'batting') is
     given, only that group is read — required for two-way players where keys like
