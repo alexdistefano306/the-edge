@@ -46,3 +46,26 @@ def shrink(observed, n, prior, pseudo):
     if not n or n <= 0:
         return prior
     return (observed * n + prior * pseudo) / (n + pseudo)
+
+
+# --- platoon + lineup-slot context (matchup ingestors) -----------------------
+PSEUDO_PA_PLATOON = 60   # platoon splits are noisier than overall rates; regress harder
+
+
+def platoon_factor(vs_rate, vs_n, base_rate, pseudo=PSEUDO_PA_PLATOON):
+    """Multiplier for a hitter's rate given the opposing starter's hand: the vs-hand
+    split shrunk toward the player's base rate by split sample size, then expressed
+    relative to base and clamped. 1.0 (neutral) on any missing input."""
+    if not base_rate or vs_rate is None or not vs_n:
+        return 1.0
+    return _clamp(shrink(vs_rate, vs_n, base_rate, pseudo) / base_rate)
+
+
+# Slot -> expected plate appearances (league-typical, 2020s run environments).
+EXPECTED_PA_BY_SLOT = {1: 4.7, 2: 4.6, 3: 4.5, 4: 4.4, 5: 4.3, 6: 4.2, 7: 4.0, 8: 3.9, 9: 3.7}
+DEFAULT_EXPECTED_PA = 4.3
+
+
+def expected_pa_for_slot(slot):
+    """Expected PA for a posted lineup slot; the historical default when unposted."""
+    return EXPECTED_PA_BY_SLOT.get(slot, DEFAULT_EXPECTED_PA)
