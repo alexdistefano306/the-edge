@@ -11,7 +11,7 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
     rank: 1, prerank_score: null,
     projection: { mu: 0, prob_over: o.projection?.prob_over ?? 0.6, variance_class: "med", lean: "OVER" },
     inputs: null, recent_form: null, splits: null, opponent_context: null, conditions: null,
-    line_history: [], data_gaps: [], skip_reason: null,
+    matchup: null, line_history: [], data_gaps: [], skip_reason: null,
     edge: o.edge ?? { my_p: 0.6, side: "over",
       best: { platform: "Underdog", breakeven: 0.5, edge: 0.1, source: "underdog_real", american: -120, multiplier: 1.08 },
       by_platform: { Underdog: { breakeven: 0.5, edge: 0.1, source: "underdog_real", american: -120, multiplier: 1.08 } } },

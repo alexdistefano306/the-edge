@@ -223,3 +223,19 @@ def test_build_board_ranks_by_best_edge():
     assert bp["Hi"]["rank"] == 1 and bp["Hi"]["in_focus"] is True
     assert bp["Lo"]["rank"] == 2 and bp["Lo"]["in_focus"] is False
     assert bp["Hi"]["edge"]["best"]["edge"] == pytest.approx(0.1507, abs=1e-3)
+
+
+def test_board_entry_carries_matchup():
+    enriched = {"projection": {"mu": 1.0, "prob_over": 0.6, "variance_class": "medium"},
+                "inputs": {}, "recent_form": None, "splits": None,
+                "opponent_context": None, "conditions": None, "data_gaps": [],
+                "matchup": {"lineup": {"slot": 3, "posted": True}}}
+    entry = build_board_entry({"player": "A", "prop_type": "Hits", "line": 1.5,
+                               "platform": "PrizePicks"}, enriched)
+    assert entry["matchup"] == {"lineup": {"slot": 3, "posted": True}}
+
+
+def test_skipped_entry_matchup_none():
+    entry = build_board_entry({"player": "A", "prop_type": "Hits", "line": 1.5,
+                               "platform": "PrizePicks"}, {"skip_reason": "not_projectable"})
+    assert entry["matchup"] is None

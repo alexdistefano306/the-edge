@@ -107,7 +107,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
         base.update({
             "projectable": False, "in_focus": False, "rank": None, "prerank_score": None,
             "projection": None, "edge": None, "inputs": None, "recent_form": None, "splits": None,
-            "opponent_context": None, "conditions": None, "line_history": [],
+            "opponent_context": None, "conditions": None, "matchup": None, "line_history": [],
             "data_gaps": [], "skip_reason": enriched.get("skip_reason", "not_projectable"),
         })
         return base
@@ -122,6 +122,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
         "splits": enriched.get("splits"),
         "opponent_context": enriched.get("opponent_context"),   # None until Phase D
         "conditions": enriched.get("conditions"),               # None until Phase D
+        "matchup": enriched.get("matchup"),
         "line_history": enriched.get("line_history", []),       # grows from archive
         "data_gaps": enriched.get("data_gaps", []),
         "skip_reason": None,

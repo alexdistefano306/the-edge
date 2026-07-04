@@ -7,7 +7,8 @@ const rated: Prop = {
   prop_type: "Hits", line: 1.5, book: "UD", projectable: true, in_focus: true, rank: 1, prerank_score: 0.3,
   projection: { mu: 1.8, prob_over: 0.82, variance_class: "stable", lean: "OVER" },
   inputs: { model: "hitter_per_pa" }, recent_form: null, splits: null,
-  opponent_context: null, conditions: null, line_history: [], data_gaps: [], skip_reason: null,
+  opponent_context: null, conditions: null, matchup: null,
+  line_history: [], data_gaps: [], skip_reason: null,
 };
 const unrated: Prop = { ...rated, id: "b", projectable: false, projection: null, skip_reason: "no_projector" };
 
@@ -23,6 +24,7 @@ function exportProp(): Prop {
       games: [{ date: "2026-06-28", opp: "CLE", value: 7, over: true },
               { date: "2026-06-22", opp: "KC", value: 5, over: false }] },
     splits: null, opponent_context: null, conditions: null,
+    matchup: { lineup: { slot: 2, posted: true } },
     line_history: [], data_gaps: [], skip_reason: null, edge: null,
   } as Prop;
 }
@@ -52,5 +54,9 @@ describe("buildExport", () => {
     const [item] = buildExport([exportProp()], true);
     expect(item.line).toBe(6.5);
     expect((item.projection as Record<string, unknown>).prob_over).toBe(0.71);
+  });
+  it("blind export carries the matchup block (line-free by construction)", () => {
+    const [item] = buildExport([exportProp()]);
+    expect(item.matchup).toEqual({ lineup: { slot: 2, posted: true } });
   });
 });
