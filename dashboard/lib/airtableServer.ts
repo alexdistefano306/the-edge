@@ -1,5 +1,5 @@
 import "server-only";
-import type { Slip, SlipResult, Leg } from "./betTypes";
+import type { Slip, SlipResult, Leg, FeedTag } from "./betTypes";
 
 type Fields = Record<string, unknown>;
 interface Rec { id: string; fields: Fields; }
@@ -26,6 +26,7 @@ export function slipToFields(s: Slip): Fields {
     Legs: JSON.stringify(s.legs), Stake: s.stake, Multiplier: s.multiplier,
     "Potential Payout": s.potential_payout, Result: s.result,
     Hits: s.hits, "Actual P/L": s.actual_pl, "Settled By": s.settled_by,
+    Feed: s.feed,
     Notes: s.notes ?? "",
   };
 }
@@ -47,6 +48,7 @@ export function fieldsToSlip(rec: Rec): Slip {
     hits: f.Hits === undefined || f.Hits === null ? null : Number(f.Hits),
     actual_pl: Number(f["Actual P/L"] ?? 0),
     settled_by: (f["Settled By"] as Slip["settled_by"]) ?? null,
+    feed: (f["Feed"] === "market-ev" || f["Feed"] === "live-ev") ? f["Feed"] as FeedTag : "reasoning",
     notes: String(f.Notes ?? ""),
   };
 }

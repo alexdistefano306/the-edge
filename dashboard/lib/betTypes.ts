@@ -2,6 +2,7 @@ export type Platform =
   | "PrizePicks" | "Underdog" | "Sleeper" | "ParlayPlay" | "Fliff" | "Rebet" | "Onyx";
 export type PlayType = "Power" | "Flex";
 export type SlipResult = "Pending" | "Win" | "Partial" | "Loss";
+export type FeedTag = "reasoning" | "market-ev" | "live-ev";
 
 export interface Leg {
   player: string;
@@ -28,5 +29,6 @@ export interface Slip {
   hits: number | null;
   actual_pl: number;
   settled_by: "auto" | "manual" | null;
+  feed: FeedTag;
   notes?: string;
 }

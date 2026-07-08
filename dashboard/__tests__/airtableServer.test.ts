@@ -7,7 +7,7 @@ const SLIP: Slip = {
   date: "2026-06-24", platform: "Underdog", play_type: "Power", size: 2,
   legs: [{ player: "Tarik Skubal", prop_type: "Strikeouts", line: 6.5, side: "over", american: -137, multiplier: 1, edge: 0.08 }],
   stake: 20, multiplier: 3.5, potential_payout: 70,
-  result: "Pending", hits: null, actual_pl: 0, settled_by: null, notes: "",
+  result: "Pending", hits: null, actual_pl: 0, settled_by: null, feed: "reasoning", notes: "",
 };
 
 function fakeFetch(body: unknown, ok = true) {

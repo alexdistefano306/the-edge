@@ -44,7 +44,7 @@ describe("summarizeLedger", () => {
   const slip = (o: Partial<Slip>): Slip => ({
     date: "2026-06-24", platform: "Underdog", play_type: "Power", size: 2,
     legs: [], stake: 20, multiplier: 3.5, potential_payout: 70,
-    result: "Pending", hits: null, actual_pl: 0, settled_by: null, ...o,
+    result: "Pending", hits: null, actual_pl: 0, settled_by: null, feed: "reasoning", ...o,
   });
   it("computes P/L, ROI, and W-L-P over settled slips only", () => {
     const s = summarizeLedger([
