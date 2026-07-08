@@ -16,3 +16,4 @@ dashboard/ruvector.db
 .swarm/
 .mcp.json
 board.json
+ev_board.json
