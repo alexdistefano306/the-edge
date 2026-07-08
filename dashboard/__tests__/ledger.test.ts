@@ -44,7 +44,7 @@ describe("summarizeLedger", () => {
   const slip = (o: Partial<Slip>): Slip => ({
     date: "2026-06-24", platform: "Underdog", play_type: "Power", size: 2,
     legs: [], stake: 20, multiplier: 3.5, potential_payout: 70,
-    result: "Pending", hits: null, actual_pl: 0, settled_by: null, ...o,
+    result: "Pending", hits: null, actual_pl: 0, settled_by: null, feed: "reasoning", ...o,
   });
   it("computes P/L, ROI, and W-L-P over settled slips only", () => {
     const s = summarizeLedger([
@@ -63,5 +63,15 @@ describe("summarizeLedger", () => {
   });
   it("ROI is 0 when nothing settled", () => {
     expect(summarizeLedger([slip({})]).roi).toBe(0);
+  });
+  it("per-feed summaries come from filtering before summarizing", () => {
+    const slips = [
+      slip({ feed: "reasoning" as const, result: "Win" as const, stake: 10, multiplier: 3, actual_pl: 20 }),
+      slip({ feed: "market-ev" as const, result: "Loss" as const, stake: 10, multiplier: 3, actual_pl: -10 }),
+    ];
+    const mkt = summarizeLedger(slips.filter((s) => s.feed === "market-ev"));
+    expect(mkt.pl).toBe(-10);
+    expect(mkt.wins).toBe(0);
+    expect(summarizeLedger(slips).pl).toBe(10);
   });
 });

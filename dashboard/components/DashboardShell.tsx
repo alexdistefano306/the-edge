@@ -15,6 +15,7 @@ import { Ledger } from "./Ledger";
 import { Builder } from "./Builder";
 import { ClvPanel } from "./ClvPanel";
 import { EvalPanel } from "./EvalPanel";
+import { MarketEv } from "./MarketEv";
 
 export function DashboardShell({ board, live }: { board: Board; live: boolean }) {
   const [view, setView] = useState<View>("focus");
@@ -51,6 +52,8 @@ export function DashboardShell({ board, live }: { board: Board; live: boolean })
       {view === "board" && <Filters all={board.props} value={filters} onChange={setFilters} />}
       {view === "builder" ? (
         <Builder boardProps={board.props} onSaved={() => { setView("ledger"); void refreshSlips(); }} />
+      ) : view === "market" ? (
+        <MarketEv />
       ) : view === "clv" ? (
         <ClvPanel />
       ) : view === "eval" ? (

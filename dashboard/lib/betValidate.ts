@@ -1,4 +1,4 @@
-import type { Slip, SlipResult, Platform, PlayType, Leg } from "./betTypes";
+import type { Slip, SlipResult, Platform, PlayType, Leg, FeedTag } from "./betTypes";
 import { multiplierFor, potentialPayout, plForResult } from "./ledger";
 import { etDateString } from "./dates";
 
@@ -39,6 +39,8 @@ export function buildSlipFromInput(input: Record<string, unknown>): Slip {
     platform, play_type, size, legs, stake,
     multiplier, potential_payout: potentialPayout(stake, multiplier),
     result: "Pending", hits: null, actual_pl: 0, settled_by: null,
+    feed: (["reasoning", "market-ev", "live-ev"] as const).includes(input.feed as FeedTag)
+      ? (input.feed as FeedTag) : "reasoning",
     notes: String(input.notes ?? ""),
   };
 }

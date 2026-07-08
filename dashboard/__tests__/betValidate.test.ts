@@ -34,6 +34,12 @@ describe("buildSlipFromInput", () => {
     const slip = buildSlipFromInput({ ...goodInput, date: undefined });
     expect(slip.date).toBe(etDateString());
   });
+  it("feed defaults to reasoning and accepts explicit tags", () => {
+    // goodInput is the file's minimal valid input (2 legs on Underdog Power).
+    expect(buildSlipFromInput(goodInput).feed).toBe("reasoning");
+    expect(buildSlipFromInput({ ...goodInput, feed: "market-ev" }).feed).toBe("market-ev");
+    expect(buildSlipFromInput({ ...goodInput, feed: "junk" }).feed).toBe("reasoning");  // unknown -> default
+  });
 });
 
 describe("validatePatch", () => {
