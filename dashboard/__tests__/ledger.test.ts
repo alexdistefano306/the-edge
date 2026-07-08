@@ -64,4 +64,14 @@ describe("summarizeLedger", () => {
   it("ROI is 0 when nothing settled", () => {
     expect(summarizeLedger([slip({})]).roi).toBe(0);
   });
+  it("per-feed summaries come from filtering before summarizing", () => {
+    const slips = [
+      slip({ feed: "reasoning" as const, result: "Win" as const, stake: 10, multiplier: 3, actual_pl: 20 }),
+      slip({ feed: "market-ev" as const, result: "Loss" as const, stake: 10, multiplier: 3, actual_pl: -10 }),
+    ];
+    const mkt = summarizeLedger(slips.filter((s) => s.feed === "market-ev"));
+    expect(mkt.pl).toBe(-10);
+    expect(mkt.wins).toBe(0);
+    expect(summarizeLedger(slips).pl).toBe(10);
+  });
 });
