@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** A second, fully independent betting feed: scrape DraftKings + Pinnacle player-prop odds, devig to market-consensus probabilities, compare against PrizePicks/Underdog breakevens, publish `ev_board.json`, and surface it in its own dashboard section with a mini slip strip — every bet tagged `Feed = market-ev` so each feed's ROI reports separately.
+**Goal:** A second, fully independent betting feed: scrape DraftKings + Pinnacle + FanDuel player-prop odds, devig to market-consensus probabilities, compare against PrizePicks/Underdog breakevens, publish `ev_board.json`, and surface it in its own dashboard section with a mini slip strip — every bet tagged `Feed = market-ev` so each feed's ROI reports separately.
 
 **Architecture:** Mirrors the house pattern end to end: pure math in `edge/ev.py` (fixture-tested), pure parsers + thin fetchers per book in `edge/data/` (each fail-soft; blocked sources are expected weather), a CLI + its own workflow (`ev.yml`, publishing via the existing Node Blob script pattern), and a dashboard section reading Blob. DFS lines come from the existing `fetch_board()` adapters; breakevens from the existing `edge/odds.py`. No model, no skill, anywhere in this pipeline.
 
@@ -18,8 +18,9 @@
 - `Feed` field on Bets (`tblNWQpLulcDeT0d6`, base `appZnLemex9T5mqfj`): singleSelect `reasoning` / `market-ev` / `live-ev`, provisioned programmatically (idempotent, Metadata API — same pattern as the CLV fields).
 - Commands from repo root; Windows shell (`cd dashboard` then command). Tests: `python -m pytest tests/ -q` · `cd dashboard` + `npx vitest run` + `npx tsc --noEmit`. Conventional commits, no `Co-Authored-By`.
 - Merge ≠ live: deploy is `cd dashboard && npx vercel --prod --yes` with explicit per-session OK (final task). New Vercel env var `EV_BLOB_URL` (Task 11).
-- PR-1 = Tasks 1–5 (branch `feat/ev-engine`), PR-2 = Tasks 6–10 (branch `feat/ev-section`), Task 11 = verify + deploy.
-- **Endpoint discovery honesty (Tasks 2, 3, 5):** the parsers are fixture-tested against documented shapes; the real endpoints must be verified live during implementation. If a source is blocked from both CI and local, ship it dead (`ok: false`) and say so in the PR body. Do NOT invent alternative endpoints beyond the ones specified; stop and report instead.
+- PR-1 = Tasks 1–5 incl. 3B (branch `feat/ev-engine`), PR-2 = Tasks 6–10 (branch `feat/ev-section`), Task 11 = verify + deploy.
+- **Endpoint discovery honesty (Tasks 2, 3, 3B, 5):** the parsers are fixture-tested against documented shapes; the real endpoints must be verified live during implementation. If a source is blocked from both CI and local, ship it dead (`ok: false`) and say so in the PR body. Do NOT invent alternative endpoints beyond the ones specified; stop and report instead.
+- **Consensus = simple mean for v1.** Book weighting (Pinnacle > FanDuel > DK) is deliberately deferred until the health chips show which sources are actually reachable — do not implement weights. BetOnline/Bookmaker scrapers are parked (offshore, heavy bot protection), not in this plan.
 
 ---
 
@@ -509,6 +510,143 @@ git commit -m "feat(ev): Pinnacle guest-API prop scraper (parser + fail-soft fet
 
 ---
 
+### Task 3B: FanDuel scraper (parser + thin fetcher)
+
+FanDuel is widely regarded as the sharpest prop trader among US retail books — the highest-value consensus source after Pinnacle. Same pattern as Tasks 2–3.
+
+**Files:**
+- Create: `edge/data/fanduel.py`
+- Test: `tests/data/test_fanduel.py`
+
+**Interfaces:**
+- Produces: `parse_fd_props(event_json) -> list[book_row]` (`book="fanduel"`); `fetch_fd_props() -> list[book_row]` (lists MLB events, then pulls each event page).
+- FD web API shape (Betfair stack): event list via `GET https://sbapi.nj.sportsbook.fanduel.com/api/content-managed-page?page=SPORT&eventTypeId=7511&_ak=FhMFpcPWXMeyZxOx` (7511 = MLB; `_ak` is the public key FD's own web client ships — verified at implementation, 401 = rotated, ship dead); per event `GET .../api/event-page?eventId={id}&_ak=...`. Event pages carry `attachments.markets` keyed by market id: `{marketName: "Kevin Gausman - Strikeouts", runners: [{runnerName: "Over", handicap: 6.5, winRunnerOdds: {americanDisplayOdds: {americanOdds: -130}}}, ...]}`.
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `tests/data/test_fanduel.py`:
+
+```python
+from edge.data.fanduel import parse_fd_props
+
+EVENT = {"attachments": {"markets": {
+    "m1": {"marketName": "Kevin Gausman - Strikeouts", "runners": [
+        {"runnerName": "Over", "handicap": 6.5,
+         "winRunnerOdds": {"americanDisplayOdds": {"americanOdds": -130}}},
+        {"runnerName": "Under", "handicap": 6.5,
+         "winRunnerOdds": {"americanDisplayOdds": {"americanOdds": 100}}},
+    ]},
+    "m2": {"marketName": "Moneyline", "runners": [
+        {"runnerName": "Detroit Tigers",
+         "winRunnerOdds": {"americanDisplayOdds": {"americanOdds": -150}}},
+    ]},
+}}}
+
+
+def test_parse_fd_props_normalizes_player_dash_stat_markets():
+    rows = parse_fd_props(EVENT)
+    assert rows == [{"book": "fanduel", "player": "Kevin Gausman",
+                     "prop_type": "Strikeouts", "line": 6.5,
+                     "over_american": -130, "under_american": 100}]
+
+
+def test_parse_fd_props_ignores_non_prop_markets_and_empty():
+    assert parse_fd_props({}) == []
+    assert all(r["player"] != "Detroit Tigers" for r in parse_fd_props(EVENT))
+```
+
+- [ ] **Step 2: Run to verify failure**
+
+Run: `python -m pytest tests/data/test_fanduel.py -q` — FAIL (module missing).
+
+- [ ] **Step 3: Implement `edge/data/fanduel.py`**
+
+```python
+"""FanDuel public web API (Betfair stack; read-only, personal use). FD is the
+sharpest US retail prop trader — high-value consensus input. Pure parser + thin
+fetcher; blocked/rotated-key responses ship the source dead, never fatal."""
+import requests
+
+from edge.sources import canonical_stat
+
+BASE = "https://sbapi.nj.sportsbook.fanduel.com/api"
+# Public key FD's own web client ships in every request. 401 = rotated; read the
+# fresh one from the site's network requests, or the source reports ok=false.
+PUBLIC_AK = "FhMFpcPWXMeyZxOx"
+MLB_EVENT_TYPE = 7511
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                         "(KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+           "Accept": "application/json"}
+TIMEOUT = 25
+
+
+def _american(v):
+    if v is None:
+        return None
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def parse_fd_props(event_json):
+    """One FD event page -> normalized book rows. Player-prop markets are named
+    'Player Name - Stat'; runner Over/Under carry the line as `handicap`."""
+    rows = []
+    markets = ((event_json.get("attachments") or {}).get("markets")) or {}
+    for m in markets.values():
+        name = str(m.get("marketName", ""))
+        if " - " not in name:
+            continue
+        player, stat_raw = name.split(" - ", 1)
+        stat = canonical_stat(stat_raw)
+        sides, line = {}, None
+        for r in m.get("runners") or []:
+            side = str(r.get("runnerName", "")).lower()
+            if side not in ("over", "under"):
+                continue
+            line = r.get("handicap") if r.get("handicap") is not None else line
+            odds = (((r.get("winRunnerOdds") or {}).get("americanDisplayOdds")) or {})
+            sides[side] = _american(odds.get("americanOdds"))
+        if player.strip() and stat and line is not None and sides:
+            rows.append({"book": "fanduel", "player": player.strip(), "prop_type": stat,
+                         "line": float(line),
+                         "over_american": sides.get("over"),
+                         "under_american": sides.get("under")})
+    return rows
+
+
+def fetch_fd_props():
+    lst = requests.get(f"{BASE}/content-managed-page",
+                       params={"page": "SPORT", "eventTypeId": MLB_EVENT_TYPE, "_ak": PUBLIC_AK},
+                       headers=HEADERS, timeout=TIMEOUT)
+    lst.raise_for_status()
+    body = lst.json()
+    event_ids = sorted({int(e) for e in ((body.get("attachments") or {}).get("events") or {})})
+    rows = []
+    for eid in event_ids:
+        r = requests.get(f"{BASE}/event-page", params={"eventId": eid, "_ak": PUBLIC_AK},
+                         headers=HEADERS, timeout=TIMEOUT)
+        r.raise_for_status()
+        rows.extend(parse_fd_props(r.json()))
+    return rows
+```
+
+- [ ] **Step 4: Run tests + live probe**
+
+Run: `python -m pytest tests/data/test_fanduel.py -q` — ALL PASS.
+Live: `python -c "from edge.data.fanduel import fetch_fd_props; rows=fetch_fd_props(); print(len(rows), rows[:2])"`
+Expected: row count, or 401/403 (key rotated / bot-blocked) — either acceptable; adjust parser+fixture together if the real shape differs (market naming and the odds nesting are the likely variance); record the outcome for the PR body.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add edge/data/fanduel.py tests/data/test_fanduel.py
+git commit -m "feat(ev): FanDuel prop scraper (parser + fail-soft fetcher)"
+```
+
+---
+
 ### Task 4: `edge/ev_run_cli.py` + Blob publish script
 
 **Files:**
@@ -537,6 +675,7 @@ from datetime import datetime, timezone
 from edge.ev import consensus, ev_rows, ev_envelope
 from edge.data.dk import fetch_dk_props
 from edge.data.pinnacle import fetch_pinnacle_props
+from edge.data.fanduel import fetch_fd_props
 from edge.data.prizepicks import fetch_board as fetch_pp
 from edge.data.underdog import fetch_board as fetch_ud
 from edge.sources import merge_boards, dedupe_props
@@ -558,22 +697,23 @@ def _now():
 def main():
     dk_rows, dk_health = _pull("dk", fetch_dk_props)
     pin_rows, pin_health = _pull("pinnacle", fetch_pinnacle_props)
+    fd_rows, fd_health = _pull("fanduel", fetch_fd_props)
     pp_props, pp_health = _pull("prizepicks", fetch_pp)
     ud_props, ud_health = _pull("underdog", fetch_ud)
 
-    market = consensus(dk_rows + pin_rows)
+    market = consensus(dk_rows + pin_rows + fd_rows)
     dfs = dedupe_props(merge_boards(pp_props, ud_props))
     rows, unmatched = ev_rows(dfs, market)
 
     env = ev_envelope(rows, unmatched,
-                      {"dk": dk_health, "pinnacle": pin_health,
+                      {"dk": dk_health, "pinnacle": pin_health, "fanduel": fd_health,
                        "prizepicks": pp_health, "underdog": ud_health},
                       _now())
     with open("ev_board.json", "w", encoding="utf-8") as f:
         json.dump(env, f)
     edged = [r for r in rows if r.get("line_match")]
-    print(f"ev_board: {len(edged)} edged rows ({len(rows)} total), "
-          f"{unmatched} unmatched, books: dk={dk_health['ok']} pinnacle={pin_health['ok']}")
+    print(f"ev_board: {len(edged)} edged rows ({len(rows)} total), {unmatched} unmatched, "
+          f"books: dk={dk_health['ok']} pinnacle={pin_health['ok']} fanduel={fd_health['ok']}")
 
 
 if __name__ == "__main__":
@@ -1297,4 +1437,4 @@ npx vercel --prod --yes
 
 ## Out of scope (per spec)
 
-Dashboard redesign (program §A — this section moves into the sidebar then). Live EV (program §C — reuses `edge/ev.py` verbatim). Eval per-feed panels. Paid feeds. Auto-bet placement (never). Non-MLB leagues (DK event group + Pinnacle league ids are parameters already).
+Dashboard redesign (program §A — this section moves into the sidebar then). Live EV (program §C — reuses `edge/ev.py` verbatim). Eval per-feed panels. Paid feeds. Auto-bet placement (never). Non-MLB leagues (DK event group / Pinnacle league / FD eventType ids are parameters already). BetOnline + Bookmaker/CRIS scrapers (sharp but offshore + heavily bot-protected — attempt only after this pipeline proves out). Consensus book-weighting (Pinnacle > FanDuel > DK — implement only once health data shows which sources are reliably alive; simple mean until then).

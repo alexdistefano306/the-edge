@@ -35,7 +35,7 @@ Same isolation pattern as clv/grade: the scrapey engine can die without touching
 
 ### 2. Scrapers (pluggable, each independently fail-soft)
 
-- `edge/data/dk.py` and `edge/data/pinnacle.py`: pure parsers (fixture-tested) + thin fetchers, the codebase's standard split. Browser-like headers; endpoints discovered/verified empirically during implementation (DK 403'd a plain local client in probing; may pass from CI or need header work — Pinnacle guest API is the backup; MLB first).
+- `edge/data/dk.py`, `edge/data/pinnacle.py`, and `edge/data/fanduel.py`: pure parsers (fixture-tested) + thin fetchers, the codebase's standard split. Browser-like headers; endpoints discovered/verified empirically during implementation (DK 403'd a plain local client in probing; may pass from CI or need header work — Pinnacle guest API and FanDuel's public web API are the other two; MLB first). Sharpness rationale: Pinnacle = sharp reference where it prices; FanDuel = sharpest US retail prop trader; DK = deepest coverage. Consensus = simple mean for v1; weighting deferred until source-health data exists. BetOnline/Bookmaker (sharp, offshore, heavily bot-protected) are parked, not v1.
 - A dead source = `ok: false` in the envelope, consensus proceeds from the survivors; **zero** sources = the CLI still publishes an envelope with all-dead health so the dashboard shows staleness honestly. Blocked scrapers are expected weather: workflow exits 0 with health flags; unexpected exceptions exit non-zero.
 
 ### 3. `ev.yml` + local fallback

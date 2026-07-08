@@ -99,7 +99,7 @@ Live pick'em edges come from **cross-platform lag** (UD live lines trailing shar
 
 ## Parking lot (explicitly deferred, so nothing is forgotten)
 
-Umpire + injury-news ingestors (Firecrawl/Playwright candidates) · Apps-Script 1-min pregame cadence upgrade (if CLV data shows closing-timing matters) · PP local access workaround for live · NBA live source modules (late October) · paid odds feed reconsideration (only if `market-ev`/`live-ev` ROI proves it) · weather into the projector · `Model Mu` backfill · bankroll auto-derived from ledger · vision/watching experiments (toy, not edge).
+Umpire + injury-news ingestors (Firecrawl/Playwright candidates) · BetOnline + Bookmaker/CRIS scraper modules (sharp offshore books; heavy bot protection — attempt after the DK/Pinnacle/FanDuel pipeline proves out) · consensus book-weighting (Pinnacle > FanDuel > DK; needs source-health data first) · Apps-Script 1-min pregame cadence upgrade (if CLV data shows closing-timing matters) · PP local access workaround for live · NBA live source modules (late October) · paid odds feed reconsideration (only if `market-ev`/`live-ev` ROI proves it) · weather into the projector · `Model Mu` backfill · bankroll auto-derived from ledger · vision/watching experiments (toy, not edge).
 
 ## Testing (program level)
 
