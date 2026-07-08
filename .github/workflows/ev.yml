@@ -1,0 +1,46 @@
+name: ev
+
+# Feed 2 (Market EV): scrape DK + Pinnacle + FanDuel prop odds, devig to consensus,
+# compare against PrizePicks/Underdog breakevens, publish ev/ev_board.json to Blob.
+# Fully independent of the scan/board — blocked scrapers report ok=false and the feed
+# degrades honestly; this workflow stays green unless something unexpected breaks.
+
+on:
+  schedule:
+    - cron: "0 16-21 * * *"          # hourly, ~noon-5pm ET
+    - cron: "*/30 22-23,0-3 * * *"   # every 30 min through the evening window
+  workflow_dispatch: {}
+
+concurrency:
+  group: edge-ev
+  cancel-in-progress: false
+
+jobs:
+  ev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Build ev_board.json
+        run: python -m edge.ev_run_cli
+
+      - name: Set up Node (for the Blob publish)
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+
+      - name: Publish ev_board.json + archive
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          npm i @vercel/blob --no-save
+          node scripts/publish-ev-blob.mjs
