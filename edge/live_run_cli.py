@@ -54,7 +54,20 @@ def _live_game_pks(schedule):
     return pks
 
 
+def _trust_os_store():
+    """Route Python TLS through the OS cert store so AV HTTPS-scanning (e.g. Avast's
+    Web Shield, which MITMs sportsbook domains with its own root) doesn't SSL-block
+    the book fetchers. No-op on machines without such a proxy; best-effort so a
+    missing truststore never stops the engine."""
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:
+        pass
+
+
 def main():
+    _trust_os_store()
     today = _et_today()
     Path("live").mkdir(exist_ok=True)
     conn = open_store(f"live/{today}.db")
