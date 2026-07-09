@@ -1,6 +1,6 @@
 """PrizePicks board adapter. MLB is league_id 2. Most lines are demon/goblin
 (juiced alternates); we default to standard lines for clean prediction."""
-import requests
+from edge.data import http
 
 from edge.sources import normalize_prop, canonical_stat
 from edge.data.teams import full_name
@@ -46,7 +46,7 @@ def parse_projections(payload, standard_only=True):
 
 
 def fetch_board(standard_only=True):
-    r = requests.get(API, params={"league_id": MLB_LEAGUE_ID, "per_page": 1000},
-                     headers=HEADERS, timeout=25)
+    r = http.get(API, params={"league_id": MLB_LEAGUE_ID, "per_page": 1000},
+                 headers=HEADERS, timeout=25)
     r.raise_for_status()
     return parse_projections(r.json(), standard_only=standard_only)

@@ -1,7 +1,7 @@
 """DraftKings public sportsbook API (read-only, personal use). Pure parser +
 thin fetcher, fail-soft at the call site. DK bot-blocks some clients/IPs (403) —
 that's expected weather, reported via the envelope's source health, never fatal."""
-import requests
+from edge.data import http
 
 from edge.sources import canonical_stat
 
@@ -53,6 +53,6 @@ def parse_dk_props(eventgroup_json):
 
 
 def fetch_dk_props(event_group=MLB_EVENT_GROUP):
-    r = requests.get(EVENTGROUP_URL.format(group=event_group), headers=HEADERS, timeout=TIMEOUT)
+    r = http.get(EVENTGROUP_URL.format(group=event_group), headers=HEADERS, timeout=TIMEOUT)
     r.raise_for_status()
     return parse_dk_props(r.json())
