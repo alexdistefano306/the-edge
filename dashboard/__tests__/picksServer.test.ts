@@ -1,8 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { normDir, fieldsToPick, listTodaysPicks, listPicksForDates, listAllPicks } from "@/lib/airtableServer";
+import { normDir, fieldsToPick, listTodaysPicks, listPicksForDates, listAllPicks, healthTimestamps } from "@/lib/airtableServer";
 
 const env = { AIRTABLE_API_KEY: "k", AIRTABLE_BASE_ID: "appX", AIRTABLE_PICKS_TABLE_ID: "tblP" };
+const env2 = { AIRTABLE_API_KEY: "k", AIRTABLE_BASE_ID: "b", AIRTABLE_PICKS_TABLE_ID: "tp", AIRTABLE_BETS_TABLE_ID: "tb" };
 
 function fakeFetch(body: unknown) {
   return vi.fn(async () => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof fetch;
@@ -120,5 +121,24 @@ describe("picks read", () => {
     expect(picks).toHaveLength(2);
     expect(urls[0]).not.toContain("filterByFormula");
     expect(urls[1]).toContain("offset=c1");
+  });
+  it("healthTimestamps issues three page-1 sorted queries and maps fields", async () => {
+    const urls: string[] = [];
+    const bodies = [
+      { records: [{ fields: { "Closing Captured At": "2026-07-08T08:00:00Z" } }] },
+      { records: [{ fields: { "Game Date": "2026-07-07" } }] },
+      { records: [] },
+    ];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, json: async () => bodies.shift() } as Response;
+    }) as unknown as typeof fetch;
+    const t = await healthTimestamps({ fetchImpl, env: env2 });
+    expect(t.clvAt).toBe("2026-07-08T08:00:00Z");
+    expect(t.gradedAt).toBe("2026-07-07");
+    expect(t.settledAt).toBeNull();
+    expect(decodeURIComponent(urls[0])).toContain("NOT({Closing Captured At}='')");
+    expect(decodeURIComponent(urls[1])).toContain("NOT({Result}='Pending')");
+    expect(urls.every((u) => u.includes("pageSize=1"))).toBe(true);
   });
 });
