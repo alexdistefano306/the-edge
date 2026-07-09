@@ -47,9 +47,11 @@ def _parse_odds(options):
 
 
 def _is_live(line, ou):
-    """Live-entry detection. Tolerant across the key spellings seen in UD payloads;
-    narrowed to the confirmed key after the first real live-window probe (Task 8)."""
-    return bool(line.get("live") or ou.get("live") or ou.get("live_event"))
+    """Live-entry detection. Confirmed against a real UD v5 payload (2026-07-09):
+    the in-play flag is `line["live_event"]` (bool; False pregame), with
+    `line["live_event_stat"]` carrying the live stat. `ou` is kept in the signature
+    for the shared `_props(payload, keep)` walker but isn't needed for the flag."""
+    return bool(line.get("live_event"))
 
 
 def _props(payload, keep):

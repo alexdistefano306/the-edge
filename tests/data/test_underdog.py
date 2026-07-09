@@ -83,11 +83,14 @@ def _live_payload():
                         {"id": "a2", "player_id": "p2", "match_id": 9, "team_id": "t2"}],
         "games": [{"id": 9, "matchup_text": "TOR @ DET", "home_team_id": "t2", "away_team_id": "t1"}],
         "over_under_lines": [
-            {"stat_value": 7.5, "over_under": {"category": "player_prop", "live": True,
+            # Real UD shape: the live flag is `line["live_event"]`, not inside over_under.
+            {"stat_value": 7.5, "live_event": True, "live_event_stat": "strikeouts",
+             "over_under": {"category": "player_prop",
                 "appearance_stat": {"appearance_id": "a1", "display_stat": "Strikeouts"}},
              "options": [{"choice": "higher", "american_price": -110, "payout_multiplier": 1.0},
                          {"choice": "lower", "american_price": -120, "payout_multiplier": 1.0}]},
-            {"stat_value": 1.5, "over_under": {"category": "player_prop",
+            {"stat_value": 1.5, "live_event": False,
+             "over_under": {"category": "player_prop",
                 "appearance_stat": {"appearance_id": "a2", "display_stat": "Total Bases"}},
              "options": [{"choice": "higher", "american_price": -130, "payout_multiplier": 1.0}]},
         ],
