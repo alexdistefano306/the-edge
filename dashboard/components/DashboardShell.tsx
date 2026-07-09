@@ -19,7 +19,7 @@ import { Builder } from "./Builder";
 import { ClvPanel } from "./ClvPanel";
 import { EvalPanel } from "./EvalPanel";
 import { MarketEv } from "./MarketEv";
-import { LiveOffline } from "./LiveOffline";
+import { LiveBoard } from "./LiveBoard";
 
 export function DashboardShell({ board, live }: { board: Board; live: boolean }) {
   const [nav, setNav] = useState<NavState>(DEFAULT_NAV);
@@ -79,7 +79,7 @@ export function DashboardShell({ board, live }: { board: Board; live: boolean })
             </>
           )}
           {nav.feed === "market" && <MarketEv />}
-          {nav.feed === "live" && <LiveOffline />}
+          {nav.feed === "live" && <LiveBoard />}
           {nav.feed === "ledger" && (
             <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
               <BetForm boardProps={board.props} onSaved={refreshSlips} />

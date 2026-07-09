@@ -51,6 +51,20 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
 
 ---
 
+## Live nights (Feed 3)
+
+1. Start the engine at first pitch: `python -m edge.live_run_cli` (repo root; Ctrl+C to stop).
+2. Open the dashboard locally beside it (`cd dashboard && npm run dev`) → **Live** workspace.
+   The deployed site always shows "engine offline" — live is local-only by design.
+3. Alerts open at **+4.0 pts** vs the sharp-book consensus and expire the moment the edge
+   closes. The context line (Ks/pitches/inning) is GUMBO game state, not a verdict.
+4. Execution is your thumb in the Underdog app. Log anything you take in the **Ledger**
+   with feed **live-ev** (2+ legs, same platform) so live P/L reports separately.
+5. Every alert and snapshot lands in `live/YYYY-MM-DD.db` — the night is evaluable later
+   whether or not you bet. No conclusions before 50 settled live-ev slips.
+
+---
+
 ## Settle: confirming it ran
 
 - GitHub → repo **Actions → settle** → the latest run should be green. The log prints
