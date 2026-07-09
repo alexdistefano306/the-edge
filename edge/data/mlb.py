@@ -489,3 +489,27 @@ def fetch_live_feed(game_pk):
     r = requests.get(LIVE_FEED_URL.format(game_pk=game_pk), timeout=TIMEOUT)
     r.raise_for_status()
     return r.json()
+
+
+# ---- backtest boxscore parser (grading join) --------------------------------
+
+
+def parse_boxscore_stats(boxscore_json):
+    """Full boxscore -> {lowercased player name: counting stats}, both teams.
+    Pitcher strikeOuts come from the PITCHING line (a pitcher's batting Ks must
+    not grade his K prop); hitter stats from the batting line. Name-keyed — the
+    backtest joins on names, the system-wide convention."""
+    out = {}
+    for side in (boxscore_json.get("teams") or {}).values():
+        for entry in (side.get("players") or {}).values():
+            name = str(((entry.get("person") or {}).get("fullName")) or "").lower().strip()
+            if not name:
+                continue
+            st = entry.get("stats") or {}
+            pitching, batting = st.get("pitching") or {}, st.get("batting") or {}
+            out[name] = {
+                "strikeOuts": pitching.get("strikeOuts", batting.get("strikeOuts", 0)),
+                "hits": batting.get("hits", 0),
+                "totalBases": batting.get("totalBases", 0),
+            }
+    return out

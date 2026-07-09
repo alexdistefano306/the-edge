@@ -376,3 +376,28 @@ def test_parse_live_state_player_stats_keyed_by_lower_name():
 def test_parse_live_state_tolerates_empty():
     s = parse_live_state({})
     assert s["player_stats"] == {} and s["inning"] is None
+
+
+from edge.data.mlb import parse_boxscore_stats
+
+# NOTE: named BOXSCORE_STATS_JSON, not BOX -- `BOX` is already a module-level
+# fixture above (lineup-slot tests) and a same-name reassignment here would
+# silently overwrite it, breaking test_parse_lineup_slots_maps_pid_to_slot /
+# test_parse_lineup_sides_keyed_by_team_name (module globals execute top-to-bottom).
+BOXSCORE_STATS_JSON = {"teams": {
+    "away": {"players": {"ID1": {"person": {"fullName": "Kevin Gausman"},
+                                 "stats": {"pitching": {"strikeOuts": 8, "numberOfPitches": 95},
+                                           "batting": {"strikeOuts": 2, "hits": 0, "totalBases": 0}}}}},
+    "home": {"players": {"ID2": {"person": {"fullName": "Riley Greene"},
+                                 "stats": {"batting": {"hits": 3, "totalBases": 7}}}}},
+}}
+
+
+def test_parse_boxscore_stats_name_keyed_pitching_beats_batting_for_ks():
+    s = parse_boxscore_stats(BOXSCORE_STATS_JSON)
+    assert s["kevin gausman"]["strikeOuts"] == 8      # pitching line, not his batting Ks
+    assert s["riley greene"] == {"strikeOuts": 0, "hits": 3, "totalBases": 7}
+
+
+def test_parse_boxscore_stats_tolerates_empty():
+    assert parse_boxscore_stats({}) == {}
