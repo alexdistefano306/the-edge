@@ -325,6 +325,14 @@ def fetch_schedule(date_str, sport_id=1):
     return parse_schedule_probables(r.json())
 
 
+def fetch_schedule_raw(date_str, sport_id=1):
+    """Raw StatsAPI schedule JSON (keeps per-game status; parse_schedule_probables
+    drops it). The live engine needs abstractGameState to pick which games to poll."""
+    r = requests.get(f"{BASE}/schedule", params={"sportId": sport_id, "date": date_str}, timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
+
+
 def fetch_pitcher_gamelog(player_id, season):
     url = f"{BASE}/people/{player_id}/stats"
     params = {"stats": "gameLog", "group": "pitching", "season": season}
