@@ -219,3 +219,41 @@ export async function listAllPicks(
   } while (offset);
   return out;
 }
+
+// --- Freshness anchors for the status bar's robot dots ------------------------
+const BETS_TABLE_DEFAULT = "tblNWQpLulcDeT0d6";
+
+async function newestField(
+  url: string, apiKey: string, formula: string, sortField: string, field: string,
+  fetchImpl: typeof fetch,
+): Promise<string | null> {
+  try {
+    const full = `${url}?pageSize=1&filterByFormula=${encodeURIComponent(formula)}`
+      + `&sort%5B0%5D%5Bfield%5D=${encodeURIComponent(sortField)}&sort%5B0%5D%5Bdirection%5D=desc`;
+    const res = await fetchImpl(full, { headers: { Authorization: `Bearer ${apiKey}` } });
+    if (!res.ok) return null;
+    const data = await res.json() as { records?: { fields: Record<string, unknown> }[] };
+    const v = data.records?.[0]?.fields?.[field];
+    return v == null ? null : String(v);
+  } catch {
+    return null;
+  }
+}
+
+/** Freshness anchors for the status bar's nightly-robot dots. Each is one
+ * pageSize=1 query; every failure degrades to null ("unknown"), never throws. */
+export async function healthTimestamps(
+  o: { fetchImpl?: typeof fetch; env?: PicksEnv & { AIRTABLE_BETS_TABLE_ID?: string } } = {},
+): Promise<{ clvAt: string | null; gradedAt: string | null; settledAt: string | null }> {
+  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const picksUrl = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`;
+  const betsTable = (o.env as Record<string, string> | undefined)?.AIRTABLE_BETS_TABLE_ID
+    ?? process.env.AIRTABLE_BETS_TABLE_ID ?? BETS_TABLE_DEFAULT;
+  const betsUrl = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${betsTable}`;
+  const [clvAt, gradedAt, settledAt] = await Promise.all([
+    newestField(picksUrl, e.AIRTABLE_API_KEY, "NOT({Closing Captured At}='')", "Closing Captured At", "Closing Captured At", fetchImpl),
+    newestField(picksUrl, e.AIRTABLE_API_KEY, "NOT({Result}='Pending')", "Game Date", "Game Date", fetchImpl),
+    newestField(betsUrl, e.AIRTABLE_API_KEY, "NOT({Result}='Pending')", "Date", "Date", fetchImpl),
+  ]);
+  return { clvAt, gradedAt, settledAt };
+}
