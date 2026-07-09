@@ -54,6 +54,9 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
 ## Live nights (Feed 3)
 
 1. Start the engine at first pitch: `python -m edge.live_run_cli` (repo root; Ctrl+C to stop).
+   First run: `pip install -r requirements.txt` — includes `truststore`, which the engine
+   auto-injects so AV HTTPS-scanning (Avast on this box MITMs the sportsbooks) doesn't
+   SSL-block Pinnacle/FanDuel. Without it the books are unreachable locally → no alerts.
 2. Open the dashboard locally beside it (`cd dashboard && npm run dev`) → **Live** workspace.
    The deployed site always shows "engine offline" — live is local-only by design.
 3. Alerts open at **+4.0 pts** vs the sharp-book consensus and expire the moment the edge
