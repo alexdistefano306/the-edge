@@ -46,10 +46,17 @@ def main():
     print(f"{len(by_path)} archived snapshots")
     snaps = []
     for path in sorted(by_path):
-        r = requests.get(by_path[path], timeout=60)
-        r.raise_for_status()
-        snaps.append((path, r.json()))
+        try:
+            r = requests.get(by_path[path], timeout=60)
+            r.raise_for_status()
+            snaps.append((path, r.json()))
+        except Exception as e:
+            print(f"  snapshot {path} failed: {e}")
+    print(f"{len(snaps)}/{len(by_path)} snapshots downloaded")
     closing = closing_by_date(snaps)
+    if not closing:
+        print("0 slate dates — nothing to grade")
+        return
     print(f"{len(closing)} slate dates: {min(closing)}..{max(closing)}")
 
     stats_by_date = {}
