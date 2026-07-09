@@ -17,3 +17,5 @@ dashboard/ruvector.db
 .mcp.json
 board.json
 ev_board.json
+live_board.json
+live/

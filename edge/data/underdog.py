@@ -46,8 +46,13 @@ def _parse_odds(options):
     return sides or None
 
 
-def parse_over_unders(payload):
-    """Turn an Underdog over_under_lines payload into normalized MLB props."""
+def _is_live(line, ou):
+    """Live-entry detection. Tolerant across the key spellings seen in UD payloads;
+    narrowed to the confirmed key after the first real live-window probe (Task 8)."""
+    return bool(line.get("live") or ou.get("live") or ou.get("live_event"))
+
+
+def _props(payload, keep):
     players = {p["id"]: p for p in payload.get("players", [])}
     apps = {a["id"]: a for a in payload.get("appearances", [])}
     games = {str(g["id"]): g for g in payload.get("games", [])}
@@ -56,6 +61,8 @@ def parse_over_unders(payload):
     for line in payload.get("over_under_lines", []):
         ou = line.get("over_under") or {}
         if ou.get("category") != "player_prop":
+            continue
+        if not keep(line, ou):                                   # <- insertion 1
             continue
         astat = ou.get("appearance_stat") or {}
         app = apps.get(astat.get("appearance_id"))
@@ -81,7 +88,27 @@ def parse_over_unders(payload):
     return props
 
 
+def parse_over_unders(payload):
+    """Turn an Underdog over_under_lines payload into normalized MLB props."""
+    return _props(payload, keep=lambda line, ou: True)
+
+
+def parse_live_lines(payload):
+    """Only the live/in-game entries, marked live=True — Feed 3's board."""
+    out = _props(payload, keep=_is_live)
+    for p in out:                                                # <- insertion 2
+        p["live"] = True
+    return out
+
+
 def fetch_board():
     r = requests.get(API_V5, headers=HEADERS, timeout=25)
     r.raise_for_status()
     return parse_over_unders(r.json())
+
+
+def fetch_live_board():
+    from edge.data import http
+    r = http.get(API_V5, headers=HEADERS, timeout=25)
+    r.raise_for_status()
+    return parse_live_lines(r.json())

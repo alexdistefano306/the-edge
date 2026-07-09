@@ -339,3 +339,40 @@ def test_hitter_workload_counts_last_7_days():
 
 def test_hitter_workload_none_on_bad_today():
     assert hitter_workload([_g("2026-07-02")], "junk") == {"games_last_7": None}
+
+
+from edge.data.mlb import parse_live_state
+
+GUMBO = {"gamePk": 777, "gameData": {"status": {"abstractGameState": "Live"}},
+ "liveData": {
+   "linescore": {"currentInning": 6, "inningHalf": "Bottom", "outs": 2},
+   "plays": {"currentPlay": {"matchup": {
+       "batter": {"id": 2, "fullName": "Riley Greene"},
+       "pitcher": {"id": 1, "fullName": "Kevin Gausman"}}}},
+   "boxscore": {"teams": {
+     "away": {"players": {"ID1": {"person": {"fullName": "Kevin Gausman"},
+                                  "stats": {"pitching": {"strikeOuts": 7, "numberOfPitches": 82}}}}},
+     "home": {"players": {"ID2": {"person": {"fullName": "Riley Greene"},
+                                  "stats": {"batting": {"hits": 2, "totalBases": 5}}}}},
+   }},
+ }}
+
+
+def test_parse_live_state_reads_situation_and_matchup():
+    s = parse_live_state(GUMBO)
+    assert s["game_pk"] == 777 and s["abstract_state"] == "Live"
+    assert (s["inning"], s["half"], s["outs"]) == (6, "Bottom", 2)
+    assert s["batter"] == "Riley Greene" and s["pitcher"] == "Kevin Gausman"
+    assert s["pitcher_pitch_count"] == 82
+
+
+def test_parse_live_state_player_stats_keyed_by_lower_name():
+    stats = parse_live_state(GUMBO)["player_stats"]
+    assert stats["kevin gausman"]["strikeOuts"] == 7
+    assert stats["riley greene"]["hits"] == 2
+    assert stats["riley greene"]["totalBases"] == 5
+
+
+def test_parse_live_state_tolerates_empty():
+    s = parse_live_state({})
+    assert s["player_stats"] == {} and s["inning"] is None
