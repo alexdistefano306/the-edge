@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { Prop } from "@/lib/types";
-import type { Leg, Platform, PlayType } from "@/lib/betTypes";
+import type { Leg, Platform, PlayType, FeedTag } from "@/lib/betTypes";
 import { legFromProp } from "@/lib/legFromProp";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import { fmtMoney } from "@/lib/format";
@@ -12,6 +12,7 @@ export function BetForm({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
   const [legs, setLegs] = useState<Leg[]>([]);
   const [platform, setPlatform] = useState<Platform>("Underdog");
   const [playType, setPlayType] = useState<PlayType>("Power");
+  const [feed, setFeed] = useState<FeedTag>("reasoning");
   const [stake, setStake] = useState<number>(20);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export function BetForm({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
     try {
       const res = await fetch("/api/bets", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ platform, play_type: playType, stake, legs }),
+        body: JSON.stringify({ platform, play_type: playType, feed, stake, legs }),
       });
       if (!res.ok) throw new Error((await res.json()).error ?? `HTTP ${res.status}`);
       setLegs([]); setStake(20); onSaved();
@@ -63,6 +64,11 @@ export function BetForm({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         </select>
         <select value={playType} onChange={(e) => setPlayType(e.target.value as PlayType)} className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1">
           <option>Power</option><option>Flex</option>
+        </select>
+        <select value={feed} onChange={(e) => setFeed(e.target.value as FeedTag)} className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1">
+          <option value="reasoning">reasoning</option>
+          <option value="market-ev">market-ev</option>
+          <option value="live-ev">live-ev</option>
         </select>
         <label className="flex items-center gap-1">
           <span className="text-neutral-500">$</span>
