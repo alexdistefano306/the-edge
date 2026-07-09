@@ -434,3 +434,50 @@ def fetch_team_relief(team_id, season):
                              "sitCodes": "rp", "season": season}, timeout=TIMEOUT)
     r.raise_for_status()
     return parse_team_relief(r.json())
+
+
+# ---- Feed 3 live-feed parser + fetcher (GUMBO) ------------------------------
+
+LIVE_FEED_URL = "https://statsapi.mlb.com/api/v1.1/game/{game_pk}/feed/live"
+
+
+def parse_live_state(feed):
+    """GUMBO live feed -> the slice the live engine needs: situation, current
+    matchup, and per-player counting stats keyed by lowercased full name (the
+    join target is DFS prop rows, which carry names)."""
+    live = feed.get("liveData") or {}
+    ls = live.get("linescore") or {}
+    matchup = (((live.get("plays") or {}).get("currentPlay")) or {}).get("matchup") or {}
+    stats = {}
+    pitcher_pitches = None
+    for side in ((live.get("boxscore") or {}).get("teams") or {}).values():
+        for entry in (side.get("players") or {}).values():
+            name = str(((entry.get("person") or {}).get("fullName")) or "").lower().strip()
+            if not name:
+                continue
+            st = entry.get("stats") or {}
+            pitching, batting = st.get("pitching") or {}, st.get("batting") or {}
+            stats[name] = {
+                "strikeOuts": pitching.get("strikeOuts", batting.get("strikeOuts", 0)),
+                "hits": batting.get("hits", 0),
+                "totalBases": batting.get("totalBases", 0),
+                "numberOfPitches": pitching.get("numberOfPitches"),
+            }
+    pitcher = ((matchup.get("pitcher") or {}).get("fullName"))
+    if pitcher:
+        pitcher_pitches = (stats.get(pitcher.lower().strip()) or {}).get("numberOfPitches")
+    return {
+        "game_pk": feed.get("gamePk"),
+        "abstract_state": (((feed.get("gameData") or {}).get("status")) or {}).get("abstractGameState"),
+        "inning": ls.get("currentInning"), "half": ls.get("inningHalf"), "outs": ls.get("outs"),
+        "batter": (matchup.get("batter") or {}).get("fullName"),
+        "pitcher": pitcher,
+        "pitcher_pitch_count": pitcher_pitches,
+        "player_stats": stats,
+    }
+
+
+def fetch_live_feed(game_pk):
+    r = requests.get(LIVE_FEED_URL.format(game_pk=game_pk), timeout=TIMEOUT)
+    r.raise_for_status()
+    return r.json()
