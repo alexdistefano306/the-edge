@@ -31,7 +31,14 @@ def _american(v):
 
 def parse_fd_props(event_json):
     """One FD event page -> normalized book rows. Player-prop markets are named
-    'Player Name - Stat'; runner Over/Under carry the line as `handicap`."""
+    'Player Name - Stat'; runner Over/Under carry the line as `handicap`.
+
+    Runner names are PLAYER-PREFIXED, e.g. market 'Shota Imanaga - Strikeouts'
+    has runners 'Shota Imanaga Over' / 'Shota Imanaga Under' (NOT bare
+    'Over'/'Under'), so detect the side by suffix (endswith, not `in`, to avoid
+    false hits). 'Alt …' markets are one-sided milestone ladders ('3+ Strikeouts',
+    '4+ Strikeouts', …) — a single price each, handicap 0, no O/U pair to devig —
+    so drop them. This player-prefixed format bit us once and dropped every row."""
     rows = []
     markets = ((event_json.get("attachments") or {}).get("markets")) or {}
     for m in markets.values():
@@ -39,11 +46,17 @@ def parse_fd_props(event_json):
         if " - " not in name:
             continue
         player, stat_raw = name.split(" - ", 1)
+        if stat_raw.strip().lower().startswith("alt"):
+            continue
         stat = canonical_stat(stat_raw)
         sides, line = {}, None
         for r in m.get("runners") or []:
-            side = str(r.get("runnerName", "")).lower()
-            if side not in ("over", "under"):
+            rn = str(r.get("runnerName", "")).lower()
+            if rn.endswith("over"):
+                side = "over"
+            elif rn.endswith("under"):
+                side = "under"
+            else:
                 continue
             line = r.get("handicap") if r.get("handicap") is not None else line
             odds = (((r.get("winRunnerOdds") or {}).get("americanDisplayOdds")) or {})
