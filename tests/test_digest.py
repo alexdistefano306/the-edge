@@ -37,3 +37,28 @@ def test_truncates_to_discord_cap():
     big = {"generated_at": "t", "props": [dict(BOARD["props"][0], player=f"Player {i}",
            in_focus=True) for i in range(200)]}
     assert len(build_message(big, None, "u")) <= 2000
+
+
+def test_negative_edge_formats_with_single_minus_sign():
+    board = {"generated_at": "t", "props": [
+        {"player": "Fading Guy", "prop_type": "Hits", "line": 1.5, "in_focus": True,
+         "projection": {"lean": "UNDER", "prob_over": 0.30}, "edge": {"best": {"edge": -0.045}}},
+    ]}
+    msg = build_message(board, None, "u")
+    assert "-4.5" in msg
+    assert "+-" not in msg
+
+
+def test_zero_edge_sorts_between_positive_and_negative_not_treated_as_missing():
+    board = {"generated_at": "t", "props": [
+        {"player": "Plus Guy", "prop_type": "Hits", "line": 1.5, "in_focus": True,
+         "projection": {"lean": "OVER", "prob_over": 0.55}, "edge": {"best": {"edge": 0.05}}},
+        {"player": "Zero Guy", "prop_type": "Hits", "line": 1.5, "in_focus": True,
+         "projection": {"lean": "OVER", "prob_over": 0.50}, "edge": {"best": {"edge": 0.0}}},
+        {"player": "Neg Guy", "prop_type": "Hits", "line": 1.5, "in_focus": True,
+         "projection": {"lean": "UNDER", "prob_over": 0.45}, "edge": {"best": {"edge": -0.02}}},
+    ]}
+    msg = build_message(board, None, "u")
+    assert "Zero Guy" in msg
+    assert "Neg Guy" in msg
+    assert msg.index("Zero Guy") < msg.index("Neg Guy")
