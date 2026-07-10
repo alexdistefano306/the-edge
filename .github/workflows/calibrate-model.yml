@@ -1,0 +1,50 @@
+name: calibrate-model
+
+# Learning layer: train the calibrator on ml/training.sqlite and publish
+# calibration.json — only when the gate says the challenger beats raw
+# prob_over (and any sitting champion) on held-out slates. Runs the Monday
+# after the dataset build so training.sqlite is fresh.
+
+on:
+  schedule:
+    - cron: "0 13 * * 1"   # Mondays, after dataset.yml's 12:00 build
+  workflow_dispatch: {}
+
+concurrency:
+  group: edge-calibrate-model
+  cancel-in-progress: false
+
+jobs:
+  calibrate-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Train calibrator
+        env:
+          ML_TRAINING_URL: ${{ secrets.ML_TRAINING_URL }}
+          ML_CALIBRATION_URL: ${{ secrets.ML_CALIBRATION_URL }}
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: python -m edge.calibrate_model_cli
+
+      - name: Set up Node (Blob publish)
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+
+      - name: Publish calibration.json (only if the gate shipped)
+        if: ${{ hashFiles('calibration.json') != '' }}
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          npm i @vercel/blob --no-save
+          node scripts/publish-calibration-blob.mjs
