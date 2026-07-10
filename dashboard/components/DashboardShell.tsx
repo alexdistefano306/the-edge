@@ -21,7 +21,8 @@ import { EvalPanel } from "./EvalPanel";
 import { MarketEv } from "./MarketEv";
 import { LiveBoard } from "./LiveBoard";
 
-export function DashboardShell({ board, live }: { board: Board; live: boolean }) {
+export function DashboardShell({ board, live, scorecard = null }:
+  { board: Board; live: boolean; scorecard?: Record<string, unknown> | null }) {
   const [nav, setNav] = useState<NavState>(DEFAULT_NAV);
   useEffect(() => {
     setNav(parseHash(window.location.hash));
@@ -61,7 +62,7 @@ export function DashboardShell({ board, live }: { board: Board; live: boolean })
         <main className="min-w-0 flex-1 px-4 py-4 pb-16 lg:pb-6">
           {nav.feed === "reasoning" && (
             <>
-              <Header board={board} exportProps={focusProps} live={live} />
+              <Header board={board} exportProps={focusProps} live={live} scorecard={scorecard} />
               <div className="mb-4"><MetricStrip board={board} /></div>
               <ReasoningTabs sub={nav.sub} onChange={(sub) => go({ feed: "reasoning", sub })} boardCount={board.props.length} />
               {nav.sub === "board" && <Filters all={board.props} value={filters} onChange={setFilters} />}
