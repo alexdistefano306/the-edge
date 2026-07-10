@@ -27,6 +27,7 @@ def main():
     closing = closing_by_date(snaps)
     if not closing:
         print("0 slate dates — nothing to build")
+        print("manifest:", json.dumps(manifest([])))
         return
     stats_by_date = {d: day_stats(d) for d in sorted(closing)}
     rows = training_rows(closing, stats_by_date)

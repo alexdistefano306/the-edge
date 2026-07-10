@@ -19,21 +19,27 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+
       - name: Install Python deps
         run: pip install -r requirements.txt
+
       - name: Build training.sqlite
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: python -m edge.dataset_run_cli
+
       - name: Set up Node (Blob publish)
         uses: actions/setup-node@v5
         with:
           node-version: "20"
+
       - name: Publish training.sqlite
+        if: ${{ hashFiles('training.sqlite') != '' }}
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: |
