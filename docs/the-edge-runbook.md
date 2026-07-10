@@ -51,6 +51,26 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
 
 ---
 
+## Decision rules (pre-registered 2026-07-09)
+
+Written BEFORE real staking so results can't move the goalposts. Editable until the
+first real slip settles; frozen after.
+
+**Per-feed graduation** — a feed's stakes may scale only when ALL of:
+≥50 settled slips · ROI > 0 · avg CLV > 0 (reasoning feed: picks CLV; EV feeds: retro
+feed-CLV from archives).
+
+**Per-feed kill** — a feed retires (no appeals, no "one more week") when:
+≥100 settled slips AND ROI < −8%.
+
+**Skill revision** — the Eval tab's 25-decided-picks banner, as built. Every revision
+bumps Model Version so cohorts stay comparable.
+
+**Staking** — nightly total across ALL feeds ≤ 5% of bankroll · single slip ≤ 1% ·
+if a rolling week draws down ≥ 10% of bankroll: two nights off, no exceptions.
+
+---
+
 ## Live nights (Feed 3)
 
 1. Start the engine at first pitch: `python -m edge.live_run_cli` (repo root; Ctrl+C to stop).
