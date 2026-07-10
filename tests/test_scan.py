@@ -73,3 +73,12 @@ def test_reasoning_packet_carries_matchup():
     entry["matchup"] = {"lineup": {"slot": 2, "posted": True}}
     pkt = _to_reasoning_packet(entry)
     assert pkt["reasoning_view"]["matchup"] == {"lineup": {"slot": 2, "posted": True}}
+
+
+def test_apply_calibration_injects_cal_p():
+    from edge.scan import apply_calibration
+    proj = {"mu": 6.2, "prob_over": 0.71, "variance_class": "stable"}
+    weights = [0.0, 1.0, 0.0, 0.0, 0.0, 0.0]        # identity-ish: sigmoid(logit(p)) = p
+    out = apply_calibration(proj, "Strikeouts", weights)
+    assert abs(out["cal_p"] - 0.71) < 1e-3
+    assert apply_calibration(dict(proj), "Strikeouts", None)["cal_p"] is None

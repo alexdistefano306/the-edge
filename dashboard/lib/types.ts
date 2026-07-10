@@ -5,6 +5,7 @@ export interface Projection {
   prob_over: number;
   variance_class: string;
   lean: Lean;
+  cal_p: number | null;   // learned calibrated P(over); null when uncalibrated (fail-soft)
 }
 
 export interface FormGame { date: string | null; opp: string; value: number; over: boolean; }

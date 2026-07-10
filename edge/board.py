@@ -141,9 +141,13 @@ def build_board(props, enrich, top_n=15):
             skipped.append(build_board_entry(prop, e))
             continue
         prob_over = e["projection"]["prob_over"]
+        # cal_p (learned calibration) is the ranking brain when present; raw prob_over
+        # remains the model's displayed statement. Missing/null cal_p => rank on raw.
+        cal_p = e["projection"].get("cal_p")
+        rank_p = cal_p if cal_p is not None else prob_over
         eb = edge_block(prop, prob_over)
-        prerank = prerank_score(prob_over, e["projection"]["variance_class"])
-        clamped = min(max(prob_over, 0.5 - RANK_PROB_CLAMP), 0.5 + RANK_PROB_CLAMP)
+        prerank = prerank_score(rank_p, e["projection"]["variance_class"])
+        clamped = min(max(rank_p, 0.5 - RANK_PROB_CLAMP), 0.5 + RANK_PROB_CLAMP)
         rank_eb = edge_block(prop, clamped)
         rank_edge = rank_eb["best"]["edge"] if rank_eb["best"] else -999.0
         weight = VARIANCE_WEIGHT.get(e["projection"]["variance_class"], 0.85)

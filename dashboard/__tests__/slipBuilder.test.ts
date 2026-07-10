@@ -9,7 +9,7 @@ function prop(o: Partial<Prop> & { player: string; prop_type: string; line: numb
     team: o.team ?? "DET", opponent: o.opponent ?? "CLE", venue: null,
     prop_type: o.prop_type, line: o.line, book: null, projectable: true, in_focus: true,
     rank: 1, prerank_score: null,
-    projection: { mu: 0, prob_over: o.projection?.prob_over ?? 0.6, variance_class: "med", lean: "OVER" },
+    projection: { mu: 0, prob_over: o.projection?.prob_over ?? 0.6, variance_class: "med", lean: "OVER", cal_p: null },
     inputs: null, recent_form: null, splits: null, opponent_context: null, conditions: null,
     matchup: null, line_history: [], data_gaps: [], skip_reason: null,
     edge: o.edge ?? { my_p: 0.6, side: "over",
@@ -27,7 +27,7 @@ const pick = (player: string, prop_type: string, line: number, confidence: numbe
 describe("buildLegs", () => {
   it("uses the side-consistent probability for under-lean legs with no logged pick", () => {
     const p = prop({ player: "U", prop_type: "Strikeouts", line: 6.5 });
-    p.projection = { mu: 5.1, prob_over: 0.38, variance_class: "med", lean: "UNDER" };
+    p.projection = { mu: 5.1, prob_over: 0.38, variance_class: "med", lean: "UNDER", cal_p: null };
     p.edge = { my_p: 0.62, side: "under",
       best: { platform: "Underdog", breakeven: 0.55, edge: 0.07, source: "underdog_real", american: -130, multiplier: 1.0 },
       by_platform: { Underdog: { breakeven: 0.55, edge: 0.07, source: "underdog_real", american: -130, multiplier: 1.0 } } };

@@ -5,7 +5,7 @@ import type { Prop } from "@/lib/types";
 const rated: Prop = {
   id: "a", player: "Alpha", player_id: 1, team: "NYY", opponent: "BOS", venue: "x",
   prop_type: "Hits", line: 1.5, book: "UD", projectable: true, in_focus: true, rank: 1, prerank_score: 0.3,
-  projection: { mu: 1.8, prob_over: 0.82, variance_class: "stable", lean: "OVER" },
+  projection: { mu: 1.8, prob_over: 0.82, variance_class: "stable", lean: "OVER", cal_p: null },
   inputs: { model: "hitter_per_pa" }, recent_form: null, splits: null,
   opponent_context: null, conditions: null, matchup: null,
   line_history: [], data_gaps: [], skip_reason: null,
@@ -17,7 +17,7 @@ function exportProp(): Prop {
     id: "p-strikeouts-6.5", player: "P", player_id: 1, team: "DET", opponent: "CLE",
     venue: null, prop_type: "Strikeouts", line: 6.5, book: "Underdog",
     projectable: true, in_focus: true, rank: 1, prerank_score: null,
-    projection: { mu: 6.2, prob_over: 0.71, variance_class: "stable", lean: "OVER" },
+    projection: { mu: 6.2, prob_over: 0.71, variance_class: "stable", lean: "OVER", cal_p: null },
     inputs: { model: "pitcher_k" },
     recent_form: { stat_key: "strikeOuts", sample: 2, over_count: 1, over_rate_vs_current_line: 0.5,
       l5_avg: 6.0, l15_avg: 5.8,
