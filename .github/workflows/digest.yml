@@ -1,0 +1,35 @@
+name: digest
+
+# 5pm ET nudge: tonight's focus top-3 + hot Market EV rows, posted to Discord.
+# Opt-in — without the DISCORD_WEBHOOK_URL secret this exits 0 doing nothing.
+
+on:
+  schedule:
+    - cron: "0 21 * * *"   # ~5pm EDT
+  workflow_dispatch: {}
+
+concurrency:
+  group: edge-digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Post the digest
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          BOARD_BLOB_URL: ${{ secrets.BOARD_BLOB_URL }}
+          EV_BLOB_URL: ${{ secrets.EV_BLOB_URL }}
+        run: python -m edge.digest_run_cli
