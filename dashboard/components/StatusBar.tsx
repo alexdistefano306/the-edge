@@ -12,6 +12,7 @@ const DOT: Record<RobotStatus, string> = {
 export function StatusBar() {
   const [health, setHealth] = useState<Health | null>(null);
   const [todayPl, setTodayPl] = useState<number | null>(null);
+  const [todayStaked, setTodayStaked] = useState<number | null>(null);
   const [bankroll, setBankroll] = useState<number | null>(null);
 
   useEffect(() => {
@@ -24,6 +25,7 @@ export function StatusBar() {
           const slips: Slip[] = j.slips ?? [];
           setTodayPl(slips.filter((s) => s.date === today && s.result !== "Pending")
             .reduce((a, s) => a + s.actual_pl, 0));
+          setTodayStaked(slips.filter((s) => s.date === today).reduce((a, s) => a + s.stake, 0));
         }).catch(() => {});
     };
     load();
@@ -56,6 +58,12 @@ export function StatusBar() {
       <div className="flex items-center gap-3 font-mono">
         {bankroll != null && <span className="text-muted">bank ${bankroll.toFixed(0)}</span>}
         {todayPl != null && <span className={todayPl > 0 ? "text-emerald-400" : todayPl < 0 ? "text-red-400" : "text-faint"}>today {fmtSignedMoney(todayPl)}</span>}
+        {bankroll != null && todayStaked != null && (
+          <span className={todayStaked > bankroll * 0.05 ? "text-amber-400" : "text-muted"}
+                title="pre-registered cap: nightly total ≤ 5% of bankroll (see runbook decision rules)">
+            risk ${todayStaked.toFixed(0)}/${(bankroll * 0.05).toFixed(0)}
+          </span>
+        )}
       </div>
     </div>
   );
