@@ -375,7 +375,7 @@ The line is from the **DFS platform you will actually bet** (PrizePicks / Underd
 ### STEP 6 — RENDER A VERDICT
 Question: Given all of the above, is the line beatable? In which direction? How confident?
 
-**Reveal and compare.** You now have the book line (from Line Reveal). Place your Step-1 reasoning-derived number/range beside it: a range above the line → OVER, below → UNDER; the distance from the line is the edge signal (this is the *first* moment the line touches the pick). The export's `projection.lean` corroborates but does not decide — if your reasoning and the export's lean disagree, state which you trust and why.
+**Reveal and compare.** You now have the book line (from Line Reveal). Place your Step-1 reasoning-derived number/range beside it: a range above the line → OVER, below → UNDER; the distance from the line is the edge signal (this is the *first* moment the line touches the pick). The model's direction derived at reveal (`mu` vs the revealed line) corroborates but does not decide — if your reasoning and the derived direction disagree, state which you trust and why.
 
 Synthesize steps 1–5 into a structured conclusion. State:
 
