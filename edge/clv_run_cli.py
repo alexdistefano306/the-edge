@@ -18,7 +18,7 @@ from edge.airtable import BASE_ID, TABLE_ID
 from edge.bets import BETS_TABLE_ID
 from edge.bets_fields import ensure_feed_field
 from edge.clv import snapshot_paths_for_dates, PicksClvClient, score_pending
-from edge.clv_fields import ensure_clv_fields, ensure_decision_fields
+from edge.clv_fields import ensure_clv_fields, ensure_decision_fields, _read_table_fields
 
 BLOB_LIST_URL = "https://blob.vercel-storage.com"
 
@@ -56,17 +56,11 @@ def open_picks_table():
 
 
 def _decision_field_ids(api_key, base_id, table_id, http=requests):
-    """The three decision-field IDs from the Picks schema, via the same Metadata API
-    read pattern as edge/clv_fields. A later task needs these IDs and the CI run log is
-    the only channel with API access, so the nightly job surfaces them. A field that
-    isn't present maps to None."""
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
-    r = http.get(f"https://api.airtable.com/v0/meta/bases/{base_id}/tables",
-                 headers=headers, timeout=30)
-    if r.status_code >= 300:
-        raise RuntimeError(f"schema read failed ({r.status_code})")
-    table = next((t for t in r.json().get("tables", []) if t.get("id") == table_id), None)
-    by_name = {f["name"]: f["id"] for f in (table or {}).get("fields", [])}
+    """The three decision-field IDs from the Picks schema. A later task needs these IDs
+    and the CI run log is the only channel with API access, so the nightly job surfaces
+    them. A field that isn't present maps to None."""
+    fields = _read_table_fields(api_key, base_id, table_id, http)
+    by_name = {f["name"]: f["id"] for f in fields}
     return {name: by_name.get(name) for name in ("Reveal Delta", "Model Agreement", "Data Gaps Hit")}
 
 

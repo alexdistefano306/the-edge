@@ -40,7 +40,9 @@ DECISION_FIELDS = [
 ]
 
 
-def _ensure(api_key, base_id, table_id, specs, http=requests):
+def _read_table_fields(api_key, base_id, table_id, http=requests):
+    """The table's fields list via the Metadata API schema read. Shared by the
+    provisioners here and edge/clv_run_cli's decision-field-ID lookup."""
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     r = http.get(f"https://api.airtable.com/v0/meta/bases/{base_id}/tables",
                  headers=headers, timeout=30)
@@ -54,7 +56,12 @@ def _ensure(api_key, base_id, table_id, specs, http=requests):
     table = next((t for t in tables if t.get("id") == table_id), None)
     if table is None:
         raise RuntimeError(f"table {table_id} not found in base {base_id}")
-    existing = {f["name"] for f in table.get("fields", [])}
+    return table.get("fields", [])
+
+
+def _ensure(api_key, base_id, table_id, specs, http=requests):
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    existing = {f["name"] for f in _read_table_fields(api_key, base_id, table_id, http)}
     created = []
     for spec in specs:
         if spec["name"] in existing:
