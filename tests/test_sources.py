@@ -11,6 +11,18 @@ def test_canonical_stat_maps_pinnacle_vocabulary():
     assert canonical_stat("Total Bases") == "Total Bases"
 
 
+def test_canonical_stat_maps_dk_sportscontent_vocabulary():
+    # DK's browser-fetched sportscontent API ships marketType.name as "<Stat> O/U";
+    # these must land on the same canonical names as the other books' aliases.
+    assert canonical_stat("Strikeouts Thrown O/U") == "Strikeouts"
+    assert canonical_stat("Total Bases O/U") == "Total Bases"
+    assert canonical_stat("Hits O/U") == "Hits"
+    assert canonical_stat("Home Runs O/U") == "Home Runs"
+    assert canonical_stat("RBIs O/U") == "RBIs"
+    # Unknown DK labels pass through unchanged rather than erroring.
+    assert canonical_stat("Some New DK Market O/U") == "Some New DK Market O/U"
+
+
 def test_merge_dedups_identical_props():
     pp = [normalize_prop("Tarik Skubal", "Strikeouts", 6.5, "PrizePicks")]
     ud = [normalize_prop("Tarik Skubal", "Strikeouts", 6.5, "PrizePicks")]  # dup

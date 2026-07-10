@@ -30,6 +30,28 @@ STAT_ALIASES = {
     "doubles": "Doubles",
     "triples": "Triples",
     "singles": "Singles",
+    # DK sportscontent API marketType.name values (the browser fetcher), all
+    # shaped "<Stat> O/U". Unknown DK labels still pass through unchanged.
+    "strikeouts thrown o/u": "Strikeouts",
+    "total bases o/u": "Total Bases",
+    "hits o/u": "Hits",
+    "home runs o/u": "Home Runs",
+    "rbis o/u": "RBIs",
+    "runs o/u": "Runs",
+    "walks o/u": "Batter Walks",
+    "singles o/u": "Singles",
+    "doubles o/u": "Doubles",
+    "pitching outs o/u": "Pitching Outs",
+    "hits+runs+rbis o/u": "Hits+Runs+RBIs",
+    "hits + runs + rbis o/u": "Hits+Runs+RBIs",
+    # Confirmed against a LIVE DK MLB slate (2026-07-10): DK's real labels for
+    # these carry qualifiers the guessed "<stat> o/u" forms above missed, so they
+    # were passing through raw and never joining the DFS/consensus keys.
+    "walks (batter) o/u": "Batter Walks",
+    "walks allowed o/u": "Walks Allowed",
+    "stolen bases o/u": "Stolen Bases",
+    "earned runs allowed o/u": "Earned Runs Allowed",
+    "hits allowed o/u": "Hits Allowed",
 }
 
 
