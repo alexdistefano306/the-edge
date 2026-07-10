@@ -1,0 +1,43 @@
+name: backtest
+
+# Manual one-shot (rerunnable): grade the model's archived closing leans against
+# real box scores and COMMIT the report to docs/backtests/. Runs in CI because the
+# Blob token and a clean TLS path to statsapi live here.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: edge-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Run the backtest
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: python -m edge.backtest_run_cli
+
+      - name: Commit the report
+        run: |
+          git config user.name "edge-backtest"
+          git config user.email "actions@github.com"
+          git add docs/backtests/
+          git diff --cached --quiet || git commit -m "docs(backtest): model backtest report"
+          git push
