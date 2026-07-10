@@ -37,9 +37,16 @@ const snapshot = {
     book: p.book,
     lean: p.projection ? p.projection.lean : null,
     prob_over: p.projection ? p.projection.prob_over : null,
-    // Focus props carry their numeric factors — the raw material for future
-    // predictor analysis (learning loop). Non-focus entries stay slim.
-    ...(p.in_focus ? { mu: p.projection ? p.projection.mu : null, inputs: p.inputs } : {}),
+    // learning-layer feature capture: nullable model inputs for every rated prop,
+    // so the training dataset isn't limited to focus props going forward.
+    mu: p.projection ? (p.projection.mu ?? null) : null,
+    features: p.projectable && p.inputs ? {
+      platoon_mult: p.inputs.platoon_mult ?? null,
+      expected_pa: p.inputs.expected_pa ?? null,
+      park_factor: p.inputs.park_factor ?? null,
+      opp_pitcher_factor: p.inputs.opp_pitcher_factor ?? null,
+      opp_k_factor: p.inputs.opp_k_factor ?? null,
+    } : null,
   })),
 };
 const arc = await put(`lines/${stamp}.json`, JSON.stringify(snapshot), {
