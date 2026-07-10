@@ -1,6 +1,6 @@
 ---
 name: The Edge
-version: "3.2.0"
+version: "3.3.0"
 description: >
   AI-first sports reasoning system for NBA, NHL, and MLB player props.
   Reasons BLIND over a line-withheld focus list exported from the dashboard, reveals the
@@ -22,12 +22,12 @@ tags:
   - NHL
   - MLB
   - sharp betting
-last_updated: July 2026 (v3.2 — matchup ingestors)
+last_updated: July 2026 (v3.3 — scorecard + calibrated anchor + decision logging)
 predecessor: The Edge v2.1
 ---
 
 # THE EDGE
-## AI Sports Reasoning System | v3.2
+## AI Sports Reasoning System | v3.3
 ### Reasoning-first, blind over the dashboard focus list; line revealed at the verdict
 
 ---
@@ -622,6 +622,8 @@ The Edge operates through three primary workflows within Cowork. All workflows u
 
 The user pastes tonight's **focus list** exported from the dashboard ("Export focus"). It is a JSON array, one object per prop, with the **book line deliberately withheld** so The Edge reasons to its own number without anchoring. Do not ask for or infer the line during Steps 1–5.
 
+*"The export is now an envelope `{scorecard, props}`. **Step 0.5 — read `scorecard` first:** it is your own graded record (hit rate and CLV by confidence, edge type, key factor, prop type, model agreement, plus working/not-working lines). Adjust your PRIORS accordingly — lean into what's working, demand more evidence where you've been losing — but never let it override tonight's blind read; it tunes weights, not conclusions. When it changes a call, say so. If it says 'insufficient sample', proceed unchanged."*
+
 Expected input (one object per prop; `line` is absent by design):
 ```json
 [
@@ -657,7 +659,7 @@ Process:
 3. Pass each prop through Steps 1–5 **blind** (no book line).
 4. **Line Reveal** (see the LINE REVEAL section between Step 5 and Step 6): obtain the book line for each prop, then run Step 6.
 5. Output pick cards and the summary table.
-6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.2**, and the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection — see the logging contract; ALL FOUR ARE REQUIRED ON EVERY PICK, including NO BETs).
+6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.3**, and the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection — see the logging contract; ALL FOUR ARE REQUIRED ON EVERY PICK, including NO BETs).
 
 ### Workflow 2: Full-Slate Scan
 
@@ -736,13 +738,16 @@ Every pick — BET or NO BET — must be logged to Airtable immediately after th
 | Bet Status | `fldJvnz0IxZw4fE7a` | singleSelect | **STRONG BET / BET / NO BET** — required; drives whether the Builder offers the leg for a slip. |
 | Edge Score | `fldFJLbMxCeET5hBe` | number | Composite edge score (2 decimal) |
 | Odds | `fld8X5F7O5Rqjppdj` | number | American odds (e.g. -110) |
-| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.2" from this version forward |
+| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.3" from this version forward |
 | Actual Value | `fld4zIzp9NKBzmglV` | number | Filled in when grading |
 | Notes | `fldRdTIPCn18KxXzU` | multilineText | Primary reason + key factors (1-2 sentences) |
 | Edge Type | (by name) | singleSelect | REQUIRED. The primary edge bucket from Step 5: Structural / Situational / Statistical / Market / Other. |
 | Key Factors | (by name) | multipleSelects | REQUIRED. 2–4 tags, ONLY from this fixed vocabulary (never invent new tags): `platoon`, `park`, `weather`, `opp-pitcher`, `opp-lineup-k`, `recent-form`, `lineup-spot`, `rest-workload`, `bullpen`, `market-signal`, `injury-news`, `umpire`. |
 | Reasoning | (by name) | multilineText | REQUIRED. The pick's full reasoning card VERBATIM — projection logic, factors weighed, what was dismissed, risk flags. This is the post-mortem record; do not summarize. |
 | Blind Projection | (by name) | number | REQUIRED. Your frozen Step-1 numeric projection of the stat, recorded EXACTLY as it stood BEFORE the line reveal (e.g. 7.2). Never adjust it after seeing the line. |
+| Reveal Delta | `fldbMOKeepsbcluAk` | number | REQUIRED. Revealed line − your Blind Projection (signed; e.g. line 6.5 − projection 7.2 = −0.7). |
+| Model Agreement | `fldcIRj3sWsmNMomD` | singleSelect | REQUIRED. `agrees` / `disagrees` / `no_model` — your final direction vs the packet's model lean (revealed at Line Reveal); `no_model` when the packet carried no lean. |
+| Data Gaps Hit | `fldv513crspmhZHJN` | singleLineText | REQUIRED. Comma-joined DATA GAP tags for this pick (empty string if none). |
 | Model P(over) | (by name) | number | NEVER write — backfilled nightly by the CLV job. |
 | Baseline Lean | (by name) | singleSelect | NEVER write — backfilled nightly by the CLV job. |
 
@@ -813,6 +818,8 @@ Model versioning rule: Every time this document is updated, all picks from that 
 
 ## VERSION HISTORY
 
+v3.3 — scorecard priors + calibrated anchor + decision logging: the focus export is now an envelope `{scorecard, props}`. The `scorecard` is The Edge's own graded record (hit rate and CLV by confidence, edge type, key factor, prop type, and model agreement, plus working/not-working lines), read at **Step 0.5** to tune PRIORS — lean into what's working, demand more evidence where you've been losing — without ever overriding tonight's blind read. Focus RANKING now runs on a learned calibrated probability (`cal_p`, champion/challenger gated); `cal_p` is line-derived and stays OUT of the packet entirely — the blind view the skill ingests remains `{mu, variance_class}` — so the only contract change from calibration is knowing the focus list is now calibrated-ranked. Logging gains three REQUIRED fields on every pick (including NO BETs): Reveal Delta (`fldbMOKeepsbcluAk`, revealed line − Blind Projection), Model Agreement (`fldcIRj3sWsmNMomD`, `agrees`/`disagrees`/`no_model` vs the packet's model lean), and Data Gaps Hit (`fldv513crspmhZHJN`, comma-joined tags). Model Version = v3.3.
+
 v3.2 — matchup ingestors: the focus packet now carries a `matchup` block (platoon vs starter hand, posted lineup slot, rest/workload, opposing bullpen). Platoon and lineup-slot expected PA are already applied inside the model's projection (`inputs.platoon_mult`, `inputs.expected_pa`) — reason over them without double-counting. Umpire and injury-news stay self-sourced with explicit DATA GAPs. Model Version = v3.2.
 
 v3.1 — structured provenance: every pick now logs Edge Type (primary bucket), Key Factors (2–4 tags from a fixed 12-item vocabulary), the full Reasoning card verbatim, and the frozen pre-reveal Blind Projection. All four are REQUIRED on every logged pick including NO BETs — the learning loop's Eval tab slices results by these fields and tracks logging completeness, so a skipped field is a visible defect. Model P(over) and Baseline Lean are backfilled nightly by the pipeline; never write them. Model Version = v3.1.
@@ -833,5 +840,5 @@ Initial release. Reasoning-first architecture replaces formula-based projection.
 
 ---
 
-*The Edge | v3.2 | July 2026*
-*v3.2 reasons blind, reveals the line at the verdict, and logs its full reasoning for the learning loop*
+*The Edge | v3.3 | July 2026*
+*v3.3 reasons blind, reveals the line at the verdict, and logs its full reasoning for the learning loop*
