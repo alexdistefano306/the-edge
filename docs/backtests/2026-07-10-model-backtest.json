@@ -1,0 +1,107 @@
+{
+ "caveats": [
+  "Graded vs CLOSING snapshot lines, not pick-time lines.",
+  "Props pulled early (scratches) grade only if the player appears in a final boxscore.",
+  "Name-keyed join; name_misses in the report counts rows dropped by name variants.",
+  "Buckets under n=30 are noise \u2014 read the [small] tags."
+ ],
+ "dates": {
+  "first": "2026-06-23",
+  "last": "2026-07-09",
+  "n": 17
+ },
+ "sample": 50703,
+ "graded": 7462,
+ "pushes": 10,
+ "name_misses": 872,
+ "skipped": 42369,
+ "lean": {
+  "n": 5576,
+  "correct": 2972,
+  "accuracy": 0.5329985652797704,
+  "over": {
+   "n": 4202,
+   "accuracy": 0.5009519276534984
+  },
+  "under": {
+   "n": 1374,
+   "accuracy": 0.631004366812227
+  }
+ },
+ "buckets": [
+  {
+   "lo": 0.0,
+   "hi": 0.3,
+   "n": 294,
+   "over_rate": 0.30952380952380953
+  },
+  {
+   "lo": 0.3,
+   "hi": 0.35,
+   "n": 260,
+   "over_rate": 0.35
+  },
+  {
+   "lo": 0.35,
+   "hi": 0.4,
+   "n": 337,
+   "over_rate": 0.34124629080118696
+  },
+  {
+   "lo": 0.4,
+   "hi": 0.45,
+   "n": 483,
+   "over_rate": 0.43478260869565216
+  },
+  {
+   "lo": 0.45,
+   "hi": 0.5,
+   "n": 788,
+   "over_rate": 0.40482233502538073
+  },
+  {
+   "lo": 0.5,
+   "hi": 0.55,
+   "n": 1088,
+   "over_rate": 0.47518382352941174
+  },
+  {
+   "lo": 0.55,
+   "hi": 0.6,
+   "n": 1463,
+   "over_rate": 0.4969241285030759
+  },
+  {
+   "lo": 0.6,
+   "hi": 0.65,
+   "n": 1282,
+   "over_rate": 0.4968798751950078
+  },
+  {
+   "lo": 0.65,
+   "hi": 0.7,
+   "n": 806,
+   "over_rate": 0.5359801488833746
+  },
+  {
+   "lo": 0.7,
+   "hi": 1.01,
+   "n": 651,
+   "over_rate": 0.47465437788018433
+  }
+ ],
+ "by_prop_type": {
+  "Hits": {
+   "n": 3425,
+   "lean_accuracy": 0.5608759124087591
+  },
+  "Strikeouts": {
+   "n": 283,
+   "lean_accuracy": 0.5265017667844523
+  },
+  "Total Bases": {
+   "n": 1868,
+   "lean_accuracy": 0.4828693790149893
+  }
+ }
+}
