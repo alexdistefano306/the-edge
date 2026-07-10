@@ -239,3 +239,19 @@ def test_skipped_entry_matchup_none():
     entry = build_board_entry({"player": "A", "prop_type": "Hits", "line": 1.5,
                                "platform": "PrizePicks"}, {"skip_reason": "not_projectable"})
     assert entry["matchup"] is None
+
+
+def test_ranking_prefers_cal_p_when_present():
+    # raw prob says extreme (0.95) but cal_p says coin flip -> a modest cal_p prop outranks it
+    def mk(player, prob, cal):
+        return {"player": player, "prop_type": "Hits", "line": 1.5, "platform": "PrizePicks",
+                "platforms": ["PrizePicks"], "team": "DET",
+                "_proj": {"mu": 1.0, "prob_over": prob, "cal_p": cal, "variance_class": "stable"}}
+    def enrich(prop):
+        return {"projection": dict(prop["_proj"]), "inputs": {}, "recent_form": None,
+                "splits": None, "opponent_context": None, "conditions": None,
+                "data_gaps": [], "matchup": None}
+    entries = build_board([mk("A", 0.95, 0.51), mk("B", 0.62, 0.62)], enrich, top_n=1)
+    by = {e["player"]: e for e in entries}
+    assert by["B"]["rank"] == 1 and by["B"]["in_focus"]
+    assert by["A"]["edge"]["my_p"] == 0.95          # displayed edge still raw

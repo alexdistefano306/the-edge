@@ -6,7 +6,7 @@ const P = (over: number | null, extra: Partial<Prop>): Prop => ({
   id: extra.id ?? "x", player: extra.player ?? "P", player_id: 1, team: extra.team ?? "NYY",
   opponent: "BOS", venue: null, prop_type: extra.prop_type ?? "Hits", line: 1.5, book: extra.book ?? "UD",
   projectable: over != null, in_focus: false, rank: extra.rank ?? null, prerank_score: null,
-  projection: over == null ? null : { mu: 1, prob_over: over, variance_class: "stable", lean: "OVER" },
+  projection: over == null ? null : { mu: 1, prob_over: over, variance_class: "stable", lean: "OVER", cal_p: null },
   inputs: null, recent_form: null, splits: null, opponent_context: null, conditions: null,
   matchup: null, line_history: [], data_gaps: [], skip_reason: over == null ? "no_projector" : null,
 });

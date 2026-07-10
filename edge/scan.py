@@ -14,6 +14,8 @@ import os
 import sys
 from datetime import datetime, timezone
 
+import requests
+
 from edge.data import prizepicks, underdog
 from edge.data.mlb import (
     fetch_player_id, fetch_pitcher_gamelog, fetch_hitter_gamelog,
@@ -64,11 +66,12 @@ def collect_props():
     return merge_boards(*boards)
 
 
-def make_enricher(season=SEASON):
+def make_enricher(season=SEASON, cal_weights=None):
     """Return enrich(prop): fetch the player's log once, project (opponent- and
     weather-aware), and enrich. Returns the projectable dict or {'skip_reason': ...}.
     Opponent/weather lookups are cached and fail soft — a miss leaves the matchup
-    factor neutral (1.0) and records a data gap rather than breaking the run."""
+    factor neutral (1.0) and records a data gap rather than breaking the run.
+    `cal_weights` (learned calibration, or None) attaches cal_p to each projection."""
     id_cache, team_id_cache, team_hit_cache, baa_cache, weather_cache = {}, {}, {}, {}, {}
     platoon_cache, hand_cache, lineup_cache, sides_cache, relief_cache = {}, {}, {}, {}, {}
     sched = {"loaded": False, "by_team": {}}
@@ -341,6 +344,10 @@ def make_enricher(season=SEASON):
             if projection is None:
                 return {"skip_reason": "no_projector"}
 
+            # Calibrated P(over): the ranking brain (fail-soft to None). Raw prob_over
+            # is left untouched — it stays the model's displayed statement.
+            apply_calibration(projection, prop_type, cal_weights)
+
             weather = _weather(team_info.get("game_pk"))
             if not weather:
                 gaps.append("weather")
@@ -368,7 +375,8 @@ def main(top_n=15, publish=False):
     props = dedupe_props(boards)
     print(f"merged + deduped: {len(props)} props")
 
-    entries = build_board(props, make_enricher(), top_n=top_n)
+    cal_weights = load_calibration()          # once per run; None => rank on raw prob_over
+    entries = build_board(props, make_enricher(cal_weights=cal_weights), top_n=top_n)
     counts = {"merged_deduped": len(props),
               "projectable": sum(1 for e in entries if e["projectable"]),
               "in_focus": sum(1 for e in entries if e["in_focus"])}
@@ -417,6 +425,45 @@ def _blind_recent_form(rf):
                   for g in rf.get("games", [])],
         "sample": rf.get("sample"), "l5_avg": rf.get("l5_avg"), "l15_avg": rf.get("l15_avg"),
     }
+
+
+def apply_calibration(proj, prop_type, weights):
+    """Attach the learned calibrated probability (or None, fail-soft). Raw prob_over
+    stays untouched — cal_p is the ranking brain, raw remains the model's statement."""
+    if weights is None:
+        proj["cal_p"] = None
+        return proj
+    from edge.calibrator import predict
+    row = {"prob_over": proj["prob_over"], "prop_type": prop_type,
+           "lean": _lean_for_cal(proj["prob_over"])}
+    proj["cal_p"] = round(predict(weights, row), 4)
+    return proj
+
+
+def _lean_for_cal(prob_over):
+    # Mirrors edge.board._lean exactly (>=0.55 OVER, <=0.45 UNDER, else "lean"); the
+    # calibrator's featurize only flags "OVER", so this stays byte-aligned with display.
+    if prob_over >= 0.55:
+        return "OVER"
+    if prob_over <= 0.45:
+        return "UNDER"
+    return "lean"
+
+
+def load_calibration():
+    """ml/calibration.json weights, or None (missing env, fetch failure, bad shape).
+    Fetched once per run; NEVER a crash path — any failure prints and returns None."""
+    url = os.environ.get("ML_CALIBRATION_URL")
+    if not url:
+        return None
+    try:
+        r = requests.get(url, timeout=30)
+        r.raise_for_status()
+        w = r.json().get("weights")
+        return w if isinstance(w, list) and len(w) == 6 else None
+    except Exception as e:
+        print(f"calibration unavailable ({e}); ranking on raw prob_over")
+        return None
 
 
 def hitter_platoon(platoon, opp_hand, rate_key, base_rate):
