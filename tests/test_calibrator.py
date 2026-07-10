@@ -68,3 +68,15 @@ def test_gate_respects_champion():
     champ = gate(tr, ho)["weights"]
     again = gate(tr, ho, champion_weights=champ)   # identical challenger can't beat champ by margin
     assert again["ship"] is False
+
+
+def test_gate_never_ships_from_empty_train():
+    # Exactly 3 distinct dates with default holdout_dates=3 -> everything falls
+    # into holdout, train_rows is empty. Badly miscalibrated outcomes would
+    # otherwise make raw loss high enough that a zero-weight (0.5 flat) model
+    # could look like it "beats" raw and ship -- that must never happen.
+    rows = [_row(0.65, outcome="under", date=d)
+            for d in ("2026-07-01", "2026-07-02", "2026-07-03") for _ in range(30)]
+    tr, ho = split_holdout(rows)
+    assert tr == []
+    assert gate(tr, ho)["ship"] is False

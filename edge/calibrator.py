@@ -3,7 +3,12 @@
 measured structured miscalibration — global over-bias, tail overconfidence, and
 per-prop differences — exactly the shape a logistic recalibration corrects.
 Deterministic: fixed epochs/learning rate, zero randomness. The gate() NEVER ships
-a model that fails to beat raw prob_over (and any sitting champion) on holdout."""
+a model that fails to beat raw prob_over (and any sitting champion) on holdout.
+
+Caller contract: callers must exclude `outcome == "push"` rows and rows with a
+null `prob_over` before calling `train`/`log_loss`/`gate` — a push would
+silently become label 0.0 (treated as "under"), and a null `prob_over` raises
+in `featurize`."""
 import math
 
 EPS = 1e-4
@@ -76,6 +81,10 @@ def split_holdout(rows, holdout_dates=3):
 
 
 def gate(train_rows, holdout_rows, champion_weights=None, min_gain=0.001):
+    """Train a challenger on train_rows and decide whether it may replace the
+    champion. NOTE: the returned "weights" are always the challenger's,
+    regardless of "ship" — callers must check ship before persisting them.
+    """
     weights = train(train_rows)
     losses = {"raw": log_loss(holdout_rows, lambda r: r["prob_over"]),
               "challenger": log_loss(holdout_rows, lambda r: predict(weights, r))}
@@ -83,4 +92,6 @@ def gate(train_rows, holdout_rows, champion_weights=None, min_gain=0.001):
         losses["champion"] = log_loss(holdout_rows, lambda r: predict(champion_weights, r))
     ship = losses["challenger"] < losses["raw"] - min_gain and (
         champion_weights is None or losses["challenger"] < losses["champion"] - min_gain)
+    if not train_rows:
+        ship = False  # zero-information constant (0.5-flat) model must never ship
     return {"ship": ship, "weights": weights, "losses": losses}
