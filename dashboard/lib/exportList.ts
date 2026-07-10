@@ -17,11 +17,23 @@ function blindRecentForm(rf: RecentForm | null) {
   };
 }
 
-/** Build the reasoning list for the v3.0 skill. Lines are WITHHELD by default so the
+/** The v3.3 packet envelope: the skill's scorecard rides at the top so every paste
+ *  opens with its own track record, followed by the reasoning props. */
+export interface ExportEnvelope {
+  scorecard: Record<string, unknown> | null;
+  props: Record<string, unknown>[];
+}
+
+/** Build the export packet for the v3.x skill. Lines are WITHHELD by default so the
  *  skill reasons blind (Step-0 methodology) — including every line-DERIVED field.
- *  includeLines is an explicit opt-in that ships the full payload. */
-export function buildExport(props: Prop[], includeLines = false): Record<string, unknown>[] {
-  return props
+ *  includeLines is an explicit opt-in that ships the full payload. The scorecard is
+ *  passed through verbatim (skill owns its schema) and is null when absent. */
+export function buildExport(
+  props: Prop[],
+  includeLines = false,
+  scorecard: Record<string, unknown> | null = null,
+): ExportEnvelope {
+  const mapped = props
     .filter((p) => p.projectable)
     .map((p) => {
       const item: Record<string, unknown> = {
@@ -39,4 +51,5 @@ export function buildExport(props: Prop[], includeLines = false): Record<string,
       if (includeLines) item.line = p.line;
       return item;
     });
+  return { scorecard, props: mapped };
 }

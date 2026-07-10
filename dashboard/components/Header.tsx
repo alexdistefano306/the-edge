@@ -3,8 +3,8 @@ import { useRouter } from "next/navigation";
 import type { Board } from "@/lib/types";
 import { ExportButton } from "./ExportButton";
 
-export function Header({ board, exportProps, live }:
-  { board: Board; exportProps: Board["props"]; live: boolean }) {
+export function Header({ board, exportProps, live, scorecard = null }:
+  { board: Board; exportProps: Board["props"]; live: boolean; scorecard?: Record<string, unknown> | null }) {
   const router = useRouter();
   // Pin locale + timezone so the server (UTC) and the client (browser TZ) render the
   // same string — otherwise toLocaleString() differs across the two and React throws a
@@ -31,7 +31,7 @@ export function Header({ board, exportProps, live }:
         <button onClick={() => router.refresh()} className="rounded-md border border-line px-3 py-1.5 text-sm text-zinc-200 hover:bg-panel">
           Refresh
         </button>
-        <ExportButton props={exportProps} />
+        <ExportButton props={exportProps} scorecard={scorecard} />
       </div>
     </header>
   );

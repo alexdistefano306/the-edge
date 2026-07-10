@@ -3,13 +3,14 @@ import { useState } from "react";
 import type { Prop } from "@/lib/types";
 import { buildExport } from "@/lib/exportList";
 
-export function ExportButton({ props }: { props: Prop[] }) {
+export function ExportButton({ props, scorecard = null }:
+  { props: Prop[]; scorecard?: Record<string, unknown> | null }) {
   const [includeLines, setIncludeLines] = useState(false);
   const [msg, setMsg] = useState("");
   const rated = props.filter((p) => p.projectable);
 
   async function onExport() {
-    const data = JSON.stringify(buildExport(props, includeLines), null, 2);
+    const data = JSON.stringify(buildExport(props, includeLines, scorecard), null, 2);
     try {
       await navigator.clipboard.writeText(data);
       setMsg(`Copied ${rated.length} props${includeLines ? "" : " · lines withheld"}`);

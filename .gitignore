@@ -19,6 +19,7 @@ board.json
 ev_board.json
 training.sqlite
 calibration.json
+scorecard.json
 # Feed 3 local artifacts, anchored to repo root so they don't shadow
 # dashboard/app/api/live/ (an unanchored `live/` matches that route dir too).
 /live_board.json
