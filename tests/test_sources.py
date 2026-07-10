@@ -1,4 +1,14 @@
-from edge.sources import normalize_prop, merge_boards, lines_by_player_stat, dedupe_props
+from edge.sources import (normalize_prop, merge_boards, lines_by_player_stat,
+                          dedupe_props, canonical_stat)
+
+
+def test_canonical_stat_maps_pinnacle_vocabulary():
+    # Pinnacle's MLB labels differ from the DFS boards' on two stats; both must
+    # land on the canonical names or their props never join the consensus.
+    assert canonical_stat("Total Strikeouts") == "Strikeouts"
+    assert canonical_stat("Earned Runs") == "Earned Runs Allowed"
+    assert canonical_stat("Pitching Outs") == "Pitching Outs"
+    assert canonical_stat("Total Bases") == "Total Bases"
 
 
 def test_merge_dedups_identical_props():

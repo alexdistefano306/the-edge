@@ -14,7 +14,10 @@ MLB_LEAGUE = 246
 GUEST_KEY = "CmX2KcMrXuFmNg6YFbmTxE0y9CIrOi0R"
 HEADERS = {"X-API-Key": GUEST_KEY, "User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 TIMEOUT = 25
+# Live descriptions read 'Player (Stat)(must start)' — the trailing settlement
+# qualifier must be stripped first or the greedy split grabs it as the stat.
 DESC_RE = re.compile(r"^(.*)\(([^)]+)\)\s*$")
+QUALIFIER_RE = re.compile(r"\(\s*must start\s*\)\s*$", re.IGNORECASE)
 
 
 def parse_pinnacle_props(matchups_json, markets_json):
@@ -29,7 +32,7 @@ def parse_pinnacle_props(matchups_json, markets_json):
         sp = mu.get("special") or {}
         if sp.get("category") != "Player Props":
             continue
-        match = DESC_RE.match(str(sp.get("description", "")))
+        match = DESC_RE.match(QUALIFIER_RE.sub("", str(sp.get("description", ""))).strip())
         if not match:
             continue
         player, stat = match.group(1).strip(), canonical_stat(match.group(2))

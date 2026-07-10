@@ -5,10 +5,12 @@ from collections import defaultdict
 
 # Board stat names -> canonical prop type used across the engine (intake variance,
 # live.classify_prop, grade_run_cli.STAT_MAP). Built from the real PrizePicks +
-# Underdog MLB vocabularies.
+# Underdog + Pinnacle MLB vocabularies.
 STAT_ALIASES = {
     "pitcher strikeouts": "Strikeouts",
     "strikeouts": "Strikeouts",            # Underdog pitcher Ks
+    "total strikeouts": "Strikeouts",      # Pinnacle pitcher Ks
+    "earned runs": "Earned Runs Allowed",  # Pinnacle
     "hitter strikeouts": "Hitter Strikeouts",
     "pitching outs": "Pitching Outs",
     "walks allowed": "Walks Allowed",
