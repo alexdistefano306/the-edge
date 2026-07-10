@@ -38,7 +38,22 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _trust_os_store():
+    """Route Python TLS through the OS cert store so AV HTTPS-scanning (e.g. Avast's
+    Web Shield, which MITMs sportsbook domains with its own root) doesn't SSL-block
+    the book fetchers. No-op on machines without such a proxy; best-effort so a
+    missing truststore never stops the run. Injected explicitly here (rather than
+    relying on DK's fetcher doing it internally) so Pinnacle/FanDuel/PrizePicks/
+    Underdog get the patched SSL context even if DK's pull is skipped or reordered."""
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:
+        pass
+
+
 def main():
+    _trust_os_store()
     dk_rows, dk_health = _pull("dk", fetch_dk_props_browser)
     pin_rows, pin_health = _pull("pinnacle", fetch_pinnacle_props)
     fd_rows, fd_health = _pull("fanduel", fetch_fd_props)

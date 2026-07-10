@@ -24,3 +24,10 @@ scorecard.json
 # dashboard/app/api/live/ (an unanchored `live/` matches that route dir too).
 /live_board.json
 /live/
+
+# Local automation: repo-root @vercel/blob install for scripts/run-ev-local.ps1
+# (mirrors CI's ephemeral `npm i @vercel/blob --no-save`, but persisted here so the
+# hourly Scheduled Task doesn't hit npm registry every run). Never commit these.
+/node_modules/
+/package-lock.json
+/package.json
