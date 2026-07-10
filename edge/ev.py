@@ -95,6 +95,13 @@ def ev_rows(dfs_props, market):
     return rows, unmatched
 
 
+def match_failure(rows, market, dfs_props):
+    """True when both sides delivered data but the join produced nothing — the
+    signature of key drift (player/stat naming changed at a source), never a
+    legitimately quiet slate. Callers should fail loudly, not publish quietly."""
+    return bool(market and dfs_props and not rows)
+
+
 def ev_envelope(rows, unmatched, sources, generated_at):
     """Top-level ev_board.json document. generated_at injected for purity."""
     return {"schema_version": 1, "generated_at": generated_at,

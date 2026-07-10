@@ -1,6 +1,10 @@
 """FanDuel public web API (Betfair stack; read-only, personal use). FD is the
 sharpest US retail prop trader — high-value consensus input. Pure parser + thin
-fetcher; blocked/rotated-key responses ship the source dead, never fatal."""
+fetcher; blocked/rotated-key responses ship the source dead, never fatal.
+
+The default event page carries game markets only — O/U player props live on the
+pitcher-props tab ('Player - Strikeouts' etc.). The batter tab is one-sided
+'To Record 2+ Hits' milestone markets: no Over/Under pair, so nothing to devig."""
 import requests
 
 from edge.sources import canonical_stat
@@ -61,7 +65,8 @@ def fetch_fd_props():
     event_ids = sorted({int(e) for e in ((body.get("attachments") or {}).get("events") or {})})
     rows = []
     for eid in event_ids:
-        r = requests.get(f"{BASE}/event-page", params={"eventId": eid, "_ak": PUBLIC_AK},
+        r = requests.get(f"{BASE}/event-page",
+                         params={"eventId": eid, "tab": "pitcher-props", "_ak": PUBLIC_AK},
                          headers=HEADERS, timeout=TIMEOUT)
         r.raise_for_status()
         rows.extend(parse_fd_props(r.json()))

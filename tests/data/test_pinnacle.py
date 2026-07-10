@@ -1,8 +1,12 @@
 from edge.data.pinnacle import parse_pinnacle_props
 
+# Real live format: the stat parenthetical is followed by a '(must start)'
+# settlement qualifier. Parsing the qualifier as the stat was the bug that
+# shipped an empty ev_board on every run from 2026-07-08 to 2026-07-10.
 MATCHUPS = [
     {"id": 111, "type": "special",
-     "special": {"category": "Player Props", "description": "Kevin Gausman (Strikeouts)"},
+     "special": {"category": "Player Props",
+                 "description": "Kevin Gausman (Total Strikeouts)(must start)"},
      "participants": [{"id": 1, "name": "Over"}, {"id": 2, "name": "Under"}]},
     {"id": 222, "type": "matchup"},   # a game, not a prop -> ignored
 ]
@@ -27,3 +31,13 @@ def test_parse_pinnacle_skips_props_without_prices_or_bad_description():
           "special": {"category": "Player Props", "description": "no parens here"},
           "participants": [{"id": 1, "name": "Over"}]}], [])
     assert rows == []
+
+
+def test_parse_pinnacle_handles_description_without_qualifier():
+    mus = [{"id": 111, "type": "special",
+            "special": {"category": "Player Props",
+                        "description": "Kevin Gausman (Strikeouts)"},
+            "participants": [{"id": 1, "name": "Over"}, {"id": 2, "name": "Under"}]}]
+    rows = parse_pinnacle_props(mus, MARKETS)
+    assert rows[0]["player"] == "Kevin Gausman"
+    assert rows[0]["prop_type"] == "Strikeouts"

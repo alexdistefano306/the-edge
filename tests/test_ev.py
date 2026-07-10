@@ -1,4 +1,4 @@
-from edge.ev import devig_pair, consensus, ev_rows, ev_envelope
+from edge.ev import devig_pair, consensus, ev_rows, ev_envelope, match_failure
 
 BOOK_ROWS = [
     {"book": "dk", "player": "Kevin Gausman", "prop_type": "Strikeouts", "line": 6.5,
@@ -70,6 +70,15 @@ def test_ev_rows_counts_unmatched_players():
           "platforms": ["PrizePicks"], "odds_by_platform": {"PrizePicks": None}}],
         consensus(BOOK_ROWS))
     assert rows == [] and unmatched == 1
+
+
+def test_match_failure_flags_zero_join_only_when_both_sides_have_data():
+    market = consensus(BOOK_ROWS)
+    assert match_failure([], market, [_dfs()]) is True    # data on both sides, no join = bug
+    assert match_failure([], {}, [_dfs()]) is False       # books degraded, not a key bug
+    assert match_failure([], market, []) is False         # no DFS side, nothing to join
+    rows, _ = ev_rows([_dfs()], market)
+    assert match_failure(rows, market, [_dfs()]) is False
 
 
 def test_envelope_shape_and_sorting():

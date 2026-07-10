@@ -9,7 +9,7 @@ honestly. Designed to run in CI (ev.yml) or locally when CI IPs are blocked."""
 import json
 from datetime import datetime, timezone
 
-from edge.ev import consensus, ev_rows, ev_envelope
+from edge.ev import consensus, ev_rows, ev_envelope, match_failure
 from edge.data.dk import fetch_dk_props
 from edge.data.pinnacle import fetch_pinnacle_props
 from edge.data.fanduel import fetch_fd_props
@@ -51,6 +51,12 @@ def main():
     edged = [r for r in rows if r.get("line_match")]
     print(f"ev_board: {len(edged)} edged rows ({len(rows)} total), {unmatched} unmatched, "
           f"books: dk={dk_health['ok']} pinnacle={pin_health['ok']} fanduel={fd_health['ok']}")
+    # Books and DFS both returned data but zero rows joined -> key drift, not a quiet
+    # slate. Fail the run (after writing the board) so CI goes red instead of quietly
+    # publishing an empty board — the pre-2026-07-10 failure mode.
+    if match_failure(rows, market, dfs):
+        raise SystemExit("ev_board: MATCH FAILURE — book and DFS keys no longer join; "
+                         "check source naming (player/stat) drift")
 
 
 if __name__ == "__main__":
