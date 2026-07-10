@@ -31,8 +31,16 @@ PROVENANCE_FIELDS = [
      "options": {"choices": [{"name": "Over"}, {"name": "Under"}]}},
 ]
 
+# Skill decision-data (learning-loop PR-3): structured decision fields the skill logs per pick.
+DECISION_FIELDS = [
+    {"name": "Reveal Delta", "type": "number", "options": {"precision": 2}},
+    {"name": "Model Agreement", "type": "singleSelect",
+     "options": {"choices": [{"name": "agrees"}, {"name": "disagrees"}, {"name": "no_model"}]}},
+    {"name": "Data Gaps Hit", "type": "singleLineText"},
+]
 
-def ensure_clv_fields(api_key, base_id, table_id, http=requests):
+
+def _ensure(api_key, base_id, table_id, specs, http=requests):
     headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
     r = http.get(f"https://api.airtable.com/v0/meta/bases/{base_id}/tables",
                  headers=headers, timeout=30)
@@ -48,7 +56,7 @@ def ensure_clv_fields(api_key, base_id, table_id, http=requests):
         raise RuntimeError(f"table {table_id} not found in base {base_id}")
     existing = {f["name"] for f in table.get("fields", [])}
     created = []
-    for spec in CLV_FIELDS + PROVENANCE_FIELDS:
+    for spec in specs:
         if spec["name"] in existing:
             continue
         resp = http.post(f"https://api.airtable.com/v0/meta/bases/{base_id}/tables/{table_id}/fields",
@@ -57,3 +65,11 @@ def ensure_clv_fields(api_key, base_id, table_id, http=requests):
             raise RuntimeError(f"field create failed ({resp.status_code}): {spec['name']}")
         created.append(spec["name"])
     return created
+
+
+def ensure_clv_fields(api_key, base_id, table_id, http=requests):
+    return _ensure(api_key, base_id, table_id, CLV_FIELDS + PROVENANCE_FIELDS, http)
+
+
+def ensure_decision_fields(api_key, base_id, table_id, http=requests):
+    return _ensure(api_key, base_id, table_id, DECISION_FIELDS, http)

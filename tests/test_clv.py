@@ -214,3 +214,19 @@ def test_ensure_creates_missing_provenance_fields_too():
     created = ensure_clv_fields("key", "appZnLemex9T5mqfj", "tblOW46BXyD7XyNlF", http=http)
     assert created == ["Edge Type", "Key Factors", "Reasoning",
                        "Blind Projection", "Model P(over)", "Baseline Lean"]
+
+
+from edge.clv_fields import ensure_decision_fields
+
+
+def test_decision_fields_created_when_missing():
+    http = FakeHttp(existing_fields=["Player", "Reveal Delta"])
+    created = ensure_decision_fields("k", "appZnLemex9T5mqfj", "tblOW46BXyD7XyNlF", http=http)
+    assert created == ["Model Agreement", "Data Gaps Hit"]
+    ma = next(p for p in http.posted if p["name"] == "Model Agreement")
+    assert [c["name"] for c in ma["options"]["choices"]] == ["agrees", "disagrees", "no_model"]
+
+
+def test_decision_fields_noop_when_all_exist():
+    http = FakeHttp(existing_fields=["Reveal Delta", "Model Agreement", "Data Gaps Hit"])
+    assert ensure_decision_fields("k", "b", "tblOW46BXyD7XyNlF", http=http) == []

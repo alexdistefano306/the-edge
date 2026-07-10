@@ -17,7 +17,7 @@ from edge.airtable import BASE_ID, TABLE_ID
 from edge.bets import BETS_TABLE_ID
 from edge.bets_fields import ensure_feed_field
 from edge.clv import snapshot_paths_for_dates, PicksClvClient, score_pending
-from edge.clv_fields import ensure_clv_fields
+from edge.clv_fields import ensure_clv_fields, ensure_decision_fields
 
 BLOB_LIST_URL = "https://blob.vercel-storage.com"
 
@@ -63,6 +63,10 @@ def main():
     created = ensure_clv_fields(api_key, base, table_id)
     if created:
         print(f"Provisioned Picks fields: {', '.join(created)}")
+
+    created_dec = ensure_decision_fields(api_key, base, table_id)
+    if created_dec:
+        print(f"Provisioned Picks fields: {', '.join(created_dec)}")
 
     created_feed = ensure_feed_field(api_key, base, os.environ.get("AIRTABLE_BETS_TABLE_ID", BETS_TABLE_ID))
     if created_feed:
