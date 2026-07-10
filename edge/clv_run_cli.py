@@ -6,9 +6,10 @@ Requires AIRTABLE_API_KEY + BLOB_READ_WRITE_TOKEN (and optionally AIRTABLE_BASE_
 AIRTABLE_PICKS_TABLE_ID). Looks back 3 ET days so a missed night self-heals; writes are
 fill-empty-only so re-runs are idempotent. Fails loudly (non-zero) on unexpected errors.
 Behind a TLS-intercepting proxy, set REQUESTS_CA_BUNDLE (see README)."""
+import json
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import requests
@@ -54,6 +55,21 @@ def open_picks_table():
     return Table(key, base, table)
 
 
+def _decision_field_ids(api_key, base_id, table_id, http=requests):
+    """The three decision-field IDs from the Picks schema, via the same Metadata API
+    read pattern as edge/clv_fields. A later task needs these IDs and the CI run log is
+    the only channel with API access, so the nightly job surfaces them. A field that
+    isn't present maps to None."""
+    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    r = http.get(f"https://api.airtable.com/v0/meta/bases/{base_id}/tables",
+                 headers=headers, timeout=30)
+    if r.status_code >= 300:
+        raise RuntimeError(f"schema read failed ({r.status_code})")
+    table = next((t for t in r.json().get("tables", []) if t.get("id") == table_id), None)
+    by_name = {f["name"]: f["id"] for f in (table or {}).get("fields", [])}
+    return {name: by_name.get(name) for name in ("Reveal Delta", "Model Agreement", "Data Gaps Hit")}
+
+
 def main():
     api_key = os.environ["AIRTABLE_API_KEY"]
     blob_token = os.environ["BLOB_READ_WRITE_TOKEN"]
@@ -67,6 +83,13 @@ def main():
     created_dec = ensure_decision_fields(api_key, base, table_id)
     if created_dec:
         print(f"Provisioned Picks fields: {', '.join(created_dec)}")
+
+    try:
+        ids = _decision_field_ids(api_key, base, table_id)
+        print(f"decision field IDs: Reveal Delta={ids['Reveal Delta']} | "
+              f"Model Agreement={ids['Model Agreement']} | Data Gaps Hit={ids['Data Gaps Hit']}")
+    except Exception as e:
+        print(f"decision field IDs unavailable ({e})")
 
     created_feed = ensure_feed_field(api_key, base, os.environ.get("AIRTABLE_BETS_TABLE_ID", BETS_TABLE_ID))
     if created_feed:
@@ -87,6 +110,21 @@ def main():
     print(f"Scored: {summary['scored']}  "
           f"No closing line yet: {summary['pending']}  "
           f"Skipped (no line): {summary['skipped']}")
+
+    # Nightly scorecard: the skill's own graded record, sliced the ways it reasons.
+    # Rides this job (Picks + Blob creds already in hand); fully fail-soft so a scorecard
+    # hiccup can never fail the CLV run. pyairtable's .all() auto-paginates, so a full
+    # season of graded picks is fetched in one call.
+    try:
+        from edge.scorecard import build_scorecard
+        graded = open_picks_table().all(formula="OR({Result}='Win',{Result}='Loss')")
+        sc = build_scorecard(graded)
+        sc["generated_at"] = datetime.now(timezone.utc).isoformat()
+        with open("scorecard.json", "w", encoding="utf-8") as f:
+            json.dump(sc, f)
+        print(f"scorecard: {sc['decided']} decided picks")
+    except Exception as e:
+        print(f"scorecard build failed ({e}) — skipping publish")
 
 
 if __name__ == "__main__":

@@ -230,3 +230,30 @@ def test_decision_fields_created_when_missing():
 def test_decision_fields_noop_when_all_exist():
     http = FakeHttp(existing_fields=["Reveal Delta", "Model Agreement", "Data Gaps Hit"])
     assert ensure_decision_fields("k", "b", "tblOW46BXyD7XyNlF", http=http) == []
+
+
+from edge.clv_run_cli import _decision_field_ids
+
+
+class _SchemaHttp:
+    """Stub for the single Metadata API read _decision_field_ids makes."""
+    def __init__(self, fields):
+        self._fields = fields
+
+    def get(self, url, headers=None, timeout=None):
+        return _Resp(200, {"tables": [{"id": "tblPicks", "fields": self._fields}]})
+
+
+def test_decision_field_ids_maps_names_to_ids():
+    http = _SchemaHttp([{"name": "Reveal Delta", "id": "fldRD"},
+                        {"name": "Model Agreement", "id": "fldMA"},
+                        {"name": "Data Gaps Hit", "id": "fldDG"},
+                        {"name": "Player", "id": "fldP"}])
+    assert _decision_field_ids("k", "app", "tblPicks", http=http) == {
+        "Reveal Delta": "fldRD", "Model Agreement": "fldMA", "Data Gaps Hit": "fldDG"}
+
+
+def test_decision_field_ids_none_for_absent_field():
+    http = _SchemaHttp([{"name": "Reveal Delta", "id": "fldRD"}])
+    assert _decision_field_ids("k", "app", "tblPicks", http=http) == {
+        "Reveal Delta": "fldRD", "Model Agreement": None, "Data Gaps Hit": None}
