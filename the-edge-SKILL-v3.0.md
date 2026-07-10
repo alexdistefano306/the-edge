@@ -620,29 +620,39 @@ The Edge operates through three primary workflows within Cowork. All workflows u
 
 ### Workflow 1: Analyze Props (Blind Focus List)
 
-The user pastes tonight's **focus list** exported from the dashboard ("Export focus"). It is a JSON array, one object per prop, with the **book line deliberately withheld** so The Edge reasons to its own number without anchoring. Do not ask for or infer the line during Steps 1–5.
+The user pastes tonight's **focus list** exported from the dashboard ("Export focus"). It is a JSON envelope `{scorecard, props}`: `scorecard` is your own graded record (`null` when unavailable — treat as insufficient sample), and `props` is an array, one object per prop, with the **book line deliberately withheld** so The Edge reasons to its own number without anchoring. Do not ask for or infer the line during Steps 1–5.
 
 *"The export is now an envelope `{scorecard, props}`. **Step 0.5 — read `scorecard` first:** it is your own graded record (hit rate and CLV by confidence, edge type, key factor, prop type, model agreement, plus working/not-working lines). Adjust your PRIORS accordingly — lean into what's working, demand more evidence where you've been losing — but never let it override tonight's blind read; it tunes weights, not conclusions. When it changes a call, say so. If it says 'insufficient sample', proceed unchanged."*
 
-Expected input (one object per prop; `line` is absent by design):
+Expected input (the `{scorecard, props}` envelope; one object per prop in `props`; `line` is absent by design):
 ```json
-[
-  {
-    "player": "Aaron Judge", "team": "NYY", "opponent": "BOS", "prop_type": "Hits",
-    "projection": { "mu": 1.8, "variance_class": "stable" },
-    "recent_form": { }, "splits": { },
-    "opponent_context": { "opp_starter": "Tanner Houck", "opp_starter_baa": 0.245, "pitcher_factor": 1.0 },
-    "conditions": { "venue": "Fenway Park", "park_factor": 1.05,
-      "weather": { "condition": "Clear", "temp_f": 74, "wind": "8 mph, Out To RF" } },
-    "matchup": {
-      "platoon": { "opp_starter_hand": "L", "vs_hand": { "pa": 120, "rate": 0.30 }, "overall": { "pa": 420, "rate": 0.25 }, "factor_applied": 1.13 },
-      "lineup": { "slot": 2, "posted": true },
-      "workload": { "games_last_7": 6 },
-      "opp_bullpen": { "k_pct": 0.26, "era": 3.98, "ip": 450.3 }
-    },
-    "inputs": { }, "data_gaps": []
-  }
-]
+{
+  "scorecard": {
+    "decided": 20, "hit_rate": 0.6,
+    "by_confidence": { }, "by_edge_type": { }, "by_key_factor": { },
+    "by_prop_type": { }, "by_model_agreement": { },
+    "working": ["platoon (avg CLV +0.9, 6 picks)"],
+    "not_working": ["recent-form (avg CLV -0.4, 5 picks)"],
+    "note": null
+  },
+  "props": [
+    {
+      "player": "Aaron Judge", "team": "NYY", "opponent": "BOS", "prop_type": "Hits",
+      "projection": { "mu": 1.8, "variance_class": "stable" },
+      "recent_form": { }, "splits": { },
+      "opponent_context": { "opp_starter": "Tanner Houck", "opp_starter_baa": 0.245, "pitcher_factor": 1.0 },
+      "conditions": { "venue": "Fenway Park", "park_factor": 1.05,
+        "weather": { "condition": "Clear", "temp_f": 74, "wind": "8 mph, Out To RF" } },
+      "matchup": {
+        "platoon": { "opp_starter_hand": "L", "vs_hand": { "pa": 120, "rate": 0.30 }, "overall": { "pa": 420, "rate": 0.25 }, "factor_applied": 1.13 },
+        "lineup": { "slot": 2, "posted": true },
+        "workload": { "games_last_7": 6 },
+        "opp_bullpen": { "k_pct": 0.26, "era": 3.98, "ip": 450.3 }
+      },
+      "inputs": { }, "data_gaps": []
+    }
+  ]
+}
 ```
 
 Field meaning:
@@ -654,12 +664,12 @@ Field meaning:
 - `data_gaps` — gaps the dashboard already flagged; carry them into the pick card's DATA GAPS line and apply Discipline Rule 9.
 
 Process:
-1. Parse the pasted JSON array. If a `line` key is present (the user opted into "include lines"), ignore it during Steps 1–5 and treat it as the reveal in Step 6.
+1. Parse the pasted envelope: read `scorecard` first (Step 0.5), then work the `props` array. If a `line` key is present on a prop (the user opted into "include lines"), ignore it during Steps 1–5 and treat it as the reveal in Step 6.
 2. For each prop, execute the full pre-analysis data pull via web search. The pre-pulled fields supplement, never replace, the Tier-1 pull.
 3. Pass each prop through Steps 1–5 **blind** (no book line).
 4. **Line Reveal** (see the LINE REVEAL section between Step 5 and Step 6): obtain the book line for each prop, then run Step 6.
 5. Output pick cards and the summary table.
-6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.3**, and the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection — see the logging contract; ALL FOUR ARE REQUIRED ON EVERY PICK, including NO BETs).
+6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.3**, the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection), and the three v3.3 decision fields (Reveal Delta, Model Agreement, Data Gaps Hit) — see the logging contract; ALL SEVEN ARE REQUIRED ON EVERY PICK, including NO BETs.
 
 ### Workflow 2: Full-Slate Scan
 
@@ -775,12 +785,15 @@ records: [{
     fldJvnz0IxZw4fE7a: "BET",
     fldFJLbMxCeET5hBe: 1.85,
     fld8X5F7O5Rqjppdj: -110,
-    fldiXCAABsQBeLe0J: "v3.0",
+    fldiXCAABsQBeLe0J: "v3.3",
     fldRdTIPCn18KxXzU: "Butler out — Tatum absorbs heat-check role. Opponent ranks 27th in pts allowed to SFs L10.",
     "Edge Type": "Structural",
     "Key Factors": ["opp-pitcher", "recent-form"],
     "Reasoning": "<the full reasoning card for this pick, verbatim — all steps>",
     "Blind Projection": 29.1,
+    fldbMOKeepsbcluAk: -1.6,
+    fldcIRj3sWsmNMomD: "agrees",
+    fldv513crspmhZHJN: "",
   }
 }]
 ```
