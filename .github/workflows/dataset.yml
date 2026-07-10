@@ -1,0 +1,47 @@
+name: dataset
+
+# Learning layer: rebuild training.sqlite from the line archives + box scores and
+# publish to Blob (ml/training.sqlite). Canonical copy is the Blob one; archives
+# remain the source of truth, so this is idempotent and safe to rerun anytime.
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"   # Mondays ~8am ET
+  workflow_dispatch: {}
+
+concurrency:
+  group: edge-dataset
+  cancel-in-progress: false
+
+jobs:
+  dataset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Build training.sqlite
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: python -m edge.dataset_run_cli
+
+      - name: Set up Node (Blob publish)
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20"
+
+      - name: Publish training.sqlite
+        if: ${{ hashFiles('training.sqlite') != '' }}
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: |
+          npm i @vercel/blob --no-save
+          node scripts/publish-ml-blob.mjs

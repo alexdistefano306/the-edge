@@ -21,6 +21,7 @@ def closing_by_date(path_snapshots):
             day[pick_key(p["player"], p["prop_type"])] = {
                 "player": p["player"], "prop_type": p["prop_type"],
                 "line": float(p["line"]), "prob_over": p.get("prob_over"), "lean": p.get("lean"),
+                "book": p.get("book"), "mu": p.get("mu"), "features": p.get("features"),
             }
     return out
 
