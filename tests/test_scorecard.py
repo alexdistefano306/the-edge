@@ -36,3 +36,26 @@ def test_insufficient_sample_says_so():
     assert sc["decided"] == 4
     assert sc["note"] == "insufficient sample — priors unchanged"
     assert "by_key_factor" not in sc
+
+
+def test_partial_clv_coverage_is_honest():
+    # "weather": 6 rows total, but only 3 carry a CLV value (the rest are
+    # snapshot name-misses — graded but CLV-less). "injury-report": 5 rows,
+    # none carry CLV at all.
+    picks = (
+        [_pick("Win", 70, "Structural", ["weather"], "Hits", "agrees", 3.0)] * 3
+        + [_pick("Win", 70, "Structural", ["weather"], "Hits", "agrees", None)] * 3
+        + [_pick("Win", 70, "Structural", ["injury-report"], "Hits", "agrees", None)] * 5
+    )
+    sc = build_scorecard(picks)
+
+    assert sc["decided"] == 11
+    # n counts all rows in the slice; avg_clv is the mean over CLV-carrying rows only.
+    assert sc["by_key_factor"]["weather"] == {"n": 6, "hit_rate": 1.0, "avg_clv": 3.0}
+    # A slice with zero CLV-carrying rows reports avg_clv: None, not a fabricated average.
+    assert sc["by_key_factor"]["injury-report"] == {"n": 5, "hit_rate": 1.0, "avg_clv": None}
+
+    # The working line must show the CLV-carrying count (3), not the slice's n (6).
+    assert any(s.startswith("weather (avg CLV +3, 3 picks)") for s in sc["working"])
+    # A CLV-less factor can't be ranked (no avg_clv to sort on), so it appears in neither list.
+    assert not any("injury-report" in s for s in sc["working"] + sc["not_working"])

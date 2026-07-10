@@ -6,6 +6,10 @@ from collections import defaultdict
 
 
 def _slice(rows_key_pairs, min_n):
+    """Returns (slices, clv_n) — slices is the public {n, hit_rate, avg_clv} dict per
+    key; clv_n is a parallel {key: CLV-carrying row count} used only for display
+    strings, so working/not_working can report the sample the average was actually
+    computed over instead of the full (possibly CLV-sparse) slice size."""
     acc = defaultdict(lambda: {"n": 0, "wins": 0, "clv_sum": 0.0, "clv_n": 0})
     for keys, won, clv in rows_key_pairs:
         for k in keys:
@@ -15,12 +19,13 @@ def _slice(rows_key_pairs, min_n):
             if clv is not None:
                 b["clv_sum"] += clv
                 b["clv_n"] += 1
-    out = {}
+    out, clv_n = {}, {}
     for k, b in acc.items():
         if b["n"] >= min_n:
             out[k] = {"n": b["n"], "hit_rate": b["wins"] / b["n"],
                       "avg_clv": round(b["clv_sum"] / b["clv_n"], 3) if b["clv_n"] else None}
-    return out
+            clv_n[k] = b["clv_n"]
+    return out, clv_n
 
 
 def build_scorecard(pick_rows, min_n=5, min_total=10):
@@ -37,12 +42,14 @@ def build_scorecard(pick_rows, min_n=5, min_total=10):
                 "note": "insufficient sample — priors unchanged"}
 
     def keyed(fn):
-        return _slice([(fn(f) or ["Unknown"], won, clv) for f, won, clv in decided], min_n)
+        out, _ = _slice([(fn(f) or ["Unknown"], won, clv) for f, won, clv in decided], min_n)
+        return out
 
-    by_factor = _slice([(f.get("Key Factors") or [], won, clv) for f, won, clv in decided], min_n)
+    by_factor, factor_clv_n = _slice(
+        [(f.get("Key Factors") or [], won, clv) for f, won, clv in decided], min_n)
     ranked = sorted(((k, v) for k, v in by_factor.items() if v["avg_clv"] is not None),
                     key=lambda kv: kv[1]["avg_clv"], reverse=True)
-    fmt = lambda k, v: f"{k} (avg CLV {v['avg_clv']:+g}, {v['n']} picks)"
+    fmt = lambda k, v: f"{k} (avg CLV {v['avg_clv']:+g}, {factor_clv_n[k]} picks)"
     return {
         "generated_at": None,
         "decided": n,
