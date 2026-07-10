@@ -1,11 +1,17 @@
 """PrizePicks board adapter. MLB is league_id 2. Most lines are demon/goblin
-(juiced alternates); we default to standard lines for clean prediction."""
+(juiced alternates); we default to standard lines for clean prediction.
+
+api.prizepicks.com is DataDome-walled (403 + geo.captcha-delivery.com challenge,
+even through curl_cffi Chrome impersonation). partner-api.prizepicks.com serves
+the identical /projections payload with no bot wall, so fetch_board tries it
+first and only falls back to the legacy host if that ever stops working."""
 from edge.data import http
 
 from edge.sources import normalize_prop, canonical_stat
 from edge.data.teams import full_name
 
-API = "https://api.prizepicks.com/projections"
+PARTNER_API = "https://partner-api.prizepicks.com/projections"
+LEGACY_API = "https://api.prizepicks.com/projections"
 MLB_LEAGUE_ID = "2"
 HEADERS = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 
@@ -46,7 +52,14 @@ def parse_projections(payload, standard_only=True):
 
 
 def fetch_board(standard_only=True):
-    r = http.get(API, params={"league_id": MLB_LEAGUE_ID, "per_page": 1000},
-                 headers=HEADERS, timeout=25)
-    r.raise_for_status()
+    params = {"league_id": MLB_LEAGUE_ID, "per_page": 1000}
+    # One attempt on the open partner host; only if that raises do we fall back
+    # to the legacy (walled) host for a single further attempt. No retry loops —
+    # a raise here is caught fail-soft by the caller (source ships ok=false).
+    try:
+        r = http.get(PARTNER_API, params=params, headers=HEADERS, timeout=25)
+        r.raise_for_status()
+    except Exception:
+        r = http.get(LEGACY_API, params=params, headers=HEADERS, timeout=25)
+        r.raise_for_status()
     return parse_projections(r.json(), standard_only=standard_only)
