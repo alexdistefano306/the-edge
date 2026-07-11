@@ -1,0 +1,72 @@
+# tests/test_calib.py
+"""Calibration pipeline: closing-consensus extraction from ev/archive snapshots,
+box-score grading joins, and dispersion fitting. All pure; fetchers are the
+runners' problem."""
+from edge.calib import stamp_to_et_date, closing_consensus
+
+
+def _board(props):
+    return {"schema_version": 2, "props": props, "sources": {}, "unmatched_count": 0}
+
+
+def _row(player, prop, line, p, league="wnba", line_match=True, **kw):
+    r = {"player": player, "prop_type": prop, "line": line, "consensus_p": p,
+         "line_match": line_match, "books": ["fanduel"], "side": "over"}
+    if league is not None:
+        r["league"] = league
+    r.update(kw)
+    return r
+
+
+def test_stamp_to_et_date_converts_utc_evening_to_same_et_day():
+    # 16:46 UTC on Jul 11 is 12:46 ET — same calendar day.
+    assert stamp_to_et_date("ev/archive/2026-07-11T16-46-15-926Z.json") == "2026-07-11"
+
+
+def test_stamp_to_et_date_rolls_utc_early_morning_back_one_et_day():
+    # 02:30 UTC Jul 12 is 22:30 ET Jul 11 — the closing snapshot of the 11th.
+    assert stamp_to_et_date("ev/archive/2026-07-12T02-30-00-000Z.json") == "2026-07-11"
+
+
+def test_stamp_to_et_date_rejects_non_archive_paths():
+    assert stamp_to_et_date("ev/ev_board.json") is None
+
+
+def test_closing_consensus_last_snapshot_of_the_day_wins():
+    early = _board([_row("A'ja Wilson", "Points", 24.5, 0.48)])
+    late = _board([_row("A'ja Wilson", "Points", 24.5, 0.52)])
+    out = closing_consensus({
+        "ev/archive/2026-07-11T16-00-00-000Z.json": early,
+        "ev/archive/2026-07-11T23-00-00-000Z.json": late,
+    })
+    obs = out["2026-07-11"]["wnba|a'ja wilson|Points|24.5"]
+    assert obs["p_over"] == 0.52
+    assert obs["player"] == "A'ja Wilson" and obs["line"] == 24.5
+
+
+def test_closing_consensus_keeps_row_that_vanished_from_later_snapshot():
+    # DFS pulls props at lock; the last snapshot CONTAINING the row is its close.
+    early = _board([_row("A'ja Wilson", "Points", 24.5, 0.48),
+                    _row("Angel Reese", "Rebounds", 11.5, 0.55)])
+    late = _board([_row("A'ja Wilson", "Points", 24.5, 0.52)])
+    out = closing_consensus({
+        "ev/archive/2026-07-11T16-00-00-000Z.json": early,
+        "ev/archive/2026-07-11T23-00-00-000Z.json": late,
+    })
+    assert out["2026-07-11"]["wnba|angel reese|Rebounds|11.5"]["p_over"] == 0.55
+
+
+def test_closing_consensus_skips_gap_and_informational_rows():
+    b = _board([
+        _row("A'ja Wilson", "Points", 34.5, 0.31, line_match=False, line_gap=True),
+        _row("Angel Reese", "Rebounds", 13.5, None, line_match=False),
+        _row("Angel Reese", "Rebounds", 11.5, 0.55),
+    ])
+    out = closing_consensus({"ev/archive/2026-07-11T16-00-00-000Z.json": b})
+    assert list(out["2026-07-11"]) == ["wnba|angel reese|Rebounds|11.5"]
+
+
+def test_closing_consensus_defaults_missing_league_to_mlb():
+    b = _board([_row("Shohei Ohtani", "Total Bases", 1.5, 0.53, league=None)])
+    out = closing_consensus({"ev/archive/2026-07-09T20-00-00-000Z.json": b})
+    assert "mlb|shohei ohtani|Total Bases|1.5" in out["2026-07-09"]

@@ -1,0 +1,54 @@
+# edge/calib.py
+"""Dispersion calibration (pure): fit the per-prop c in sd = c*sqrt(mu) that
+edge/lines.py currently carries as hand-set priors, from archived closing
+consensus vs realized box scores. Capture already exists — publish-ev-blob.mjs
+archives every board to ev/archive/<stamp>.json — so this module only reads.
+
+Closing = the last snapshot of the ET date that still contains the row (DFS apps
+pull props at lock), same rationale as edge/clv.py's closing_lines over lines/*.
+Only line_match rows enter: they are the book's own two-sided devigged price at
+its own line — the one anchor that needs no model."""
+import re
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+_ET = ZoneInfo("America/New_York")
+# publish-ev-blob.mjs stamps with toISOString().replace(/[:.]/g, "-").
+STAMP_RE = re.compile(
+    r"ev/archive/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d+)Z\.json$")
+
+
+def stamp_to_et_date(pathname):
+    """Archive path -> its ET calendar date, or None for non-archive paths."""
+    m = STAMP_RE.search(str(pathname).replace("\\", "/"))
+    if not m:
+        return None
+    y, mo, d, h, mi, s, _ms = (int(g) for g in m.groups())
+    utc = datetime(y, mo, d, h, mi, s, tzinfo=timezone.utc)
+    return utc.astimezone(_ET).date().isoformat()
+
+
+def _obs_key(league, player, prop_type, line):
+    return f"{league}|{str(player).lower().strip()}|{prop_type}|{line}"
+
+
+def closing_consensus(boards_by_path):
+    """{archive_path: board_dict} -> {et_date: {obs_key: observation}}. Later
+    snapshots overwrite earlier ones per key; a row absent from later snapshots
+    keeps its last-seen (closing) price. Gap/informational rows are excluded —
+    their consensus_p is model output, not a market observation."""
+    stamped = sorted((stamp_to_et_date(p), p) for p in boards_by_path
+                     if stamp_to_et_date(p) is not None)
+    out = {}
+    for date, path in stamped:   # sort order = chronological within a date
+        day = out.setdefault(date, {})
+        for r in boards_by_path[path].get("props", []):
+            if not r.get("line_match") or r.get("consensus_p") is None:
+                continue
+            league = r.get("league") or "mlb"   # pre-v2 boards are MLB-only
+            day[_obs_key(league, r["player"], r["prop_type"], r["line"])] = {
+                "date": date, "league": league, "player": r["player"],
+                "prop_type": r["prop_type"], "line": float(r["line"]),
+                "p_over": float(r["consensus_p"]),
+            }
+    return out
