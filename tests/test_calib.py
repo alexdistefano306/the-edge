@@ -102,6 +102,25 @@ def test_mlb_realized_returns_none_when_stat_keys_absent():
     assert REALIZED["mlb"]["Hits+Runs+RBIs"]({"strikeOuts": 7}) is None
 
 
+def test_wnba_realized_singles_and_composites():
+    s = {"points": 20, "rebounds": 9, "assists": 6, "threes": 3}
+    assert REALIZED["wnba"]["Points"](s) == 20
+    assert REALIZED["wnba"]["Rebounds"](s) == 9
+    assert REALIZED["wnba"]["Assists"](s) == 6
+    assert REALIZED["wnba"]["3-Pointers Made"](s) == 3
+    assert REALIZED["wnba"]["Pts+Rebs+Asts"](s) == 35
+    assert REALIZED["wnba"]["Pts+Rebs"](s) == 29
+    assert REALIZED["wnba"]["Pts+Asts"](s) == 26
+    assert REALIZED["wnba"]["Rebs+Asts"](s) == 15
+
+
+def test_wnba_realized_returns_none_when_a_base_key_is_absent():
+    # Same drop-on-absent-key semantics as MLB: a missing base key must yield None
+    # (drop the row) rather than silently treating the gap as zero.
+    assert REALIZED["wnba"]["Pts+Rebs+Asts"]({"points": 20, "rebounds": 9}) is None
+    assert REALIZED["wnba"]["Rebounds"]({"points": 20}) is None
+
+
 def test_grade_observations_joins_and_counts_misses():
     consensus = {"2026-07-11": {
         "mlb|shohei ohtani|Total Bases|1.5": {

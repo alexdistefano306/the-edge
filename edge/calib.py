@@ -72,6 +72,19 @@ def _singles(stats):
     return float(vals[0] - vals[1] - vals[2] - vals[3])
 
 
+def _wnba(*keys):
+    """WNBA composite over edge.data.wnba's four base keys (points/rebounds/
+    assists/threes). Same drop-on-absent-key contract as _need: None when any key
+    is missing, so a malformed stats dict drops the row instead of grading a gap
+    as zero."""
+    def fn(stats):
+        vals = [stats.get(k) for k in keys]
+        if any(v is None for v in vals):
+            return None
+        return float(sum(vals))
+    return fn
+
+
 # Realized-value extractors per league/prop. Only prop types the translation
 # layer actually prices are listed — calibrating a prop nobody translates is noise.
 REALIZED = {
@@ -82,6 +95,16 @@ REALIZED = {
         "Singles": _singles,
         "Strikeouts": _need("strikeOuts"),
         "Stolen Bases": _need("stolenBases"),
+    },
+    "wnba": {
+        "Points": _wnba("points"),
+        "Rebounds": _wnba("rebounds"),
+        "Assists": _wnba("assists"),
+        "3-Pointers Made": _wnba("threes"),
+        "Pts+Rebs+Asts": _wnba("points", "rebounds", "assists"),
+        "Pts+Rebs": _wnba("points", "rebounds"),
+        "Pts+Asts": _wnba("points", "assists"),
+        "Rebs+Asts": _wnba("rebounds", "assists"),
     },
 }
 
