@@ -83,3 +83,41 @@ def test_closing_consensus_int_and_float_line_are_one_observation():
     day = out["2026-07-11"]
     assert list(day) == ["wnba|a'ja wilson|Points|24.0"]
     assert day["wnba|a'ja wilson|Points|24.0"]["p_over"] == 0.52
+
+
+from edge.calib import REALIZED, grade_observations
+
+
+def test_mlb_realized_composites():
+    stats = {"hits": 2, "runs": 1, "rbi": 3, "doubles": 1, "triples": 0,
+             "homeRuns": 1, "totalBases": 7, "strikeOuts": 0, "stolenBases": 0}
+    assert REALIZED["mlb"]["Hits+Runs+RBIs"](stats) == 6
+    assert REALIZED["mlb"]["Singles"](stats) == 0          # 2 hits - 1 2B - 1 HR
+    assert REALIZED["mlb"]["Total Bases"](stats) == 7
+    assert REALIZED["mlb"]["Hits"](stats) == 2
+
+
+def test_mlb_realized_returns_none_when_stat_keys_absent():
+    # A pitcher's row has no batting keys; grading must drop, not zero-fill.
+    assert REALIZED["mlb"]["Hits+Runs+RBIs"]({"strikeOuts": 7}) is None
+
+
+def test_grade_observations_joins_and_counts_misses():
+    consensus = {"2026-07-11": {
+        "mlb|shohei ohtani|Total Bases|1.5": {
+            "date": "2026-07-11", "league": "mlb", "player": "Shohei Ohtani",
+            "prop_type": "Total Bases", "line": 1.5, "p_over": 0.53},
+        "mlb|scratched guy|Hits|0.5": {
+            "date": "2026-07-11", "league": "mlb", "player": "Scratched Guy",
+            "prop_type": "Hits", "line": 0.5, "p_over": 0.55},
+        "mlb|shohei ohtani|Unmapped Prop|1.5": {
+            "date": "2026-07-11", "league": "mlb", "player": "Shohei Ohtani",
+            "prop_type": "Unmapped Prop", "line": 1.5, "p_over": 0.50},
+    }}
+    stats = {"2026-07-11": {"shohei ohtani": {"hits": 2, "runs": 1, "rbi": 1,
+                                              "doubles": 0, "triples": 0,
+                                              "homeRuns": 1, "totalBases": 5}}}
+    graded, misses = grade_observations(consensus, stats)
+    assert len(graded) == 1
+    assert graded[0]["actual"] == 5.0 and graded[0]["prop_type"] == "Total Bases"
+    assert misses == {"player_missing": 1, "prop_unmapped": 1}

@@ -52,3 +52,59 @@ def closing_consensus(boards_by_path):
                 "p_over": float(r["consensus_p"]),
             }
     return out
+
+
+def _need(*keys):
+    """Composite over statsapi keys; None (drop the row) when any key is absent —
+    zero-filling would score a DNP as an under and bias c downward."""
+    def fn(stats):
+        vals = [stats.get(k) for k in keys]
+        if any(v is None for v in vals):
+            return None
+        return float(sum(vals))
+    return fn
+
+
+def _singles(stats):
+    vals = [stats.get(k) for k in ("hits", "doubles", "triples", "homeRuns")]
+    if any(v is None for v in vals):
+        return None
+    return float(vals[0] - vals[1] - vals[2] - vals[3])
+
+
+# Realized-value extractors per league/prop. Only prop types the translation
+# layer actually prices are listed — calibrating a prop nobody translates is noise.
+REALIZED = {
+    "mlb": {
+        "Hits+Runs+RBIs": _need("hits", "runs", "rbi"),
+        "Total Bases": _need("totalBases"),
+        "Hits": _need("hits"),
+        "Singles": _singles,
+        "Strikeouts": _need("strikeOuts"),
+        "Stolen Bases": _need("stolenBases"),
+    },
+}
+
+
+def grade_observations(consensus_by_date, stats_by_date):
+    """Join closing observations to realized values. Returns (graded, misses):
+    graded rows gain "actual"; misses tallies why rows dropped (a high
+    player_missing count means the box-score source broke — surface it)."""
+    graded, misses = [], {}
+    for date, day in consensus_by_date.items():
+        day_stats = stats_by_date.get(date) or {}
+        for obs in day.values():
+            fn = REALIZED.get(obs["league"], {}).get(obs["prop_type"])
+            if fn is None:
+                misses["prop_unmapped"] = misses.get("prop_unmapped", 0) + 1
+                continue
+            stats = day_stats.get(str(obs["player"]).lower().strip())
+            if stats is None:
+                misses["player_missing"] = misses.get("player_missing", 0) + 1
+                continue
+            actual = fn(stats)
+            if actual is None:
+                misses["stat_missing"] = misses.get("stat_missing", 0) + 1
+                continue
+            graded.append({**obs, "actual": actual})
+    return graded, misses
