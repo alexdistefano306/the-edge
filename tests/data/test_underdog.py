@@ -1,4 +1,14 @@
+import json
+from pathlib import Path
+
+from edge.data import underdog
 from edge.data.underdog import parse_over_unders
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _load_fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 PAYLOAD = {
     "players": [
@@ -110,3 +120,97 @@ def test_parse_over_unders_still_returns_everything_without_live_marker():
     allp = parse_over_unders(_live_payload())
     assert len(allp) == 2
     assert all("live" not in p for p in allp)
+
+
+# --- WNBA / tennis (multi-sport) --------------------------------------------
+
+def test_wnba_sport_id_filter_and_canonical_stats():
+    payload = _load_fixture("underdog_wnba.json")
+    assert parse_over_unders(payload, sport_id="MLB") == []   # wrong sport_id -> nothing joins
+
+    props = parse_over_unders(payload, sport_id="WNBA", mlb_team_names=False)
+    assert len(props) == 4
+    assert {p["player"] for p in props} == {"A'ja Wilson", "Sabrina Ionescu", "Angel Reese"}
+
+    pts_rebs = next(p for p in props if p["prop_type"] == "Pts+Rebs")   # 'Points + Rebounds' -> canonical
+    assert pts_rebs["player"] == "A'ja Wilson"
+    assert pts_rebs["line"] == 35.5
+
+
+def test_wnba_matchup_text_null_falls_back_to_game_title():
+    """WNBA quirk: game.matchup_text is null; the 'AWAY @ HOME' string lives in
+    game.title instead. Must not regress."""
+    props = parse_over_unders(_load_fixture("underdog_wnba.json"), sport_id="WNBA", mlb_team_names=False)
+    reese = next(p for p in props if p["player"] == "Angel Reese")
+    assert reese["team"] == "ATL"        # home, from title "POR @ ATL"
+    assert reese["opponent"] == "POR"    # away
+
+
+def test_wnba_raw_team_abbr_when_mlb_team_names_false():
+    props = parse_over_unders(_load_fixture("underdog_wnba.json"), sport_id="WNBA", mlb_team_names=False)
+    reese = next(p for p in props if p["player"] == "Angel Reese")
+    assert reese["team"] == "ATL"   # NOT 'Atlanta Braves' -- full_name's MLB table would mangle this
+
+
+def test_tennis_solo_game_opponent_resolved_both_directions():
+    """SoloGame appearances have no team_id; match_id resolves into
+    payload['solo_games'] (home_player_id/name + away_player_id/name), not
+    payload['games']. team is always None; opponent is the other player."""
+    props = parse_over_unders(_load_fixture("underdog_tennis.json"), sport_id="TENNIS", mlb_team_names=False)
+
+    sinner = next(p for p in props if p["player"] == "Jannik Sinner" and p["prop_type"] == "Aces")
+    zverev = next(p for p in props if p["player"] == "Alexander Zverev")
+
+    assert sinner["team"] is None
+    assert sinner["opponent"] == "(2) Alexander Zverev"
+
+    assert zverev["team"] is None
+    assert zverev["opponent"] == "(1) Jannik Sinner"
+
+
+def test_tennis_canonical_stat_and_second_match():
+    props = parse_over_unders(_load_fixture("underdog_tennis.json"), sport_id="TENNIS", mlb_team_names=False)
+
+    sinner_games = next(p for p in props if p["player"] == "Jannik Sinner" and p["line"] == 38.5)
+    assert sinner_games["prop_type"] == "Total Games"    # 'Games Played' -> canonical
+
+    noskova = next(p for p in props if p["player"] == "Linda Noskova")
+    assert noskova["prop_type"] == "Games Won"
+    assert noskova["team"] is None
+    assert noskova["opponent"] == "(10) Karolina Muchova"   # away player, opponent is home
+
+
+def test_fetch_board_uses_fetch_payload_then_parses_mlb(monkeypatch):
+    calls = []
+
+    def fake_fetch_payload():
+        calls.append("called")
+        return PAYLOAD   # module-level MLB fixture defined above
+
+    monkeypatch.setattr(underdog, "fetch_payload", fake_fetch_payload)
+    props = underdog.fetch_board()
+
+    assert calls == ["called"]
+    assert len(props) == 1
+    assert props[0]["player"] == "Tarik Skubal"
+
+
+def test_fetch_payload_hits_the_v5_url_and_returns_raw_json(monkeypatch):
+    seen = {}
+
+    class _Resp:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"players": [], "_marker": "raw-v5"}
+
+    def fake_get(url, headers=None, timeout=25):
+        seen["url"] = url
+        return _Resp()
+
+    monkeypatch.setattr(underdog.requests, "get", fake_get)
+    payload = underdog.fetch_payload()
+
+    assert seen["url"] == underdog.API_V5
+    assert payload == {"players": [], "_marker": "raw-v5"}

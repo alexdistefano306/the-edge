@@ -1,0 +1,314 @@
+{
+ "leagues": [
+  {
+   "id": "94682",
+   "seoIdentifier": "wnba",
+   "name": "WNBA",
+   "sportId": "2",
+   "sortOrder": 4858,
+   "tags": [
+    "Featured"
+   ],
+   "isTeamSwap": true
+  }
+ ],
+ "markets": [
+  {
+   "id": "350261920",
+   "eventId": "34372414",
+   "sportId": "2",
+   "leagueId": "94682",
+   "name": "A'ja Wilson Points O/U",
+   "subcategoryId": "12488",
+   "componentMapping": {
+    "primary": 8,
+    "fallback": 0
+   },
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subscriptionKey": "events--2086219458",
+   "sortOrder": 1,
+   "tags": [
+    "SGP",
+    "YourBetEligible",
+    "Cashout",
+    "IgnoreSortOrderOnPush",
+    "MicroMarketDelayRemoval",
+    "OSB",
+    "PlayerProps"
+   ],
+   "correlatedId": "34372414|12660|2:154857",
+   "dynamicMetadata": {}
+  },
+  {
+   "id": "350262301",
+   "eventId": "34372414",
+   "sportId": "2",
+   "leagueId": "94682",
+   "name": "Kahleah Copper Points O/U",
+   "subcategoryId": "12488",
+   "componentMapping": {
+    "primary": 8,
+    "fallback": 0
+   },
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subscriptionKey": "events--2086219458",
+   "sortOrder": 2,
+   "tags": [
+    "SGP",
+    "YourBetEligible",
+    "Cashout",
+    "IgnoreSortOrderOnPush",
+    "MicroMarketDelayRemoval",
+    "OSB",
+    "PlayerProps"
+   ],
+   "correlatedId": "34372414|12660|2:154856",
+   "dynamicMetadata": {}
+  },
+  {
+   "id": "350251656",
+   "eventId": "34372412",
+   "sportId": "2",
+   "leagueId": "94682",
+   "name": "Breanna Stewart Points O/U",
+   "subcategoryId": "12488",
+   "componentMapping": {
+    "primary": 8,
+    "fallback": 0
+   },
+   "marketType": {
+    "id": "12660",
+    "betOfferTypeId": 0,
+    "name": "Points O/U"
+   },
+   "subscriptionKey": "events--2086219458",
+   "sortOrder": 3,
+   "tags": [
+    "SGP",
+    "YourBetEligible",
+    "Cashout",
+    "IgnoreSortOrderOnPush",
+    "MicroMarketDelayRemoval",
+    "OSB",
+    "PlayerProps"
+   ],
+   "correlatedId": "34372412|12660|2:121742",
+   "dynamicMetadata": {}
+  }
+ ],
+ "selections": [
+  {
+   "id": "0QA350251656#2208277147_13L94682Q1-692842954Q20",
+   "marketId": "350251656",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−104",
+    "decimal": "1.96",
+    "fractional": "25/26"
+   },
+   "trueOdds": 1.96153847,
+   "points": 19.5,
+   "outcomeType": "Over",
+   "participants": [
+    {
+     "id": "50919",
+     "name": "Breanna Stewart",
+     "type": "Player",
+     "seoIdentifier": "Breanna Stewart",
+     "venueRole": "AwayPlayer",
+     "isNationalTeam": false,
+     "metadata": {
+      "sdid": "121742"
+     }
+    }
+   ],
+   "sortOrder": 19500,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "1stFavorite",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350251656#2208277148_13L94682Q1-238425594Q20",
+   "marketId": "350251656",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−128",
+    "decimal": "1.78",
+    "fractional": "25/32"
+   },
+   "trueOdds": 1.78125,
+   "points": 19.5,
+   "outcomeType": "Under",
+   "participants": [
+    {
+     "id": "50919",
+     "name": "Breanna Stewart",
+     "type": "Player",
+     "seoIdentifier": "Breanna Stewart",
+     "venueRole": "AwayPlayer",
+     "isNationalTeam": false,
+     "metadata": {
+      "sdid": "121742"
+     }
+    }
+   ],
+   "sortOrder": 19502,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "1stFavorite",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350261920#2208625295_13L94682Q11675029633Q20",
+   "marketId": "350261920",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−112",
+    "decimal": "1.89",
+    "fractional": "25/28"
+   },
+   "trueOdds": 1.89285715,
+   "points": 25.5,
+   "outcomeType": "Over",
+   "participants": [
+    {
+     "id": "50839",
+     "name": "A'ja Wilson",
+     "type": "Player",
+     "seoIdentifier": "A'ja Wilson",
+     "venueRole": "HomePlayer",
+     "isNationalTeam": false,
+     "metadata": {
+      "sdid": "154857"
+     }
+    }
+   ],
+   "sortOrder": 25500,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "1stFavorite",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350261920#2208625296_13L94682Q1-1971805532Q20",
+   "marketId": "350261920",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−119",
+    "decimal": "1.84",
+    "fractional": "100/119"
+   },
+   "trueOdds": 1.84033614,
+   "points": 25.5,
+   "outcomeType": "Under",
+   "participants": [
+    {
+     "id": "50839",
+     "name": "A'ja Wilson",
+     "type": "Player",
+     "seoIdentifier": "A'ja Wilson",
+     "venueRole": "HomePlayer",
+     "isNationalTeam": false,
+     "metadata": {
+      "sdid": "154857"
+     }
+    }
+   ],
+   "sortOrder": 25502,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "1stFavorite",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350262301#2208309286_13L94682Q1490767635Q20",
+   "marketId": "350262301",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−105",
+    "decimal": "1.95",
+    "fractional": "20/21"
+   },
+   "trueOdds": 1.95238096,
+   "points": 20.5,
+   "outcomeType": "Over",
+   "participants": [
+    {
+     "id": "50783",
+     "name": "Kahleah Copper",
+     "type": "Player",
+     "seoIdentifier": "Kahleah Copper",
+     "venueRole": "AwayPlayer",
+     "isNationalTeam": false,
+     "metadata": {
+      "sdid": "154856"
+     }
+    }
+   ],
+   "sortOrder": 20500,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "1stFavorite",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350262301#2208309287_13L94682Q1175200708Q20",
+   "marketId": "350262301",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−126",
+    "decimal": "1.79",
+    "fractional": "50/63"
+   },
+   "trueOdds": 1.7936508,
+   "points": 20.5,
+   "outcomeType": "Under",
+   "participants": [
+    {
+     "id": "50783",
+     "name": "Kahleah Copper",
+     "type": "Player",
+     "seoIdentifier": "Kahleah Copper",
+     "venueRole": "AwayPlayer",
+     "isNationalTeam": false,
+     "metadata": {
+      "sdid": "154856"
+     }
+    }
+   ],
+   "sortOrder": 20502,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "1stFavorite",
+    "OSB"
+   ],
+   "metadata": {}
+  }
+ ],
+ "marketTypes": null
+}

@@ -1,0 +1,236 @@
+"""Line-gap translation: price a DFS prop whose line NO book prices exactly by
+projecting the two-sided consensus at the book's OTHER lines through a fitted
+distribution. This is the ONE modeled step in Feed 2 — everywhere else the
+market's own devigged price is the answer; here we translate that price across a
+line gap (DFS 20.5 while every book prices 25.5 is a real Over edge, not noise).
+
+Pure math, no scipy (not in requirements.txt): normal CDF via math.erf, inverse
+normal via Acklam's rational approximation. Callers (edge.ev.ev_rows) flag every
+translated row line_gap=True so the dashboard holds it to a higher edge bar.
+"""
+import math
+
+SIGMA_FLOOR = 0.5   # noisy two-line consensus can imply an implausibly tight sd
+DEFAULT_DISPERSION = 1.0   # counting stats default to Poisson-ish sd ~ sqrt(mu)
+
+# Per-prop-type overdispersion c in the one-point Normal sd = c*sqrt(mu). These are
+# CONSERVATIVE PRIORS awaiting calibration against realized outcomes — NOT fit to
+# data yet; larger c widens the projected tail (less certain of the line shift).
+DISPERSION = {
+    "Points": 1.35,
+    "Pts+Rebs+Asts": 1.45,
+    "Total Games": 1.15,
+    "Total Bases": 1.25,
+    "Hits+Runs+RBIs": 1.30,
+}
+
+
+def phi(x):
+    """Standard normal CDF via the error function."""
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+# Acklam's inverse-normal rational-approximation coefficients (abs error < 1.2e-9
+# before refinement; one Halley step below drives it to machine precision).
+_A = (-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+      1.383577518672690e+02, -3.066479806614716e+01, 2.506628277459239e+00)
+_B = (-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+      6.680131188771972e+01, -1.328068155288572e+01)
+_C = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+      -2.549732539343734e+00, 4.374664141464968e+00, 2.938163982698783e+00)
+_D = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00,
+      3.754408661907416e+00)
+_P_LOW = 0.02425
+_P_HIGH = 1.0 - _P_LOW
+
+
+def phi_inv(p):
+    """Inverse standard normal CDF (quantile), Acklam's approximation + one Halley
+    refinement. Defined on the open interval (0, 1)."""
+    if not 0.0 < p < 1.0:
+        raise ValueError("phi_inv defined on (0, 1)")
+    if p < _P_LOW:
+        q = math.sqrt(-2.0 * math.log(p))
+        x = (((((_C[0]*q+_C[1])*q+_C[2])*q+_C[3])*q+_C[4])*q+_C[5]) / \
+            ((((_D[0]*q+_D[1])*q+_D[2])*q+_D[3])*q+1.0)
+    elif p <= _P_HIGH:
+        q = p - 0.5
+        r = q * q
+        x = (((((_A[0]*r+_A[1])*r+_A[2])*r+_A[3])*r+_A[4])*r+_A[5])*q / \
+            (((((_B[0]*r+_B[1])*r+_B[2])*r+_B[3])*r+_B[4])*r+1.0)
+    else:
+        q = math.sqrt(-2.0 * math.log(1.0 - p))
+        x = -(((((_C[0]*q+_C[1])*q+_C[2])*q+_C[3])*q+_C[4])*q+_C[5]) / \
+            ((((_D[0]*q+_D[1])*q+_D[2])*q+_D[3])*q+1.0)
+    # Halley step: refine against the true CDF (e is the residual, u its derivative).
+    e = phi(x) - p
+    u = e * math.sqrt(2.0 * math.pi) * math.exp(x * x / 2.0)
+    return x - u / (1.0 + x * u / 2.0)
+
+
+def _two_point_normal(used):
+    """Two (line, p_over) points -> the exactly-fitted Normal (mu, sigma), or None when
+    the two prices are identical (no scale info). Each point gives line = mu+sigma*phi_inv
+    (1-p); two lines solve (mu, sigma). Caller VALIDATES sigma before trusting the fit —
+    devig noise on two independently-priced lines can imply a wild (or inverted) scale."""
+    (l0, p0), (l1, p1) = used
+    z0, z1 = phi_inv(1.0 - p0), phi_inv(1.0 - p1)
+    if abs(z0 - z1) < 1e-9:   # identical prices at two lines carry no scale info
+        return None
+    sigma = (l0 - l1) / (z0 - z1)
+    mu = l0 - sigma * z0      # anchor mu on the nearer line (l0)
+    return mu, sigma
+
+
+def _one_point_normal(line, p, target, c):
+    """One (line, p_over) point -> P(over) at target under a Poisson-dispersion Normal
+    (sd = c*sqrt(mu)). With z = phi_inv(1-p) and s = sqrt(mu): line = mu + c*sqrt(mu)*z
+    -> s^2 + c*z*s - line = 0 -> s = (-c*z + sqrt(c^2 z^2 + 4 line)) / 2."""
+    z = phi_inv(1.0 - p)
+    disc = c * c * z * z + 4.0 * line
+    assert disc > 0, "discriminant must be positive for a positive line"
+    s = (-c * z + math.sqrt(disc)) / 2.0
+    assert s > 0, "sd root must be positive"   # guaranteed while line > 0
+    mu = s * s
+    sigma = c * s
+    return 1.0 - phi((target - mu) / sigma)
+
+
+def _poisson_survival(k, lam):
+    """P(X > k) for X ~ Poisson(lam), integer threshold k. A half-integer line L has
+    P(X > L) = P(X > floor(L)) since no integer sits in (floor(L), L]."""
+    term = math.exp(-lam)   # pmf(0)
+    cdf = term
+    for i in range(1, k + 1):
+        term *= lam / i
+        cdf += term
+    return 1.0 - cdf
+
+
+def _poisson(src_line, src_p, target_line):
+    """Pure-Poisson translation for low-count stats: infer lambda from the source
+    survival by bisection (survival is monotone in lambda), re-evaluate at target."""
+    k_src = int(math.floor(src_line))
+    lo, hi = 0.0, 1.0
+    while _poisson_survival(k_src, hi) < src_p:   # bracket lambda from above
+        hi *= 2.0
+        if hi > 1e6:
+            return None
+    for _ in range(100):
+        mid = 0.5 * (lo + hi)
+        if _poisson_survival(k_src, mid) < src_p:
+            lo = mid
+        else:
+            hi = mid
+    lam = 0.5 * (lo + hi)
+    return _poisson_survival(int(math.floor(target_line)), lam)
+
+
+def _nb_survival(k, mu, r):
+    """P(X > k) for X ~ NegBinomial(mean mu, size r), integer k. Mirrors _poisson_survival:
+    pmf(0) = (r/(r+mu))^r, pmf(i) = pmf(i-1) * ((r+i-1)/i) * (mu/(r+mu))."""
+    ratio = mu / (r + mu)
+    term = (r / (r + mu)) ** r   # pmf(0)
+    cdf = term
+    for i in range(1, k + 1):
+        term *= (r + i - 1) / i * ratio
+        cdf += term
+    return 1.0 - cdf
+
+
+def _neg_binomial(src_line, src_p, target_line, c):
+    """NB translation for CLUMPED low-count combo stats (one MLB HR adds 3+ to HRR at once):
+    variance = c^2*mu, i.e. size r = mu/(c^2-1), so it carries the SAME per-prop dispersion
+    as _one_point_normal. Poisson understates P(X>=2 | X>=1) here, inflating 'under'. Infer
+    mu from the source survival by bisection (monotone in mu; r tracks mu), re-evaluate at
+    target. Requires c > 1.0 (c == 1.0 is pure Poisson via _count_translate)."""
+    denom = c * c - 1.0
+    k_src = int(math.floor(src_line))
+    def surv(k, mu):
+        return _nb_survival(k, mu, mu / denom)
+    lo, hi = 0.0, 1.0
+    while surv(k_src, hi) < src_p:   # bracket mu from above
+        hi *= 2.0
+        if hi > 1e6:
+            return None
+    for _ in range(100):
+        mid = 0.5 * (lo + hi)
+        if surv(k_src, mid) < src_p:
+            lo = mid
+        else:
+            hi = mid
+    mu = 0.5 * (lo + hi)
+    return surv(int(math.floor(target_line)), mu)
+
+
+def _count_translate(src_line, src_p, target_line, c):
+    """Low-count (source AND target < 2.0) count-distribution translation. c == 1.0 -> pure
+    Poisson (unit-increment stats). c > 1.0 -> negative binomial (clumped combo stats)."""
+    if c <= 1.0:
+        p = _poisson(src_line, src_p, target_line)
+        return None if p is None else (p, "poisson")
+    p = _neg_binomial(src_line, src_p, target_line, c)
+    return None if p is None else (p, "neg-binomial")
+
+
+def _single_point(line, p, target, prop_type):
+    """One priced (line, p_over) -> (p_over_at_target, method) | None. Shared by len(pts)==1
+    and the two-point fallback. Guards: source price outside [0.05, 0.95] -> None. Line AND
+    target both < 2.0 -> count distribution; else Poisson-dispersion Normal."""
+    if not (0.05 <= p <= 0.95):
+        return None
+    c = DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+    if line < 2.0 and target < 2.0:
+        return _count_translate(line, p, target, c)
+    q = _one_point_normal(line, p, target, c)
+    return None if q is None else (q, "one-point-normal")
+
+
+def translate_p_over(points, target_line, prop_type=None):
+    """points = [(line, p_over), ...] from the TWO-SIDED consensus at a player+stat's
+    other lines -> (p_over_at_target, method) | None. None means don't translate
+    (caller falls back to today's unpriced informational row).
+
+      * >= 2 distinct lines with a plausibly-scaled fit -> two-point Normal.
+      * 1 line (or a rejected two-point fit), source AND target both < 2.0 ->
+        count distribution: pure Poisson ("poisson") or, for clumped combo stats
+        (c > 1.0), negative binomial ("neg-binomial").
+      * 1 line (or a rejected two-point fit) otherwise -> one-point Normal.
+
+    Guards (return None): target off the board; nearest line too far to extrapolate;
+    source price in the tails where the inversion is unstable."""
+    target = float(target_line)
+    if target <= 0:
+        return None
+    by_line = {}
+    for ln, p in points:
+        if ln is None or p is None:
+            continue
+        by_line[float(ln)] = float(p)   # collapse duplicate lines
+    pts = sorted(by_line.items())
+    if not pts:
+        return None
+    nearest_line, nearest_p = min(pts, key=lambda lp: abs(lp[0] - target))
+    # Beyond ~2.5 pts (or 35% of the level) the single-distribution tail projection
+    # is guesswork, not translation.
+    if abs(target - nearest_line) > max(2.5, 0.35 * max(target, nearest_line)):
+        return None
+
+    # A two-point solve is TRUSTED only when it yields a plausible scale; a noisy or
+    # inverted fit falls back to the single-point translation from the nearest line
+    # (never a clamp — a clamped sigma is an ultra-confident fit built on contradictory
+    # devig prices). Fall back when the lines are too close to carry scale (< 1.0 apart),
+    # or sigma is inverted/too tight/wider than twice the prop's dispersion prior.
+    if len(pts) >= 2:
+        used = sorted(pts, key=lambda lp: abs(lp[0] - target))[:2]
+        (l0, _), (l1, _) = used
+        if all(0.05 <= p <= 0.95 for _, p in used) and abs(l0 - l1) >= 1.0:
+            solved = _two_point_normal(used)
+            if solved is not None:
+                mu, sigma = solved
+                c = DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+                sigma_cap = 2.0 * c * math.sqrt(max(nearest_line, 1.0))
+                if SIGMA_FLOOR <= sigma <= sigma_cap:
+                    return 1.0 - phi((target - mu) / sigma), "two-point-normal"
+
+    return _single_point(nearest_line, nearest_p, target, prop_type)

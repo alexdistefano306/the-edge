@@ -1,0 +1,520 @@
+{
+ "attachments": {
+  "events": {
+   "35805195": {
+    "competitionId": 11295025,
+    "inPlay": false,
+    "eventId": 35805195,
+    "key": "EVENT:35805195",
+    "name": "New York Liberty @ Minnesota Lynx",
+    "eventTypeId": 7522,
+    "countryCode": "GB",
+    "timezone": "GMT",
+    "openDate": "2026-07-11T17:00:00.000Z",
+    "videoAvailable": false,
+    "primaryMarketId": "734.175968124"
+   }
+  },
+  "competitions": {
+   "11295025": {
+    "key": "COMP:11295025",
+    "name": "WNBA",
+    "competitionId": 11295025,
+    "eventId": 28235033,
+    "eventTypeId": 7522,
+    "region": "USA"
+   }
+  },
+  "markets": {
+   "734.176087281": {
+    "marketId": "734.176087281",
+    "marketName": "Breanna Stewart - Points",
+    "marketType": "PLAYER_A_TOTAL_POINTS_WNBA",
+    "runners": [
+     {
+      "selectionId": 20537597,
+      "handicap": 19.5,
+      "runnerName": "Breanna Stewart Over",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -110,
+        "americanOddsInt": -110
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.909090909090909
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 110
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 20537598,
+      "handicap": 19.5,
+      "runnerName": "Breanna Stewart Under",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -118,
+        "americanOddsInt": -118
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.847457627118644
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 118
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176176070": {
+    "marketId": "734.176176070",
+    "marketName": "Kayla McBride - Points",
+    "marketType": "PLAYER_G_TOTAL_POINTS_WNBA",
+    "runners": [
+     {
+      "selectionId": 69346005,
+      "handicap": 15.5,
+      "runnerName": "Kayla McBride Over",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -102,
+        "americanOddsInt": -102
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.980392156862745
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 102
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 69346008,
+      "handicap": 15.5,
+      "runnerName": "Kayla McBride Under",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -128,
+        "americanOddsInt": -128
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.78125
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 128
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176087284": {
+    "marketId": "734.176087284",
+    "marketName": "To Score 15+ Points",
+    "marketType": "TO_SCORE_15+_POINTS_WNBA",
+    "runners": [
+     {
+      "selectionId": 18970846,
+      "handicap": 0,
+      "runnerName": "Breanna Stewart",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -450,
+        "americanOddsInt": -450
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.222222222222222
+        },
+        "fractionalOdds": {
+         "numerator": 10,
+         "denominator": 45
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18970847,
+      "handicap": 0,
+      "runnerName": "Jonquel Jones",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -106,
+        "americanOddsInt": -106
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.943396226415094
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 106
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 28295179,
+      "handicap": 0,
+      "runnerName": "Sabrina Ionescu",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -128,
+        "americanOddsInt": -128
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.78125
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 128
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 98309051,
+      "handicap": 0,
+      "runnerName": "Pauline Astier",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 390,
+        "americanOddsInt": 390
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 4.9
+        },
+        "fractionalOdds": {
+         "numerator": 39,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 57273368,
+      "handicap": 0,
+      "runnerName": "Marine Johannes",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 750,
+        "americanOddsInt": 750
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 8.5
+        },
+        "fractionalOdds": {
+         "numerator": 75,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 77758905,
+      "handicap": 0,
+      "runnerName": "Olivia Miles",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -240,
+        "americanOddsInt": -240
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.416666666666667
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 240
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 44617830,
+      "handicap": 0,
+      "runnerName": "Courtney Williams",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -192,
+        "americanOddsInt": -192
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.520833333333333
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 192
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19844568,
+      "handicap": 0,
+      "runnerName": "Kayla McBride",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -132,
+        "americanOddsInt": -132
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.757575757575758
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 132
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 20518835,
+      "handicap": 0,
+      "runnerName": "Natasha Howard",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -125,
+        "americanOddsInt": -125
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.8
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 125
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 56947564,
+      "handicap": 0,
+      "runnerName": "Nia Coffey",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 630,
+        "americanOddsInt": 630
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 7.3
+        },
+        "fractionalOdds": {
+         "numerator": 63,
+         "denominator": 10
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176201381": {
+    "marketId": "734.176201381",
+    "marketName": "Olivia Miles - 1st Qtr Points",
+    "marketType": "PLAYER_D_1ST_QUARTER_POINTS_WNBA",
+    "runners": [
+     {
+      "selectionId": 81581858,
+      "handicap": 4.5,
+      "runnerName": "Olivia Miles Over",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -106,
+        "americanOddsInt": -106
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.943396226415094
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 106
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 81581857,
+      "handicap": 4.5,
+      "runnerName": "Olivia Miles Under",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -125,
+        "americanOddsInt": -125
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.8
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 125
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.175968125": {
+    "marketId": "734.175968125",
+    "marketName": "Moneyline",
+    "marketType": "MONEY_LINE",
+    "runners": [
+     {
+      "selectionId": 1174351,
+      "handicap": 0,
+      "runnerName": "New York Liberty",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 158,
+        "americanOddsInt": 158
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 2.58
+        },
+        "fractionalOdds": {
+         "numerator": 158,
+         "denominator": 100
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 1519953,
+      "handicap": 0,
+      "runnerName": "Minnesota Lynx",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -196,
+        "americanOddsInt": -196
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.510204081632653
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 196
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176087268": {
+    "marketId": "734.176087268",
+    "marketName": "Sabrina Ionescu - Reb + Ast",
+    "marketType": "PLAYER_B_TOTAL_REBOUNDS_+_ASSISTS_WNBA",
+    "runners": [
+     {
+      "selectionId": 69163484,
+      "handicap": 8.5,
+      "runnerName": "Sabrina Ionescu Over",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -112,
+        "americanOddsInt": -112
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.892857142857143
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 112
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 69163485,
+      "handicap": 8.5,
+      "runnerName": "Sabrina Ionescu Under",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -118,
+        "americanOddsInt": -118
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.847457627118644
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 118
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176087231": {
+    "marketId": "734.176087231",
+    "marketName": "Breanna Stewart - Pts + Reb + Ast",
+    "marketType": "PLAYER_A_TOTAL_POINTS_+_REBOUNDS_+_ASSISTS_WNBA",
+    "runners": [
+     {
+      "selectionId": 20537597,
+      "handicap": 30.5,
+      "runnerName": "Breanna Stewart Over",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -128,
+        "americanOddsInt": -128
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.78125
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 128
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 20537598,
+      "handicap": 30.5,
+      "runnerName": "Breanna Stewart Under",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -104,
+        "americanOddsInt": -104
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.961538461538462
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 104
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

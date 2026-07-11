@@ -2,61 +2,193 @@
 
 Run:  python -m edge.ev_run_cli
 
-Every source (DK, Pinnacle, FanDuel, PrizePicks, Underdog) is independently fail-soft:
-blocked sources report ok=false in the envelope and the rest carry on. Zero book
-sources still publishes an all-dead envelope so the dashboard shows staleness
-honestly. Designed to run in CI (ev.yml) or locally when CI IPs are blocked."""
+Multi-sport: the run LOOPS active_leagues() (mlb/wnba/tennis today; fall sports
+pre-wired disabled) instead of hardcoding MLB. Per league it builds a book
+consensus (Pinnacle + FanDuel + DK) and a DFS board (PrizePicks + Underdog),
+devigs, and tags every emitted row with its league. The shared multi-league core
+(build_board/_publish) lives here and is imported by the LOCAL runner
+(edge/ev_run_local.py), which only swaps DK's plain-HTTP fetch for the Camoufox
+browser fetch — everything else is identical.
+
+Every source (DK, Pinnacle, FanDuel, PrizePicks, Underdog) is independently
+fail-soft PER LEAGUE: a source blocked for one league reports ok=false for that
+league in the envelope and the rest carry on. Health is league-scoped so one
+league's dead source can't hide behind another's healthy one. Zero book sources
+still publishes an all-dead envelope so the dashboard shows staleness honestly.
+
+DK in CI is MLB-only: edge/data/dk.py is plain HTTP and Akamai blocks it for
+every league regardless, so the other leagues simply run without DK here. The
+LOCAL runner sources every league's DK via the browser. Designed to run in CI
+(ev.yml) or locally when CI IPs are blocked."""
 import json
+import time
 from datetime import datetime, timezone
 
 from edge.ev import consensus, ev_rows, ev_envelope, match_failure
+from edge.leagues import active_leagues
+from edge.sources import merge_boards, dedupe_props
 from edge.data.dk import fetch_dk_props
 from edge.data.pinnacle import fetch_pinnacle_props
 from edge.data.fanduel import fetch_fd_props
 from edge.data.prizepicks import fetch_board as fetch_pp
-from edge.data.underdog import fetch_board as fetch_ud
-from edge.sources import merge_boards, dedupe_props
+from edge.data.underdog import fetch_payload as fetch_ud_payload, parse_over_unders as parse_ud
 
-
-def _pull(name, fn):
-    try:
-        out = fn()
-        return out, {"ok": True, "fetched_at": _now(), "props": len(out)}
-    except Exception as e:
-        print(f"{name}: DEAD ({e})")
-        return [], {"ok": False, "fetched_at": _now(), "error": str(e)[:200]}
+# PrizePicks partner-api sits behind Cloudflare rate limiting: two /projections
+# pulls back-to-back 429 ("Error 1015"), so we pace successive PP LEAGUE fetches
+# (not the intra-fetch 429 retry, which prizepicks.py owns). Tests set this to 0.
+PP_PACING_S = 30
 
 
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
-def main():
-    dk_rows, dk_health = _pull("dk", fetch_dk_props)
-    pin_rows, pin_health = _pull("pinnacle", fetch_pinnacle_props)
-    fd_rows, fd_health = _pull("fanduel", fetch_fd_props)
-    pp_props, pp_health = _pull("prizepicks", fetch_pp)
-    ud_props, ud_health = _pull("underdog", fetch_ud)
+def _pull_into(src_health, name, key, fn):
+    """Run one source's per-league fetch, record its health under
+    src_health['leagues'][key], and return its rows ([] on failure). Fail-soft:
+    a raise here (the fetcher's hard-failure signal) never propagates."""
+    try:
+        out = fn()
+        src_health["leagues"][key] = {"ok": True, "props": len(out)}
+        return out
+    except Exception as e:
+        print(f"{name}[{key}]: DEAD ({e})")
+        src_health["leagues"][key] = {"ok": False, "props": 0, "error": str(e)[:200]}
+        return []
 
-    market = consensus(dk_rows + pin_rows + fd_rows)
-    dfs = dedupe_props(merge_boards(pp_props, ud_props))
-    rows, unmatched = ev_rows(dfs, market)
 
-    env = ev_envelope(rows, unmatched,
-                      {"dk": dk_health, "pinnacle": pin_health, "fanduel": fd_health,
-                       "prizepicks": pp_health, "underdog": ud_health},
-                      _now())
+def _ud_for_league(src_health, key, cfg, ud_payload, ud_err, ud_parse_fn):
+    """Underdog props for one league, parsed from the ONE shared v5 payload (never
+    re-fetched per league — it is a ~9MB response). A dead shared fetch marks every
+    UD league dead with that error; a league with no ud_sport_id is skipped silently
+    (absent from the UD leagues map, not an error)."""
+    sport = cfg.get("ud_sport_id")
+    if not sport:
+        return []
+    if ud_payload is None:
+        src_health["leagues"][key] = {"ok": False, "props": 0,
+                                      "error": ud_err or "underdog payload unavailable"}
+        return []
+    try:
+        props = ud_parse_fn(ud_payload, sport_id=sport, mlb_team_names=cfg["mlb_team_names"])
+        src_health["leagues"][key] = {"ok": True, "props": len(props)}
+        return props
+    except Exception as e:
+        src_health["leagues"][key] = {"ok": False, "props": 0, "error": str(e)[:200]}
+        return []
+
+
+def _finalize(src_health, now):
+    """Per-league leaves -> a source envelope entry. ok = every ATTEMPTED league ok
+    (vacuously ok when a source was configured for no active league); props sums
+    across leagues; the per-league detail rides along for the dashboard."""
+    leagues = src_health["leagues"]
+    return {"ok": all(v["ok"] for v in leagues.values()), "fetched_at": now,
+            "props": sum(v["props"] for v in leagues.values()), "leagues": leagues}
+
+
+def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
+                pinnacle_fn, fanduel_fn, pp_fn, ud_payload_fn, ud_parse_fn,
+                pacing_s, now_fn=_now):
+    """Shared multi-league core. `leagues` is active_leagues()'s (key, cfg) list;
+    DK is pre-fetched by the caller (plain-HTTP MLB in CI, browser multi locally)
+    into rows-by-league + per-league health, since only DK differs between runners.
+
+    Returns (envelope, failing_leagues). Per league: book consensus (Pinnacle where
+    configured + FanDuel + DK) x DFS (PrizePicks + Underdog) -> EV rows tagged with
+    the league. failing_leagues names leagues where both sides had data but nothing
+    joined (key drift) — the caller fails loudly AFTER writing the board."""
+    now = now_fn()
+    # Underdog: one shared v5 GET (all sports, ~9MB) parsed per league. Fail-soft
+    # here so a dead payload marks every UD league dead without stopping the run.
+    ud_payload, ud_err = None, None
+    try:
+        ud_payload = ud_payload_fn()
+    except Exception as e:
+        ud_err = str(e)[:200]
+        print(f"underdog: DEAD ({e})")
+
+    src = {name: {"leagues": {}} for name in ("pinnacle", "fanduel", "prizepicks", "underdog")}
+    all_rows, total_unmatched, failing = [], 0, []
+    pp_started = False
+
+    for key, cfg in leagues:
+        book_rows = []
+        # Pinnacle skipped silently where the league has no pinnacle_league (tennis).
+        if cfg.get("pinnacle_league"):
+            book_rows += _pull_into(src["pinnacle"], "pinnacle", key,
+                                    lambda: pinnacle_fn(cfg["pinnacle_league"]))
+        fd = cfg["fd"]
+        book_rows += _pull_into(src["fanduel"], "fanduel", key, lambda: fanduel_fn(
+            event_type=fd["event_type"], tabs=fd["tabs"],
+            competition_ids=fd.get("competition_ids"),
+            market_style=fd.get("market_style", "player-dash-stat"),
+            within_hours=fd.get("within_hours")))
+        book_rows += dk_rows_by_league.get(key, [])
+
+        # PrizePicks: pace between successive league pulls (never after the last).
+        if pp_started and pacing_s:
+            time.sleep(pacing_s)
+        pp_props = _pull_into(src["prizepicks"], "prizepicks", key, lambda: pp_fn(
+            league_id=cfg["pp_league_id"], mlb_team_names=cfg["mlb_team_names"]))
+        pp_started = True
+        ud_props = _ud_for_league(src["underdog"], key, cfg, ud_payload, ud_err, ud_parse_fn)
+
+        market = consensus(book_rows)
+        dfs = dedupe_props(merge_boards(pp_props, ud_props))
+        rows_k, unmatched_k = ev_rows(dfs, market)
+        for r in rows_k:
+            r["league"] = key
+        all_rows += rows_k
+        total_unmatched += unmatched_k
+        if match_failure(rows_k, market, dfs):
+            failing.append(key)
+
+    sources = {"dk": _finalize({"leagues": dk_leagues_health}, now)}
+    for name in ("pinnacle", "fanduel", "prizepicks", "underdog"):
+        sources[name] = _finalize(src[name], now)
+    return ev_envelope(all_rows, total_unmatched, sources, now), failing
+
+
+def _publish(env, failing):
+    """Write ev_board.json, log a one-line summary, then — AFTER the write so
+    healthy leagues still publish — fail loudly if any league's join collapsed.
+    Same pre-2026-07-10 zero-join rationale, now league-scoped."""
     with open("ev_board.json", "w", encoding="utf-8") as f:
         json.dump(env, f)
-    edged = [r for r in rows if r.get("line_match")]
-    print(f"ev_board: {len(edged)} edged rows ({len(rows)} total), {unmatched} unmatched, "
-          f"books: dk={dk_health['ok']} pinnacle={pin_health['ok']} fanduel={fd_health['ok']}")
-    # Books and DFS both returned data but zero rows joined -> key drift, not a quiet
-    # slate. Fail the run (after writing the board) so CI goes red instead of quietly
-    # publishing an empty board — the pre-2026-07-10 failure mode.
-    if match_failure(rows, market, dfs):
-        raise SystemExit("ev_board: MATCH FAILURE — book and DFS keys no longer join; "
-                         "check source naming (player/stat) drift")
+    rows = env["props"]
+    edged = sum(1 for r in rows if r.get("line_match"))
+    s = env["sources"]
+    print(f"ev_board: {edged} edged rows ({len(rows)} total), {env['unmatched_count']} unmatched; "
+          f"books: dk={s['dk']['ok']} pinnacle={s['pinnacle']['ok']} fanduel={s['fanduel']['ok']} "
+          f"dfs: pp={s['prizepicks']['ok']} ud={s['underdog']['ok']}")
+    if failing:
+        raise SystemExit("ev_board: MATCH FAILURE for league(s) " + ", ".join(failing) +
+                         " — book and DFS keys no longer join; check source naming (player/stat) drift")
+
+
+def _dk_mlb_rows(leagues):
+    """CI DK: MLB-only plain HTTP (Akamai blocks every league; the rest run without
+    DK in CI). Fetched once when MLB is active, else absent from DK health (skipped,
+    not dead)."""
+    if not any(key == "mlb" for key, _ in leagues):
+        return {}, {}
+    try:
+        rows = fetch_dk_props()
+        return {"mlb": rows}, {"mlb": {"ok": True, "props": len(rows)}}
+    except Exception as e:
+        print(f"dk[mlb]: DEAD ({e})")
+        return {"mlb": []}, {"mlb": {"ok": False, "props": 0, "error": str(e)[:200]}}
+
+
+def main():
+    leagues = active_leagues()
+    dk_rows, dk_health = _dk_mlb_rows(leagues)
+    env, failing = build_board(
+        leagues, dk_rows, dk_health,
+        pinnacle_fn=fetch_pinnacle_props, fanduel_fn=fetch_fd_props, pp_fn=fetch_pp,
+        ud_payload_fn=fetch_ud_payload, ud_parse_fn=parse_ud, pacing_s=PP_PACING_S)
+    _publish(env, failing)
 
 
 if __name__ == "__main__":

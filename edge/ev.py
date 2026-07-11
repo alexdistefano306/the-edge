@@ -1,11 +1,18 @@
 """Feed 2 (Market EV) pure math: devig sportsbook prop prices, average books into a
 consensus true probability, and compare against DFS breakevens. No model, no skill —
-this feed's entire thesis is that the market's devigged price beats a DFS line's
-implied breakeven often enough to be +EV on its own. Network lives in ev_run_cli."""
+this feed's thesis is that the market's devigged price beats a DFS line's implied
+breakeven often enough to be +EV on its own. The ONE exception: a DFS line no book
+prices exactly is priced by translating the two-sided consensus at the book's other
+lines through a fitted distribution (edge.lines), flagged line_gap so the dashboard
+holds it to a higher bar. Network lives in ev_run_cli."""
 from edge.odds import american_to_implied, dfs_breakeven, UD_BASE, PP_BASE
 from edge.clv import pick_key
+from edge.lines import translate_p_over
 
-HIGHLIGHT_EDGE = 0.03   # display threshold (dashboard highlights >= +3.0 pts)
+HIGHLIGHT_EDGE = 0.03        # display threshold (dashboard highlights >= +3.0 pts)
+LINE_GAP_HIGHLIGHT = 0.05    # higher bar for model-translated (line_gap) edges
+MIN_TWO_SIDED = 5            # two-sided rows a book needs before we trust its overround
+DEFAULT_OVERROUND = 1.05     # fallback book overround when the measured sample is thin
 
 
 def devig_pair(over_american, under_american):
@@ -19,19 +26,61 @@ def devig_pair(over_american, under_american):
     return (io / total) if total else None
 
 
-def consensus(book_rows):
-    """Normalized book offers -> {(pick_key, line): {p_over, books}} averaging the
-    devigged P(over) across books that price the SAME line."""
-    acc = {}
+def _book_overrounds(book_rows):
+    """Per-book empirical overround = mean(implied_over + implied_under) over that
+    book's TWO-SIDED rows this batch, trusted only at >= MIN_TWO_SIDED such rows
+    (else DEFAULT_OVERROUND). Measuring a book's own vig beats assuming a flat number."""
+    totals = {}
     for r in book_rows:
-        p = devig_pair(r.get("over_american"), r.get("under_american"))
-        if p is None:
+        oa, ua = r.get("over_american"), r.get("under_american")
+        if oa is None or ua is None:
             continue
+        totals.setdefault(r["book"], []).append(
+            american_to_implied(oa) + american_to_implied(ua))
+    return {book: (sum(t) / len(t) if len(t) >= MIN_TWO_SIDED else DEFAULT_OVERROUND)
+            for book, t in totals.items()}
+
+
+def _devig_one_sided(over_american, under_american, overround):
+    """One-sided price -> P(over) by stripping the book's own measured overround
+    (multiplicative-share): p_over = implied_over/overround, or 1 - implied_under/
+    overround when only the under is priced. Favorite-longshot bias makes the share
+    assumption least accurate at the tails, so consensus() only ever falls back to
+    this for a line no book prices two-sided."""
+    if over_american is not None:
+        return american_to_implied(over_american) / overround
+    if under_american is not None:
+        return 1.0 - american_to_implied(under_american) / overround
+    return None
+
+
+def consensus(book_rows):
+    """Normalized book offers -> {(pick_key, line): {p_over, books[, one_sided]}}.
+    Two-sided rows average their devigged P(over) as before. A (key, line) that NO
+    book prices two-sided falls back to averaging one-sided estimates (each book's
+    own overround stripped off) and carries one_sided=True for reduced-trust display."""
+    overrounds = _book_overrounds(book_rows)
+    two_sided, one_sided = {}, {}
+    for r in book_rows:
         key = (pick_key(r["player"], r["prop_type"]), float(r["line"]))
-        acc.setdefault(key, []).append((r["book"], p))
-    return {k: {"p_over": sum(p for _, p in v) / len(v),
-                "books": sorted(b for b, _ in v)}
-            for k, v in acc.items()}
+        p = devig_pair(r.get("over_american"), r.get("under_american"))
+        if p is not None:
+            two_sided.setdefault(key, []).append((r["book"], p))
+            continue
+        est = _devig_one_sided(r.get("over_american"), r.get("under_american"),
+                               overrounds.get(r["book"], DEFAULT_OVERROUND))
+        if est is not None:
+            one_sided.setdefault(key, []).append((r["book"], est))
+    out = {}
+    for k, v in two_sided.items():
+        out[k] = {"p_over": sum(p for _, p in v) / len(v),
+                  "books": sorted(b for b, _ in v)}
+    for k, v in one_sided.items():
+        if k in out:   # a two-sided price exists for this exact line — trust it, drop the estimate
+            continue
+        out[k] = {"p_over": sum(p for _, p in v) / len(v),
+                  "books": sorted(b for b, _ in v), "one_sided": True}
+    return out
 
 
 def _breakevens(entry):
@@ -52,11 +101,29 @@ def _breakevens(entry):
     return out
 
 
+def _best_side_row(base, p_over, breakevens, extra):
+    """Pick the best (platform, side) edge against a P(over) and merge `extra` fields.
+    Round-then-subtract: the displayed edge is derived from the displayed prob and
+    breakeven so the three numbers reconcile on screen (not the reverse)."""
+    best, best_edge = None, None
+    for platform, side, be in breakevens:
+        cp = p_over if side == "over" else 1.0 - p_over
+        edge = cp - be   # full precision for side selection
+        if best_edge is None or edge > best_edge:
+            best_edge = edge
+            cp_r, be_r = round(cp, 4), round(be, 4)
+            best = {**base, "side": side, "dfs_platform": platform,
+                    "dfs_breakeven": be_r, "consensus_p": cp_r,
+                    "market_edge": round(cp_r - be_r, 4), **extra}
+    return best
+
+
 def ev_rows(dfs_props, market):
     """DFS props (dedupe_props entries) x market consensus -> (rows, unmatched_count).
-    Exact line match -> the best (side, platform) edge. Same player+prop at a
-    different book line -> informational row (different bet, no edge claimed).
-    No market data for the player+prop at all -> counted unmatched, no row."""
+    Exact line match -> the best (side, platform) edge (one_sided propagated). Same
+    player+prop at a different book line -> translate the two-sided consensus across
+    the gap into an actionable line_gap edge, else today's informational row. No
+    market data for the player+prop at all -> counted unmatched, no row."""
     by_key = {}
     for (key, line), entry in market.items():
         by_key.setdefault(key, {})[line] = entry
@@ -69,30 +136,41 @@ def ev_rows(dfs_props, market):
             continue
         exact = lines.get(float(p["line"]))
         base = {"player": p["player"], "prop_type": p["prop_type"], "line": p["line"]}
+        if p.get("league"):   # multi-sport tag flows through to the row when present
+            base["league"] = p["league"]
         if exact is None:
-            rows.append({**base, "side": None, "dfs_platform": (p.get("platforms") or [None])[0],
+            gap = _line_gap_row(base, p, lines)
+            rows.append(gap if gap else
+                        {**base, "side": None, "dfs_platform": (p.get("platforms") or [None])[0],
                          "dfs_breakeven": None, "consensus_p": None, "market_edge": None,
                          "books": next(iter(lines.values()))["books"],
                          "line_match": False, "book_line": sorted(lines)[0]})
             continue
-        best = None
-        best_edge = None
-        for platform, side, be in _breakevens(p):
-            cp = exact["p_over"] if side == "over" else 1.0 - exact["p_over"]
-            edge = cp - be   # full precision for side selection
-            if best_edge is None or edge > best_edge:
-                best_edge = edge
-                cp_r, be_r = round(cp, 4), round(be, 4)
-                # Derive the displayed edge from the displayed prob/breakeven so the
-                # three numbers reconcile on screen (round-then-subtract, not the reverse).
-                best = {**base, "side": side, "dfs_platform": platform,
-                        "dfs_breakeven": be_r, "consensus_p": cp_r,
-                        "market_edge": round(cp_r - be_r, 4), "books": exact["books"],
-                        "line_match": True, "book_line": p["line"]}
+        extra = {"books": exact["books"], "line_match": True, "book_line": p["line"]}
+        if exact.get("one_sided"):
+            extra["one_sided"] = True
+        best = _best_side_row(base, exact["p_over"], _breakevens(p), extra)
         if best:
             rows.append(best)
     rows.sort(key=lambda r: (r["line_match"], r["market_edge"] or -9), reverse=True)
     return rows, unmatched
+
+
+def _line_gap_row(base, p, lines):
+    """A DFS line no book prices exactly -> an actionable translated row, or None to
+    fall back to the informational row. Only TWO-SIDED consensus points feed the
+    translation — a one-sided estimate is too soft to also extrapolate across a gap."""
+    points = [(ln, e["p_over"]) for ln, e in lines.items() if not e.get("one_sided")]
+    if not points:
+        return None
+    trans = translate_p_over(points, float(p["line"]), p["prop_type"])
+    if trans is None:
+        return None
+    tp, method = trans
+    nearest = min((ln for ln, _ in points), key=lambda ln: abs(ln - float(p["line"])))
+    extra = {"books": lines[nearest]["books"], "line_match": False, "line_gap": True,
+             "translation": method, "book_line": nearest}
+    return _best_side_row(base, tp, _breakevens(p), extra)
 
 
 def match_failure(rows, market, dfs_props):
@@ -103,6 +181,7 @@ def match_failure(rows, market, dfs_props):
 
 
 def ev_envelope(rows, unmatched, sources, generated_at):
-    """Top-level ev_board.json document. generated_at injected for purity."""
-    return {"schema_version": 1, "generated_at": generated_at,
+    """Top-level ev_board.json document. generated_at injected for purity. v2: rows
+    may carry league/line_gap/one_sided fields; sources carry per-league detail."""
+    return {"schema_version": 2, "generated_at": generated_at,
             "sources": sources, "unmatched_count": unmatched, "props": rows}

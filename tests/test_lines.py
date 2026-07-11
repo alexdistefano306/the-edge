@@ -1,0 +1,134 @@
+import math
+
+from edge.lines import _poisson, phi, phi_inv, translate_p_over
+
+PP_BREAKEVEN = 0.549280   # 1/PP_BASE, the DFS bar the translated edge clears
+
+
+def test_phi_inv_matches_known_quantiles():
+    assert abs(phi_inv(0.975) - 1.959964) < 1e-4
+    assert abs(phi_inv(0.5) - 0.0) < 1e-4
+    assert abs(phi_inv(0.05) - (-1.644854)) < 1e-4
+
+
+def test_phi_and_phi_inv_round_trip():
+    assert abs(phi(0.0) - 0.5) < 1e-12
+    for x in (-2.1, -0.4, 0.0, 0.9, 2.3):
+        assert abs(phi_inv(phi(x)) - x) < 1e-6
+
+
+def test_self_translation_returns_input_p():
+    # Translating a line to ITSELF must return ~the input p (sign-convention guard).
+    p, method = translate_p_over([(6.5, 0.58)], 6.5, "Points")
+    assert method == "one-point-normal"
+    assert abs(p - 0.58) < 1e-6
+
+
+def test_users_scenario_big_over_edge():
+    # Books price 25.5 at p_over ~.52; DFS offers 20.5 -> a large translated Over.
+    p, method = translate_p_over([(25.5, 0.52)], 20.5, "Points")
+    assert method == "one-point-normal"
+    assert p > 0.70
+    assert (p - PP_BREAKEVEN) > 0.15   # huge edge vs the PP breakeven
+
+
+def test_half_point_case_modest_positive_edge():
+    # DFS 4.0 vs a book 4.5 priced near even -> a modest, positive Over edge.
+    p, method = translate_p_over([(4.5, 0.50)], 4.0, "Total Bases")
+    assert method == "one-point-normal"
+    assert 0.0 < (p - PP_BREAKEVEN) < 0.10
+
+
+def test_two_point_normal_interpolates():
+    # Two book lines bracket the DFS line -> exact-fit Normal between them.
+    p, method = translate_p_over([(20.5, 0.62), (24.5, 0.44)], 22.5, "Points")
+    assert method == "two-point-normal"
+    assert 0.44 < p < 0.62   # monotone between the two priced points
+
+
+def test_gap_guard_rejects_far_extrapolation():
+    # 25.5 -> 10.5 is 15 pts, far beyond the translation window.
+    assert translate_p_over([(25.5, 0.52)], 10.5, "Points") is None
+
+
+def test_poisson_path_on_low_count_gap():
+    # Both lines < 2.0 -> pure Poisson survival translation.
+    res = translate_p_over([(0.5, 0.60)], 1.5, "Strikeouts")
+    assert res is not None
+    p, method = res
+    assert method == "poisson"
+    assert 0.0 < p < 0.60   # higher line -> lower over prob
+
+
+def test_guards_reject_tail_prices_and_bad_targets():
+    assert translate_p_over([(6.5, 0.97)], 6.0, "Points") is None   # source in the tail
+    assert translate_p_over([(6.5, 0.50)], 0.0, "Points") is None   # target off the board
+    assert translate_p_over([], 6.0, "Points") is None              # nothing to translate
+
+
+# --- two-point scale guard (defect 1) ---
+
+def test_degenerate_two_point_falls_back_to_one_point():
+    # Live Kahleah Copper shape: two adjacent WNBA points lines devigged independently to
+    # near-.50 imply sigma ~ 18 (a real WNBA points sd is ~6) -> the two-point solve is
+    # rejected and we fall back to the one-point Normal from the nearest line (20.5). The
+    # buggy code returned ~0.40 here (a fabricated +19.7 edge at the top of the board).
+    p, method = translate_p_over([(19.5, 0.50), (20.5, 0.4785)], 29.5, "Points")
+    assert method == "one-point-normal"
+    assert p < 0.10
+    exact, _ = translate_p_over([(20.5, 0.4785)], 29.5, "Points")   # nearest-line one-point
+    assert abs(p - exact) < 1e-12
+
+
+def test_inverted_two_point_falls_back_never_clamps():
+    # Higher line carries the HIGHER p_over -> solved sigma is NEGATIVE. The buggy clamp
+    # max(sigma, SIGMA_FLOOR) turned it into an ultra-confident fit (~0). Must fall back.
+    p, method = translate_p_over([(20.5, 0.45), (24.5, 0.55)], 22.5, "Points")
+    assert method == "one-point-normal"
+    assert p > 0.10                                                 # not clamped to ~0
+    exact, _ = translate_p_over([(20.5, 0.45)], 22.5, "Points")
+    assert abs(p - exact) < 1e-12
+
+
+def test_well_separated_two_point_still_solves_exactly():
+    # Well-separated lines with a sane implied sigma (~9.8, inside the Points cap) keep the
+    # exact two-point solve and method.
+    p, method = translate_p_over([(20.5, 0.55), (25.5, 0.35)], 22.5, "Points")
+    assert method == "two-point-normal"
+    assert 0.35 < p < 0.55                                          # monotone between points
+
+
+def test_sub_one_line_separation_falls_back():
+    # Lines < 1.0 apart carry no reliable scale against devig noise even when the implied
+    # sigma looks sane -> fall back to the one-point translation from the nearest line.
+    p, method = translate_p_over([(20.0, 0.60), (20.5, 0.55)], 22.5, "Points")
+    assert method == "one-point-normal"
+    exact, _ = translate_p_over([(20.5, 0.55)], 22.5, "Points")
+    assert abs(p - exact) < 1e-12
+
+
+# --- negative-binomial low-count combo path (defect 2) ---
+
+def test_count_path_c_one_is_pure_poisson():
+    # A unit-increment stat (default dispersion c == 1.0) keeps the exact pure-Poisson path.
+    p, method = translate_p_over([(0.5, 0.55)], 1.5, "Strikeouts")
+    assert method == "poisson"
+    assert abs(p - _poisson(0.5, 0.55, 1.5)) < 1e-9
+
+
+def test_hrr_neg_binomial_lowers_p_under_vs_poisson():
+    # Combo stat (HRR, c=1.30): clumped increments (one HR adds 3+ at once) put MORE mass on
+    # X>=2 than Poisson, so P(under 1.5) is LOWER than pure Poisson reports (the honesty fix).
+    p_over, method = translate_p_over([(0.5, 0.52)], 1.5, "Hits+Runs+RBIs")
+    assert method == "neg-binomial"
+    p_under = 1.0 - p_over
+    poisson_p_under = 1.0 - _poisson(0.5, 0.52, 1.5)
+    assert p_under < poisson_p_under                                # honesty direction
+    assert 0.60 < p_under < 0.85
+
+
+def test_neg_binomial_round_trip_returns_input_p():
+    # Translating to the SAME line under the NB path must return ~the input p_over.
+    p, method = translate_p_over([(0.5, 0.52)], 0.5, "Hits+Runs+RBIs")
+    assert method == "neg-binomial"
+    assert abs(p - 0.52) < 1e-6

@@ -1,0 +1,186 @@
+{
+  "_note": "Trimmed fixture: 4 real standard WNBA projections from a live partner-api.prizepicks.com/projections pull (2026-07-11) plus one hand-built combo-entity row (attrs.combo == true) using that pull's verified new_player schema -- the live payload's own combo rows did not survive PP's recon trim pass, so this row is reconstructed, not sampled.",
+  "data": [
+    {
+      "type": "projection",
+      "id": "13075034",
+      "attributes": {
+        "stat_type": "Pts+Rebs+Asts",
+        "line_score": 31,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "3"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "237847"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13075019",
+      "attributes": {
+        "stat_type": "Points",
+        "line_score": 19,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "3"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "237847"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13075895",
+      "attributes": {
+        "stat_type": "Pts+Rebs+Asts",
+        "line_score": 28,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "3"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "316224"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13077515",
+      "attributes": {
+        "stat_type": "Pts+Rebs+Asts",
+        "line_score": 29.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "3"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "315793"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13099001",
+      "attributes": {
+        "stat_type": "Pts+Rebs+Asts",
+        "line_score": 55.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "3"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "999001"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "league",
+      "id": "3",
+      "attributes": {
+        "name": "WNBA"
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "237847",
+      "attributes": {
+        "combo": false,
+        "display_name": "Breanna Stewart",
+        "name": "Breanna Stewart",
+        "team": "NYL",
+        "team_name": "Liberty",
+        "league": "WNBA",
+        "league_id": 3
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "316224",
+      "attributes": {
+        "combo": false,
+        "display_name": "Olivia Miles",
+        "name": "Olivia Miles",
+        "team": "MIN",
+        "team_name": "Lynx",
+        "league": "WNBA",
+        "league_id": 3
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "315793",
+      "attributes": {
+        "combo": false,
+        "display_name": "Angel Reese",
+        "name": "Angel Reese",
+        "team": "ATL",
+        "team_name": "Dream",
+        "league": "WNBA",
+        "league_id": 3
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "999001",
+      "attributes": {
+        "combo": true,
+        "display_name": "Olivia Miles + Breanna Stewart",
+        "name": "Olivia Miles + Breanna Stewart",
+        "team": null,
+        "team_name": null,
+        "league": "WNBA",
+        "league_id": 3
+      }
+    }
+  ]
+}

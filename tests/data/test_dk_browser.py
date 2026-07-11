@@ -4,10 +4,18 @@ the PURE `parse_dk_sportscontent` is exercised, against the real live 15221
 import json
 from pathlib import Path
 
-from edge.data.dk_browser import parse_dk_sportscontent
+from edge.data.dk_browser import (
+    parse_dk_sportscontent, _select_subcategory_ids, _league_ids_from_request_urls,
+    NAV_URL, MARKETS_URL,
+)
 from edge.sources import canonical_stat
 
-FIXTURE = Path(__file__).parent / "fixtures" / "dk_props.json"
+FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURE = FIXTURES / "dk_props.json"
+
+
+def _fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 # Expected prop_type is whatever canonical_stat maps the DK marketType name to.
 # This stays correct whether or not Task 2 has added the "strikeouts thrown o/u"
 # alias (pass-through today, "Strikeouts" once aliased).
@@ -104,3 +112,111 @@ def test_one_sided_market_yields_none_for_missing_side():
 def test_empty_payload_returns_empty_list():
     assert parse_dk_sportscontent({}) == []
     assert parse_dk_sportscontent({"markets": [], "selections": []}) == []
+
+
+# --------------------------------------------------------------------------- #
+# WNBA: participant type == 'Player' -> individual=False path (real fixture)     #
+# --------------------------------------------------------------------------- #
+
+def test_wnba_points_parses_with_individual_false():
+    rows = parse_dk_sportscontent(_fixture("dk_wnba_markets.json"))
+    assert rows, "expected WNBA Points O/U rows"
+    pts = canonical_stat("Points O/U")
+    for r in rows:
+        assert r["book"] == "dk"
+        assert r["prop_type"] == pts
+        assert isinstance(r["line"], float) and r["player"]
+    wilson = next(r for r in rows if r["player"] == "A'ja Wilson")
+    assert isinstance(wilson["over_american"], int)
+    # Default flag reaches the Player-typed athletes; individual=True is a superset.
+    assert parse_dk_sportscontent(_fixture("dk_wnba_markets.json"), individual=True)
+
+
+# --------------------------------------------------------------------------- #
+# Tennis: DK types the athlete as 'Team' -> only individual=True yields rows     #
+# --------------------------------------------------------------------------- #
+
+def test_tennis_needs_individual_flag_asymmetry():
+    payload = _fixture("dk_tennis_markets.json")
+    # The athlete is typed 'Team', so the default Player filter drops everything.
+    assert parse_dk_sportscontent(payload, individual=False) == []
+    # individual=True keeps the single-player O/U markets by shape.
+    rows = parse_dk_sportscontent(payload, individual=True)
+    aces = canonical_stat("Player Aces O/U")
+    by = {r["player"]: r for r in rows}
+    assert by["Linda Noskova"]["line"] == 4.5
+    assert by["Linda Noskova"]["over_american"] == 105
+    assert by["Linda Noskova"]["under_american"] == -150
+    assert by["Karolina Muchova"]["line"] == 5.5
+    assert all(r["prop_type"] == aces and r["book"] == "dk" for r in rows)
+
+
+def test_individual_flag_drops_two_participant_match_totals():
+    # A market whose O/U pair references TWO distinct athletes is a match total,
+    # not a single-player prop, so individual=True must drop it.
+    payload = {
+        "markets": [
+            {"id": "SOLO", "marketType": {"name": "Player Aces O/U"}},
+            {"id": "MATCH", "marketType": {"name": "Total Aces O/U"}},
+        ],
+        "selections": [
+            {"marketId": "SOLO", "label": "Over", "points": 4.5,
+             "displayOdds": {"american": "+100"},
+             "participants": [{"name": "Solo Player", "type": "Team"}]},
+            {"marketId": "SOLO", "label": "Under", "points": 4.5,
+             "displayOdds": {"american": "-120"},
+             "participants": [{"name": "Solo Player", "type": "Team"}]},
+            {"marketId": "MATCH", "label": "Over", "points": 20.5,
+             "displayOdds": {"american": "-110"},
+             "participants": [{"name": "Player A", "type": "Team"}]},
+            {"marketId": "MATCH", "label": "Under", "points": 20.5,
+             "displayOdds": {"american": "-110"},
+             "participants": [{"name": "Player B", "type": "Team"}]},
+        ],
+    }
+    rows = parse_dk_sportscontent(payload, individual=True)
+    assert [r["player"] for r in rows] == ["Solo Player"]
+
+
+# --------------------------------------------------------------------------- #
+# Subcategory selection: WNBA hints pick O/U subcats, skip milestone subcats     #
+# --------------------------------------------------------------------------- #
+
+WNBA_HINTS = ("points o/u", "rebounds o/u", "assists o/u", "threes o/u",
+              "pts + reb + ast o/u", "pts + ast o/u", "ast + reb o/u", "pts + reb o/u")
+
+
+def test_wnba_hints_select_ou_subcats_only():
+    nav = _fixture("dk_wnba_nav.json")
+    ids = _select_subcategory_ids(nav, WNBA_HINTS)
+    by_id = {s["id"]: s["name"] for s in nav["subcategories"]}
+    picked = {by_id[i] for i in ids}
+    # The eight two-sided O/U subcats are selected.
+    assert picked == {
+        "Points O/U", "Rebounds O/U", "Assists O/U", "Threes O/U",
+        "Pts + Reb + Ast O/U", "Pts + Ast O/U", "Ast + Reb O/U", "Pts + Reb O/U",
+    }
+    # Milestone 'Points' / 'Double-Double' / 'Triple-Double' / 'Game' are skipped
+    # even though they share words with the hints.
+    assert 16312 not in ids and 16477 not in ids  # 'Points' (milestone)
+    assert 13762 not in ids and 13759 not in ids   # Double/Triple-Double
+
+
+# --------------------------------------------------------------------------- #
+# League-id discovery helper (pure): parse captured sportscontent request URLs   #
+# --------------------------------------------------------------------------- #
+
+def test_league_ids_extracted_from_captured_urls():
+    urls = [
+        "https://sportsbook.draftkings.com/static/app.js",          # ignored (not sportscontent)
+        NAV_URL.format(league="44300"),                             # /v1/leagues/<id>
+        MARKETS_URL.format(league="44337", SC="19491"),             # templateVars + OData leagueId
+        NAV_URL.format(league="44300"),                             # dup -> collapsed
+        "https://analytics.example.com/collect?templateVars=999",   # ignored (not sportscontent)
+    ]
+    assert _league_ids_from_request_urls(urls) == ["44300", "44337"]
+
+
+def test_league_ids_empty_when_nothing_captured():
+    assert _league_ids_from_request_urls([]) == []
+    assert _league_ids_from_request_urls(["https://x.com/nothing"]) == []

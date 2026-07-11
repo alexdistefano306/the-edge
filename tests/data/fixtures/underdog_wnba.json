@@ -1,0 +1,247 @@
+{
+  "_note": "Trimmed from a live api.underdogfantasy.com/beta/v5/over_under_lines pull (2026-07-11): 3 WNBA players/games/appearances + 4 balanced two-sided lines. Preserves the WNBA quirk where game.matchup_text is null and the 'AWAY @ HOME' string lives in game.title instead (all 3 games here), plus a 'Points + Rebounds' -> canonical 'Pts+Rebs' stat label and team ATL (Atlanta Dream, not the full_name MLB table's Atlanta Braves).",
+  "players": [
+    {
+      "id": "a9f03735-c0f1-48f9-8edc-96e7c5198ffa",
+      "first_name": "A'ja",
+      "last_name": "Wilson",
+      "sport_id": "WNBA",
+      "team_id": "ec4bf359-4c76-4e8d-b3f1-ba323966e51e"
+    },
+    {
+      "id": "f64693e9-d626-44eb-a27f-2db31ce5c20a",
+      "first_name": "Sabrina",
+      "last_name": "Ionescu",
+      "sport_id": "WNBA",
+      "team_id": "16a788c2-7492-4552-a55a-d6fe767e0391"
+    },
+    {
+      "id": "5365e43e-cedc-4d9a-b4f8-27382fd87617",
+      "first_name": "Angel",
+      "last_name": "Reese",
+      "sport_id": "WNBA",
+      "team_id": "757439f2-df86-48e7-9802-2af115e39c65"
+    }
+  ],
+  "appearances": [
+    {
+      "id": "456777fc-7c44-404e-a5fd-1297972ed49d",
+      "match_id": 154572,
+      "match_type": "Game",
+      "player_id": "a9f03735-c0f1-48f9-8edc-96e7c5198ffa",
+      "team_id": "ec4bf359-4c76-4e8d-b3f1-ba323966e51e",
+      "type": "Player"
+    },
+    {
+      "id": "bcfe3295-757f-461a-ac56-61cdc9a61b6d",
+      "match_id": 154571,
+      "match_type": "Game",
+      "player_id": "f64693e9-d626-44eb-a27f-2db31ce5c20a",
+      "team_id": "16a788c2-7492-4552-a55a-d6fe767e0391",
+      "type": "Player"
+    },
+    {
+      "id": "53cfb4ee-2893-472c-8962-60c59db8a8ed",
+      "match_id": 154573,
+      "match_type": "Game",
+      "player_id": "5365e43e-cedc-4d9a-b4f8-27382fd87617",
+      "team_id": "757439f2-df86-48e7-9802-2af115e39c65",
+      "type": "Player"
+    }
+  ],
+  "games": [
+    {
+      "id": 154572,
+      "abbreviated_title": "PHX @ LVA",
+      "away_team_id": "bd252434-828d-48d8-9884-6b0c7dd1b910",
+      "home_team_id": "ec4bf359-4c76-4e8d-b3f1-ba323966e51e",
+      "matchup_text": null,
+      "title": "PHX @ LVA",
+      "sport_id": "WNBA",
+      "type": "Game"
+    },
+    {
+      "id": 154571,
+      "abbreviated_title": "NYL @ MIN",
+      "away_team_id": "16a788c2-7492-4552-a55a-d6fe767e0391",
+      "home_team_id": "8a9face7-0505-4550-a5a3-ef2c62743c9e",
+      "matchup_text": null,
+      "title": "NYL @ MIN",
+      "sport_id": "WNBA",
+      "type": "Game"
+    },
+    {
+      "id": 154573,
+      "abbreviated_title": "POR @ ATL",
+      "away_team_id": "6f12e090-29d7-4789-ac1d-a04ffaa1457d",
+      "home_team_id": "757439f2-df86-48e7-9802-2af115e39c65",
+      "matchup_text": null,
+      "title": "POR @ ATL",
+      "sport_id": "WNBA",
+      "type": "Game"
+    }
+  ],
+  "solo_games": [],
+  "over_under_lines": [
+    {
+      "id": "1cfdfe0b-dda5-4e84-a817-f0da978b72fe",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "1cfdfe0b-dda5-4e84-a817-f0da978b72fe-o",
+          "american_price": "-110",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "A'ja Wilson",
+          "selection_subheader": "Higher 24.5 Points",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "1cfdfe0b-dda5-4e84-a817-f0da978b72fe-u",
+          "american_price": "-122",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "A'ja Wilson",
+          "selection_subheader": "Lower 24.5 Points",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "456777fc-7c44-404e-a5fd-1297972ed49d",
+          "display_stat": "Points"
+        },
+        "title": "A'ja Wilson Points O/U"
+      },
+      "stat_value": "24.5",
+      "status": "active"
+    },
+    {
+      "id": "1422874d-79ee-4e50-89f9-85e4a9751b9f",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "1422874d-79ee-4e50-89f9-85e4a9751b9f-o",
+          "american_price": "-114",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "A'ja Wilson",
+          "selection_subheader": "Higher 35.5 Points + Rebounds",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "1422874d-79ee-4e50-89f9-85e4a9751b9f-u",
+          "american_price": "-130",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "A'ja Wilson",
+          "selection_subheader": "Lower 35.5 Points + Rebounds",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "456777fc-7c44-404e-a5fd-1297972ed49d",
+          "display_stat": "Points + Rebounds"
+        },
+        "title": "A'ja Wilson Points + Rebounds O/U"
+      },
+      "stat_value": "35.5",
+      "status": "active"
+    },
+    {
+      "id": "91064422-68fe-4cc9-a565-b0aca402c530",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "91064422-68fe-4cc9-a565-b0aca402c530-o",
+          "american_price": "-102",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Sabrina Ionescu",
+          "selection_subheader": "Higher 15.5 Points",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "91064422-68fe-4cc9-a565-b0aca402c530-u",
+          "american_price": "-134",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Sabrina Ionescu",
+          "selection_subheader": "Lower 15.5 Points",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "bcfe3295-757f-461a-ac56-61cdc9a61b6d",
+          "display_stat": "Points"
+        },
+        "title": "Sabrina Ionescu Points O/U"
+      },
+      "stat_value": "15.5",
+      "status": "active"
+    },
+    {
+      "id": "1c7dea27-d2b2-43ac-b8da-d12f71034674",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "1c7dea27-d2b2-43ac-b8da-d12f71034674-o",
+          "american_price": "-110",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Angel Reese",
+          "selection_subheader": "Higher 15.5 Points",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "1c7dea27-d2b2-43ac-b8da-d12f71034674-u",
+          "american_price": "-122",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Angel Reese",
+          "selection_subheader": "Lower 15.5 Points",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "53cfb4ee-2893-472c-8962-60c59db8a8ed",
+          "display_stat": "Points"
+        },
+        "title": "Angel Reese Points O/U"
+      },
+      "stat_value": "15.5",
+      "status": "active"
+    }
+  ]
+}

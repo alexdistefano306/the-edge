@@ -52,6 +52,29 @@ STAT_ALIASES = {
     "stolen bases o/u": "Stolen Bases",
     "earned runs allowed o/u": "Earned Runs Allowed",
     "hits allowed o/u": "Hits Allowed",
+    # WNBA (PrizePicks / Underdog / FanDuel / DK sportscontent vocabularies; combos
+    # canonicalized PP-style like MLB's Hits+Runs+RBIs)
+    "points": "Points", "rebounds": "Rebounds", "assists": "Assists",
+    "pts+rebs+asts": "Pts+Rebs+Asts", "pts + rebs + asts": "Pts+Rebs+Asts", "pts + reb + ast": "Pts+Rebs+Asts", "pts + reb + ast o/u": "Pts+Rebs+Asts",
+    "pts+rebs": "Pts+Rebs", "pts + reb": "Pts+Rebs", "points + rebounds": "Pts+Rebs", "pts + reb o/u": "Pts+Rebs",
+    "pts+asts": "Pts+Asts", "pts + ast": "Pts+Asts", "points + assists": "Pts+Asts", "pts + ast o/u": "Pts+Asts",
+    "rebs+asts": "Rebs+Asts", "reb + ast": "Rebs+Asts", "ast + reb": "Rebs+Asts", "rebounds + assists": "Rebs+Asts", "ast + reb o/u": "Rebs+Asts",
+    "3-pt made": "3-Pointers Made", "3-pointers made": "3-Pointers Made", "made threes": "3-Pointers Made", "three pointers made o/u": "3-Pointers Made",
+    "points o/u": "Points", "rebounds o/u": "Rebounds", "assists o/u": "Assists",
+    # Tennis (PP / UD / FD / DK). UD "Games Played" = total games in the player's
+    # match = PP/FD "Total Games".
+    "aces": "Aces", "player aces o/u": "Aces",
+    "double faults": "Double Faults", "total double faults": "Double Faults",
+    "total games": "Total Games", "games played": "Total Games",
+    "total games won": "Games Won", "games won": "Games Won", "player total games won": "Games Won",
+    "break points won": "Break Points Won", "breakpoints won": "Break Points Won",
+    "total sets": "Total Sets", "sets played": "Total Sets", "sets won": "Sets Won",
+    # DELIBERATELY UNMAPPED: DK tennis "Player Total Break Points" is break points
+    # CREATED, not won — joining it to PP/UD "Break Points Won" would corrupt the
+    # consensus. FD WNBA "1st Qtr Points" is a different market than full-game
+    # Points. PP "(Combo)" labels ride 2-player combo entities the PP adapter
+    # filters out. UD "Double Doubles", "Fantasy Score", "1st Set *" have no
+    # cross-book counterpart. Unknown labels already pass through raw by design.
 }
 
 
