@@ -1,4 +1,3 @@
-# tests/test_calib.py
 """Calibration pipeline: closing-consensus extraction from ev/archive snapshots,
 box-score grading joins, and dispersion fitting. All pure; fetchers are the
 runners' problem."""
@@ -70,3 +69,17 @@ def test_closing_consensus_defaults_missing_league_to_mlb():
     b = _board([_row("Shohei Ohtani", "Total Bases", 1.5, 0.53, league=None)])
     out = closing_consensus({"ev/archive/2026-07-09T20-00-00-000Z.json": b})
     assert "mlb|shohei ohtani|Total Bases|1.5" in out["2026-07-09"]
+
+
+def test_closing_consensus_int_and_float_line_are_one_observation():
+    # 24 vs 24.0 is a serialization accident, not two markets — the key must
+    # coerce like the stored line does, or last-snapshot-wins silently breaks.
+    early = _board([_row("A'ja Wilson", "Points", 24, 0.48)])
+    late = _board([_row("A'ja Wilson", "Points", 24.0, 0.52)])
+    out = closing_consensus({
+        "ev/archive/2026-07-11T16-00-00-000Z.json": early,
+        "ev/archive/2026-07-11T23-00-00-000Z.json": late,
+    })
+    day = out["2026-07-11"]
+    assert list(day) == ["wnba|a'ja wilson|Points|24.0"]
+    assert day["wnba|a'ja wilson|Points|24.0"]["p_over"] == 0.52

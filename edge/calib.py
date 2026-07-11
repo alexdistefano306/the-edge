@@ -1,4 +1,3 @@
-# edge/calib.py
 """Dispersion calibration (pure): fit the per-prop c in sd = c*sqrt(mu) that
 edge/lines.py currently carries as hand-set priors, from archived closing
 consensus vs realized box scores. Capture already exists — publish-ev-blob.mjs
@@ -37,8 +36,8 @@ def closing_consensus(boards_by_path):
     snapshots overwrite earlier ones per key; a row absent from later snapshots
     keeps its last-seen (closing) price. Gap/informational rows are excluded —
     their consensus_p is model output, not a market observation."""
-    stamped = sorted((stamp_to_et_date(p), p) for p in boards_by_path
-                     if stamp_to_et_date(p) is not None)
+    dated = ((stamp_to_et_date(p), p) for p in boards_by_path)
+    stamped = sorted((d, p) for d, p in dated if d is not None)
     out = {}
     for date, path in stamped:   # sort order = chronological within a date
         day = out.setdefault(date, {})
@@ -46,9 +45,10 @@ def closing_consensus(boards_by_path):
             if not r.get("line_match") or r.get("consensus_p") is None:
                 continue
             league = r.get("league") or "mlb"   # pre-v2 boards are MLB-only
-            day[_obs_key(league, r["player"], r["prop_type"], r["line"])] = {
+            line = float(r["line"])   # key and obs must coerce alike: 24 == 24.0
+            day[_obs_key(league, r["player"], r["prop_type"], line)] = {
                 "date": date, "league": league, "player": r["player"],
-                "prop_type": r["prop_type"], "line": float(r["line"]),
+                "prop_type": r["prop_type"], "line": line,
                 "p_over": float(r["consensus_p"]),
             }
     return out
