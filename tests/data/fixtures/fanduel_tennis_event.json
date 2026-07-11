@@ -1,0 +1,694 @@
+{
+ "attachments": {
+  "events": {
+   "35810240": {
+    "competitionId": 12597512,
+    "inPlay": false,
+    "eventId": 35810240,
+    "key": "EVENT:35810240",
+    "name": "Jannik Sinner v Alexander Zverev",
+    "eventTypeId": 2,
+    "countryCode": "GB",
+    "timezone": "Europe/London",
+    "openDate": "2026-07-12T15:00:00.000Z",
+    "videoAvailable": false,
+    "primaryMarketId": "734.176161865"
+   }
+  },
+  "competitions": {
+   "12597512": {
+    "key": "COMP:12597512",
+    "name": "Men's Wimbledon 2026",
+    "competitionId": 12597512,
+    "eventId": 32486542,
+    "eventTypeId": 2,
+    "region": "GBR"
+   }
+  },
+  "markets": {
+   "734.176167234": {
+    "marketId": "734.176167234",
+    "marketName": "Jannik Sinner to win at least one set",
+    "marketType": "PLAYER_A_TO_WIN_AT_LEAST_1_SET",
+    "runners": [
+     {
+      "selectionId": 20445439,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner Yes",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -3500,
+        "americanOddsInt": -3500
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.028571428571429
+        },
+        "fractionalOdds": {
+         "numerator": 10,
+         "denominator": 350
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 20445440,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner No",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 900,
+        "americanOddsInt": 900
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 10
+        },
+        "fractionalOdds": {
+         "numerator": 90,
+         "denominator": 10
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176165054": {
+    "marketId": "734.176165054",
+    "marketName": "Jannik Sinner Total Games 20.5",
+    "marketType": "TOTAL_PLAYER_A_GAMES",
+    "runners": [
+     {
+      "selectionId": 21070332,
+      "handicap": 0,
+      "runnerName": "Over 20.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -122,
+        "americanOddsInt": -122
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.819672131147541
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 122
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 21070333,
+      "handicap": 0,
+      "runnerName": "Under 20.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -110,
+        "americanOddsInt": -110
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.909090909090909
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 110
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176167462": {
+    "marketId": "734.176167462",
+    "marketName": "Jannik Sinner Total Double Faults 2.5",
+    "marketType": "PLAYER_A_TOTAL_DOUBLE_FAULTS",
+    "runners": [
+     {
+      "selectionId": 10551223,
+      "handicap": 0,
+      "runnerName": "Over 2.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -120,
+        "americanOddsInt": -120
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.833333333333333
+        },
+        "fractionalOdds": {
+         "numerator": 5,
+         "denominator": 6
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 10551224,
+      "handicap": 0,
+      "runnerName": "Under 2.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -120,
+        "americanOddsInt": -120
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.833333333333333
+        },
+        "fractionalOdds": {
+         "numerator": 5,
+         "denominator": 6
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176167612": {
+    "marketId": "734.176167612",
+    "marketName": "Alexander Zverev Total Double Faults 3.5",
+    "marketType": "PLAYER_B_TOTAL_DOUBLE_FAULTS",
+    "runners": [
+     {
+      "selectionId": 10553606,
+      "handicap": 0,
+      "runnerName": "Over 3.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 120,
+        "americanOddsInt": 120
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 2.2
+        },
+        "fractionalOdds": {
+         "numerator": 6,
+         "denominator": 5
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 10553607,
+      "handicap": 0,
+      "runnerName": "Under 3.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -163,
+        "americanOddsInt": -163
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.615384615384615
+        },
+        "fractionalOdds": {
+         "numerator": 8,
+         "denominator": 13
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176167205": {
+    "marketId": "734.176167205",
+    "marketName": "Alexander Zverev to win at least one set",
+    "marketType": "PLAYER_B_TO_WIN_AT_LEAST_1_SET",
+    "runners": [
+     {
+      "selectionId": 20910504,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev Yes",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -180,
+        "americanOddsInt": -180
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.555555555555556
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 180
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 20910506,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev No",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 132,
+        "americanOddsInt": 132
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 2.32
+        },
+        "fractionalOdds": {
+         "numerator": 132,
+         "denominator": 100
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176167204": {
+    "marketId": "734.176167204",
+    "marketName": "Jannik Sinner Score of First Service Game",
+    "marketType": "PLAYER_A_SCORE_OF_FIRST_SERVICE_GAME",
+    "runners": [
+     {
+      "selectionId": 19405116,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To Love",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 190,
+        "americanOddsInt": 190
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 2.9
+        },
+        "fractionalOdds": {
+         "numerator": 190,
+         "denominator": 100
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19405114,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To 15",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 195,
+        "americanOddsInt": 195
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 2.95
+        },
+        "fractionalOdds": {
+         "numerator": 195,
+         "denominator": 100
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19405115,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To 30",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 360,
+        "americanOddsInt": 360
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 4.6
+        },
+        "fractionalOdds": {
+         "numerator": 36,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19405113,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To 40",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 600,
+        "americanOddsInt": 600
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 7
+        },
+        "fractionalOdds": {
+         "numerator": 60,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808884,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To Love",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 8000,
+        "americanOddsInt": 8000
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 81
+        },
+        "fractionalOdds": {
+         "numerator": 80,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808882,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To 15",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 4000,
+        "americanOddsInt": 4000
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 41
+        },
+        "fractionalOdds": {
+         "numerator": 40,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808880,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To 30",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 2500,
+        "americanOddsInt": 2500
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 26
+        },
+        "fractionalOdds": {
+         "numerator": 25,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808883,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To 40",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 3300,
+        "americanOddsInt": 3300
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 34
+        },
+        "fractionalOdds": {
+         "numerator": 33,
+         "denominator": 1
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176167236": {
+    "marketId": "734.176167236",
+    "marketName": "Alexander Zverev Score of First Service Game",
+    "marketType": "PLAYER_B_SCORE_OF_FIRST_SERVICE_GAME",
+    "runners": [
+     {
+      "selectionId": 19405116,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To Love",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 4500,
+        "americanOddsInt": 4500
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 46
+        },
+        "fractionalOdds": {
+         "numerator": 45,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19405114,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To 15",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 2200,
+        "americanOddsInt": 2200
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 23
+        },
+        "fractionalOdds": {
+         "numerator": 22,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19405115,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To 30",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 1500,
+        "americanOddsInt": 1500
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 16
+        },
+        "fractionalOdds": {
+         "numerator": 15,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19405113,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner To Win To 40",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 1800,
+        "americanOddsInt": 1800
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 19
+        },
+        "fractionalOdds": {
+         "numerator": 18,
+         "denominator": 1
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808884,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To Love",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 280,
+        "americanOddsInt": 280
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 3.8
+        },
+        "fractionalOdds": {
+         "numerator": 28,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808882,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To 15",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 230,
+        "americanOddsInt": 230
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 3.3
+        },
+        "fractionalOdds": {
+         "numerator": 23,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808880,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To 30",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 330,
+        "americanOddsInt": 330
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 4.3
+        },
+        "fractionalOdds": {
+         "numerator": 33,
+         "denominator": 10
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 18808883,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev To Win To 40",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 470,
+        "americanOddsInt": 470
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 5.7
+        },
+        "fractionalOdds": {
+         "numerator": 47,
+         "denominator": 10
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176165569": {
+    "marketId": "734.176165569",
+    "marketName": "Alexander Zverev Total Games 17.5",
+    "marketType": "TOTAL_PLAYER_B_GAMES",
+    "runners": [
+     {
+      "selectionId": 21071428,
+      "handicap": 0,
+      "runnerName": "Over 17.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -118,
+        "americanOddsInt": -118
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.847457627118644
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 118
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 21071429,
+      "handicap": 0,
+      "runnerName": "Under 17.5",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -112,
+        "americanOddsInt": -112
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.892857142857143
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 112
+        }
+       }
+      }
+     }
+    ]
+   },
+   "734.176161865": {
+    "marketId": "734.176161865",
+    "marketName": "Moneyline",
+    "marketType": "MATCH_BETTING",
+    "runners": [
+     {
+      "selectionId": 10372253,
+      "handicap": 0,
+      "runnerName": "Jannik Sinner",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": -520,
+        "americanOddsInt": -520
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 1.192307692307692
+        },
+        "fractionalOdds": {
+         "numerator": 100,
+         "denominator": 520
+        }
+       }
+      }
+     },
+     {
+      "selectionId": 19924823,
+      "handicap": 0,
+      "runnerName": "Alexander Zverev",
+      "winRunnerOdds": {
+       "americanDisplayOdds": {
+        "americanOdds": 385,
+        "americanOddsInt": 385
+       },
+       "trueOdds": {
+        "decimalOdds": {
+         "decimalOdds": 4.85
+        },
+        "fractionalOdds": {
+         "numerator": 385,
+         "denominator": 100
+        }
+       }
+      }
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,242 @@
+{
+  "_note": "Trimmed from a live api.underdogfantasy.com/beta/v5/over_under_lines pull (2026-07-11): TENNIS is the recon's biggest UD gotcha -- appearance.match_type is 'SoloGame' (not 'Game'), match_id points into payload.solo_games (not payload.games), and that record has no team ids at all, only home_player_id/name + away_player_id/name. Games Played/Games Won -> canonical 'Total Games'/'Games Won'. Sinner vs Zverev covers both sides of one match so opponent resolution can be checked in both directions.",
+  "players": [
+    {
+      "id": "aa99b6fa-e426-4a64-8926-d2b9b29130d9",
+      "first_name": "Jannik",
+      "last_name": "Sinner",
+      "sport_id": "TENNIS"
+    },
+    {
+      "id": "4f9b2ed7-c4c0-45c7-8649-5e98573085e1",
+      "first_name": "Alexander",
+      "last_name": "Zverev",
+      "sport_id": "TENNIS"
+    },
+    {
+      "id": "02599db0-7881-4491-88a5-0db91d38d276",
+      "first_name": "Karolina",
+      "last_name": "Muchova",
+      "sport_id": "TENNIS"
+    },
+    {
+      "id": "a67c45fc-2342-4cf0-b67d-90189a586fea",
+      "first_name": "Linda",
+      "last_name": "Noskova",
+      "sport_id": "TENNIS"
+    }
+  ],
+  "appearances": [
+    {
+      "id": "829fed3a-077e-4157-934f-62a512e3afda",
+      "match_id": 266674,
+      "match_type": "SoloGame",
+      "player_id": "aa99b6fa-e426-4a64-8926-d2b9b29130d9",
+      "team_id": null,
+      "type": "Player"
+    },
+    {
+      "id": "50c31fcd-feea-49e7-9c0b-b8d9ebaff18b",
+      "match_id": 266674,
+      "match_type": "SoloGame",
+      "player_id": "4f9b2ed7-c4c0-45c7-8649-5e98573085e1",
+      "team_id": null,
+      "type": "Player"
+    },
+    {
+      "id": "cc774b57-7141-42bc-b6a6-377b87605144",
+      "match_id": 266305,
+      "match_type": "SoloGame",
+      "player_id": "a67c45fc-2342-4cf0-b67d-90189a586fea",
+      "team_id": null,
+      "type": "Player"
+    }
+  ],
+  "games": [],
+  "solo_games": [
+    {
+      "id": 266674,
+      "title": "Sinner vs Zverev",
+      "matchup_text": null,
+      "home_player_id": "aa99b6fa-e426-4a64-8926-d2b9b29130d9",
+      "home_player_name": "(1) Jannik Sinner",
+      "away_player_id": "4f9b2ed7-c4c0-45c7-8649-5e98573085e1",
+      "away_player_name": "(2) Alexander Zverev",
+      "sport_id": "TENNIS",
+      "type": "SoloGame"
+    },
+    {
+      "id": 266305,
+      "title": "Muchova vs Noskova",
+      "matchup_text": null,
+      "home_player_id": "02599db0-7881-4491-88a5-0db91d38d276",
+      "home_player_name": "(10) Karolina Muchova",
+      "away_player_id": "a67c45fc-2342-4cf0-b67d-90189a586fea",
+      "away_player_name": "(9) Linda Noskova",
+      "sport_id": "TENNIS",
+      "type": "SoloGame"
+    }
+  ],
+  "over_under_lines": [
+    {
+      "id": "5d32fc13-e7e5-4319-aff4-a5dc0ed68435",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "5d32fc13-e7e5-4319-aff4-a5dc0ed68435-o",
+          "american_price": "-112",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Jannik Sinner",
+          "selection_subheader": "Higher 15.5 Aces",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "5d32fc13-e7e5-4319-aff4-a5dc0ed68435-u",
+          "american_price": "-112",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Jannik Sinner",
+          "selection_subheader": "Lower 15.5 Aces",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "829fed3a-077e-4157-934f-62a512e3afda",
+          "display_stat": "Aces"
+        },
+        "title": "Jannik Sinner Aces O/U"
+      },
+      "stat_value": "15.5",
+      "status": "active"
+    },
+    {
+      "id": "84678b3c-9010-4bf5-b59b-a842aacc1791",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "84678b3c-9010-4bf5-b59b-a842aacc1791-o",
+          "american_price": "-125",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Alexander Zverev",
+          "selection_subheader": "Higher 12.5 Aces",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "84678b3c-9010-4bf5-b59b-a842aacc1791-u",
+          "american_price": "+102",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Alexander Zverev",
+          "selection_subheader": "Lower 12.5 Aces",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "50c31fcd-feea-49e7-9c0b-b8d9ebaff18b",
+          "display_stat": "Aces"
+        },
+        "title": "Alexander Zverev Aces O/U"
+      },
+      "stat_value": "12.5",
+      "status": "active"
+    },
+    {
+      "id": "71ea2819-39e9-4e04-bbd0-fd1c0bf81d93",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "71ea2819-39e9-4e04-bbd0-fd1c0bf81d93-o",
+          "american_price": "-115",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Jannik Sinner",
+          "selection_subheader": "Higher 38.5 Games Played",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "71ea2819-39e9-4e04-bbd0-fd1c0bf81d93-u",
+          "american_price": "-106",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Jannik Sinner",
+          "selection_subheader": "Lower 38.5 Games Played",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "829fed3a-077e-4157-934f-62a512e3afda",
+          "display_stat": "Games Played"
+        },
+        "title": "Jannik Sinner Games Played O/U"
+      },
+      "stat_value": "38.5",
+      "status": "active"
+    },
+    {
+      "id": "33ab3e59-0563-46ee-93e6-a8ce7c16fca6",
+      "line_type": "balanced",
+      "live_event": false,
+      "live_event_stat": null,
+      "options": [
+        {
+          "id": "33ab3e59-0563-46ee-93e6-a8ce7c16fca6-o",
+          "american_price": "-110",
+          "choice": "higher",
+          "choice_id": "over__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Linda Noskova",
+          "selection_subheader": "Higher 12.5 Games Won",
+          "status": "active",
+          "type": "OverUnderOption"
+        },
+        {
+          "id": "33ab3e59-0563-46ee-93e6-a8ce7c16fca6-u",
+          "american_price": "-110",
+          "choice": "lower",
+          "choice_id": "under__",
+          "payout_multiplier": "1.0",
+          "selection_header": "Linda Noskova",
+          "selection_subheader": "Lower 12.5 Games Won",
+          "status": "active",
+          "type": "OverUnderOption"
+        }
+      ],
+      "over_under": {
+        "category": "player_prop",
+        "appearance_stat": {
+          "appearance_id": "cc774b57-7141-42bc-b6a6-377b87605144",
+          "display_stat": "Games Won"
+        },
+        "title": "Linda Noskova Games Won O/U"
+      },
+      "stat_value": "12.5",
+      "status": "active"
+    }
+  ]
+}

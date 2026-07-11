@@ -1,12 +1,20 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import type { EvBoard, EvRow } from "@/lib/evBoard";
-import { EV_HIGHLIGHT, evSlipProb, samePlatform } from "@/lib/evBoard";
+import {
+  evSlipProb, isEdgedRow, isHotRow, isNearMissRow, leaguesPresent, rowKey, rowLeague, samePlatform,
+} from "@/lib/evBoard";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import type { Platform } from "@/lib/betTypes";
 import { fmtPct } from "@/lib/format";
 
-const rowKey = (r: EvRow) => `${r.player}|${r.prop_type}|${r.line}|${r.side}`;
+// per-league detail for a mixed-health source, e.g. "mlb ✓ 312 · wnba ✗ timeout" — tooltip only, no new visual weight
+function sourceLeagueTitle(s: EvBoard["sources"][string]): string | undefined {
+  if (!s.leagues) return undefined;
+  return Object.entries(s.leagues)
+    .map(([lg, ls]) => `${lg} ${ls.ok ? "✓" : "✗"} ${ls.ok ? (ls.props ?? "") : (ls.error ?? "")}`.trim())
+    .join(" · ");
+}
 
 export function MarketEv() {
   const [board, setBoard] = useState<EvBoard | null>(null);
@@ -15,6 +23,7 @@ export function MarketEv() {
   const [stake, setStake] = useState(10);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [leagueFilter, setLeagueFilter] = useState<string | null>(null); // null = All
 
   useEffect(() => {
     fetch("/api/ev", { cache: "no-store" }).then((r) => r.json())
@@ -22,8 +31,10 @@ export function MarketEv() {
       .catch(() => setLoaded(true));
   }, []);
 
-  const edged = useMemo(() => (board?.props ?? []).filter((r) => r.line_match), [board]);
-  const near = useMemo(() => (board?.props ?? []).filter((r) => !r.line_match), [board]);
+  const leagues = useMemo(() => leaguesPresent(board?.props ?? []), [board]);
+  const inFilter = (r: EvRow) => !leagueFilter || rowLeague(r) === leagueFilter;
+  const edged = useMemo(() => (board?.props ?? []).filter((r) => isEdgedRow(r) && inFilter(r)), [board, leagueFilter]);
+  const near = useMemo(() => (board?.props ?? []).filter((r) => isNearMissRow(r) && inFilter(r)), [board, leagueFilter]);
   const platform = (selected[0]?.dfs_platform ?? "Underdog") as Platform;
   const mixOk = samePlatform(selected);
   const canSlip = selected.length >= 2 && selected.length <= 6 && mixOk;
@@ -70,7 +81,7 @@ export function MarketEv() {
         </span>
         <span className="flex gap-2 text-xs">
           {Object.entries(board.sources).map(([name, s]) => (
-            <span key={name} className={s.ok ? "text-emerald-400" : "text-red-400"}>
+            <span key={name} className={s.ok ? "text-emerald-400" : "text-red-400"} title={sourceLeagueTitle(s)}>
               {name} {s.ok ? "✓" : "✗"}
             </span>
           ))}
@@ -78,11 +89,26 @@ export function MarketEv() {
         </span>
       </div>
 
+      {leagues.length > 1 && (
+        <div className="mb-2 flex gap-3 text-xs">
+          <button onClick={() => setLeagueFilter(null)}
+            className={leagueFilter === null ? "text-neutral-200 underline underline-offset-4" : "text-neutral-500 hover:text-neutral-300"}>
+            All
+          </button>
+          {leagues.map((lg) => (
+            <button key={lg} onClick={() => setLeagueFilter(lg)}
+              className={leagueFilter === lg ? "text-neutral-200 underline underline-offset-4" : "text-neutral-500 hover:text-neutral-300"}>
+              {lg.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+
       {edged.length === 0 && <div className="mb-3 text-neutral-600">No exact-line matches right now{Object.values(board.sources).every((s) => !s.ok) ? " — all book sources are dark (stale list)" : ""}.</div>}
       <div className="max-h-[28rem] overflow-y-auto">
         {edged.map((r) => {
           const on = selected.some((x) => rowKey(x) === rowKey(r));
-          const hot = (r.market_edge ?? 0) >= EV_HIGHLIGHT;
+          const hot = isHotRow(r);
           return (
             <button key={rowKey(r)} onClick={() => toggle(r)}
               className={`flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900 ${on ? "bg-neutral-900" : ""}`}>
@@ -90,13 +116,18 @@ export function MarketEv() {
                 <input type="checkbox" readOnly checked={on} className="mr-2 align-middle" />
                 {r.player} {r.prop_type} {r.side === "under" ? "u" : "o"}{r.line}
                 <span className="ml-2 text-neutral-500">{r.dfs_platform}</span>
+                {r.line_gap && <span className="ml-2 text-neutral-500">via {r.book_line}</span>}
               </span>
               <span>
                 <span className="mr-3 text-neutral-500">{fmtPct(r.consensus_p)} vs {fmtPct(r.dfs_breakeven)}</span>
                 <span className={hot ? "font-medium text-emerald-400" : "text-neutral-300"}>
-                  {r.market_edge != null ? `+${(r.market_edge * 100).toFixed(1)}` : "—"}
+                  {r.market_edge != null ? `${r.market_edge >= 0 ? "+" : ""}${(r.market_edge * 100).toFixed(1)}` : "—"}
                 </span>
-                <span className="ml-2 text-[10px] text-neutral-600">{r.books.join("+")}</span>
+                <span className="ml-2 text-[10px] text-neutral-600" title={r.one_sided ? "one-sided price, vig estimated" : undefined}>
+                  {r.books.join("+")}{r.one_sided ? "~" : ""}
+                </span>
+                {r.line_gap && <span className="ml-2 text-[10px] text-neutral-600" title={r.translation}>gap</span>}
+                {leagues.length > 1 && <span className="ml-2 text-[10px] text-neutral-600">{rowLeague(r).toUpperCase()}</span>}
               </span>
             </button>
           );
@@ -109,6 +140,7 @@ export function MarketEv() {
           {near.map((r) => (
             <div key={rowKey(r) + String(r.book_line)} className="py-0.5">
               {r.player} {r.prop_type} — DFS {r.line} vs books {r.book_line}
+              {leagues.length > 1 && <span className="ml-2 text-[10px] text-neutral-600">{rowLeague(r).toUpperCase()}</span>}
             </div>
           ))}
         </details>

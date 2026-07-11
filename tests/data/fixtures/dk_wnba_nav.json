@@ -1,0 +1,291 @@
+{
+ "leagues": [
+  {
+   "id": "94682",
+   "name": "WNBA",
+   "sportId": "2",
+   "sortOrder": 4858,
+   "tags": [
+    "OSB",
+    "FeaturedSubcategory",
+    "MatchTracker",
+    "PrePack",
+    "SGP",
+    "Scoreboard",
+    "SgpDynamicOdds",
+    "Stats",
+    "YourBetEligible",
+    "Featured",
+    "FavoriteableFromPage"
+   ],
+   "regions": [
+    {
+     "id": "227",
+     "name": "United States"
+    }
+   ],
+   "isTeamSwap": true,
+   "featured": true,
+   "media": [
+    {
+     "providerName": "BetRadarStats",
+     "mediaType": "Stats"
+    },
+    {
+     "providerName": "BetRadarV3",
+     "mediaType": "MatchTracker"
+    },
+    {
+     "providerName": "BetRadarV3",
+     "mediaType": "Scoreboard"
+    }
+   ]
+  }
+ ],
+ "categories": [
+  {
+   "id": 487,
+   "name": "Game Lines",
+   "sortOrder": 487,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1157,
+   "name": "Quick Hits",
+   "sortOrder": 521,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1215,
+   "name": "Player Points",
+   "sortOrder": 523,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1218,
+   "name": "Player Threes",
+   "sortOrder": 583,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1216,
+   "name": "Player Rebounds",
+   "sortOrder": 584,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1217,
+   "name": "Player Assists",
+   "sortOrder": 593,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 583,
+   "name": "Player Combos",
+   "sortOrder": 675,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1683,
+   "name": "Combined Player Props",
+   "sortOrder": 704
+  },
+  {
+   "id": 1206,
+   "name": "H2H Player Props",
+   "categoryType": "H2H",
+   "sortOrder": 833,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 521,
+   "name": "Game Props",
+   "sortOrder": 1002
+  },
+  {
+   "id": 523,
+   "name": "Team Props",
+   "sortOrder": 1003
+  },
+  {
+   "id": 519,
+   "name": "Team Futures",
+   "sortOrder": 1027
+  },
+  {
+   "id": 1017,
+   "name": "Wins/Playoffs",
+   "sortOrder": 1070
+  },
+  {
+   "id": 1241,
+   "name": "Player Props",
+   "sortOrder": 1569,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 1894,
+   "name": "Playoffs",
+   "sortOrder": 1875
+  },
+  {
+   "id": 1916,
+   "name": "Derrick Rose Jersey Retirement",
+   "sortOrder": 1897
+  }
+ ],
+ "subcategories": [
+  {
+   "id": 12488,
+   "categoryId": 1215,
+   "name": "Points O/U",
+   "componentId": 8,
+   "sortOrder": 12452,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 12492,
+   "categoryId": 1216,
+   "name": "Rebounds O/U",
+   "componentId": 8,
+   "sortOrder": 12455,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 12495,
+   "categoryId": 1217,
+   "name": "Assists O/U",
+   "componentId": 8,
+   "sortOrder": 12458,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 12497,
+   "categoryId": 1218,
+   "name": "Threes O/U",
+   "componentId": 8,
+   "sortOrder": 12477,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 13759,
+   "categoryId": 583,
+   "name": "Triple-Double",
+   "componentId": 204,
+   "sortOrder": 4987,
+   "tags": [
+    "Featured",
+    "SGP"
+   ]
+  },
+  {
+   "id": 13762,
+   "categoryId": 583,
+   "name": "Double-Double",
+   "componentId": 204,
+   "sortOrder": 4986,
+   "tags": [
+    "Featured",
+    "SGP"
+   ]
+  },
+  {
+   "id": 16312,
+   "categoryId": 1206,
+   "name": "Points",
+   "componentId": 310,
+   "sortOrder": 16353,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 16477,
+   "categoryId": 1215,
+   "name": "Points",
+   "componentId": 331,
+   "sortOrder": 12450,
+   "tags": [
+    "Featured",
+    "SGP"
+   ]
+  },
+  {
+   "id": 4511,
+   "categoryId": 487,
+   "name": "Game",
+   "componentId": 210,
+   "sortOrder": 4506,
+   "tags": [
+    "Featured",
+    "SGP"
+   ]
+  },
+  {
+   "id": 5001,
+   "categoryId": 583,
+   "name": "Pts + Reb + Ast O/U",
+   "componentId": 8,
+   "sortOrder": 5396,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 9973,
+   "categoryId": 583,
+   "name": "Pts + Ast O/U",
+   "componentId": 8,
+   "sortOrder": 5708,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 9974,
+   "categoryId": 583,
+   "name": "Ast + Reb O/U",
+   "componentId": 8,
+   "sortOrder": 5074,
+   "tags": [
+    "SGP"
+   ]
+  },
+  {
+   "id": 9976,
+   "categoryId": 583,
+   "name": "Pts + Reb O/U",
+   "componentId": 8,
+   "sortOrder": 5397,
+   "tags": [
+    "SGP"
+   ]
+  }
+ ]
+}

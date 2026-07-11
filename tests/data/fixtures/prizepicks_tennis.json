@@ -1,0 +1,199 @@
+{
+  "_note": "Trimmed from a live partner-api.prizepicks.com/projections pull (2026-07-11): 3 solo-player standard projections + 2 doubles-pair projections (slash-joined names, combo flag NOT set) to exercise the doubles filter.",
+  "data": [
+    {
+      "type": "projection",
+      "id": "13080807",
+      "attributes": {
+        "stat_type": "Aces",
+        "line_score": 15.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "5"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "201270"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13080790",
+      "attributes": {
+        "stat_type": "Aces",
+        "line_score": 12.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "5"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "201395"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13092105",
+      "attributes": {
+        "stat_type": "Total Games",
+        "line_score": 22.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "5"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "246837"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13062760",
+      "attributes": {
+        "stat_type": "Total Games",
+        "line_score": 25.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "5"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "275862"
+          }
+        }
+      }
+    },
+    {
+      "type": "projection",
+      "id": "13083854",
+      "attributes": {
+        "stat_type": "Total Games Won",
+        "line_score": 12.5,
+        "odds_type": "standard",
+        "is_live": false
+      },
+      "relationships": {
+        "league": {
+          "data": {
+            "type": "league",
+            "id": "5"
+          }
+        },
+        "new_player": {
+          "data": {
+            "type": "new_player",
+            "id": "304554"
+          }
+        }
+      }
+    }
+  ],
+  "included": [
+    {
+      "type": "league",
+      "id": "5",
+      "attributes": {
+        "name": "TENNIS"
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "201270",
+      "attributes": {
+        "combo": false,
+        "display_name": "Jannik Sinner",
+        "name": "Jannik Sinner",
+        "team": "Jannik Sinner",
+        "team_name": "Jannik Sinner",
+        "league": "TENNIS",
+        "league_id": 5
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "201395",
+      "attributes": {
+        "combo": false,
+        "display_name": "Alexander Zverev",
+        "name": "Alexander Zverev",
+        "team": "Alexander Zverev",
+        "team_name": "Alexander Zverev",
+        "league": "TENNIS",
+        "league_id": 5
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "246837",
+      "attributes": {
+        "combo": false,
+        "display_name": "Daniel Michalski",
+        "name": "Daniel Michalski",
+        "team": "Daniel Michalski",
+        "team_name": "Daniel Michalski",
+        "league": "TENNIS",
+        "league_id": 5
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "275862",
+      "attributes": {
+        "combo": false,
+        "display_name": "Heliovaara H / Patten H",
+        "name": "Heliovaara H / Patten H",
+        "team": "Heliovaara H / Patten H",
+        "team_name": "Heliovaara H / Patten H",
+        "league": "TENNIS",
+        "league_id": 5
+      }
+    },
+    {
+      "type": "new_player",
+      "id": "304554",
+      "attributes": {
+        "combo": false,
+        "display_name": "Dabrowski G / Stefani L",
+        "name": "Dabrowski G / Stefani L",
+        "team": "Dabrowski G / Stefani L",
+        "team_name": "Dabrowski G / Stefani L",
+        "league": "TENNIS",
+        "league_id": 5
+      }
+    }
+  ]
+}

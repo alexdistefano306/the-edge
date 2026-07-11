@@ -1,5 +1,14 @@
+import json
+from pathlib import Path
+
 from edge.data import prizepicks
 from edge.data.prizepicks import parse_projections, fetch_board
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _load_fixture(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
 PAYLOAD = {
     "data": [
@@ -142,3 +151,86 @@ def test_fetch_board_falls_back_to_legacy_host_on_partner_failure(monkeypatch):
 
     assert calls == [prizepicks.PARTNER_API, prizepicks.LEGACY_API]  # one attempt each
     assert len(props) == 3
+
+
+def test_fetch_board_retries_partner_host_once_after_429(monkeypatch):
+    """partner-api rate-limits back-to-back /projections pulls (Cloudflare
+    'Error 1015'); a 429 gets one cooldown-then-retry on the SAME host, and if
+    that retry succeeds the legacy host is never touched."""
+    calls = []
+    sleeps = []
+
+    def fake_get(url, params=None, headers=None, timeout=25):
+        calls.append(url)
+        if url == prizepicks.PARTNER_API and calls.count(prizepicks.PARTNER_API) == 1:
+            return _FakeResponse({}, status_code=429)
+        return _FakeResponse(PARTNER_PAYLOAD)
+
+    monkeypatch.setattr(prizepicks.http, "get", fake_get)
+    monkeypatch.setattr(prizepicks.time, "sleep", lambda s: sleeps.append(s))
+    props = fetch_board(standard_only=True)
+
+    assert calls == [prizepicks.PARTNER_API, prizepicks.PARTNER_API]
+    assert sleeps == [prizepicks.RETRY_429_S]
+    assert len(props) == 3
+
+
+def test_fetch_board_falls_back_to_legacy_after_repeated_429(monkeypatch):
+    calls = []
+    sleeps = []
+
+    def fake_get(url, params=None, headers=None, timeout=25):
+        calls.append(url)
+        if url == prizepicks.PARTNER_API:
+            return _FakeResponse({}, status_code=429)  # rate-limited on both attempts
+        return _FakeResponse(PARTNER_PAYLOAD)
+
+    monkeypatch.setattr(prizepicks.http, "get", fake_get)
+    monkeypatch.setattr(prizepicks.time, "sleep", lambda s: sleeps.append(s))
+    props = fetch_board(standard_only=True)
+
+    assert calls == [prizepicks.PARTNER_API, prizepicks.PARTNER_API, prizepicks.LEGACY_API]
+    assert sleeps == [prizepicks.RETRY_429_S]   # only one sleep -- no retry loop
+    assert len(props) == 3
+
+
+# --- WNBA / tennis (multi-sport) --------------------------------------------
+
+def test_wnba_canonical_stats_raw_team_abbr_and_combo_filtered():
+    payload = _load_fixture("prizepicks_wnba.json")
+    props = parse_projections(payload, league_id="3", standard_only=True, mlb_team_names=False)
+
+    names = {p["player"] for p in props}
+    assert "Olivia Miles + Breanna Stewart" not in names       # combo entity dropped
+    assert names == {"Breanna Stewart", "Olivia Miles", "Angel Reese"}
+
+    stewart = next(p for p in props if p["player"] == "Breanna Stewart" and p["line"] == 31)
+    assert stewart["prop_type"] == "Pts+Rebs+Asts"              # canonical passthrough
+    assert stewart["team"] == "NYL"                             # raw abbr, not expanded
+
+    reese = next(p for p in props if p["player"] == "Angel Reese")
+    assert reese["team"] == "ATL"                               # NOT 'Atlanta Braves'
+
+
+def test_wnba_mlb_team_names_true_would_mangle_atl():
+    """Documents the exact collision mlb_team_names=False exists to avoid:
+    WNBA 'ATL' is the Atlanta Dream, but the MLB full_name table maps it to the
+    Atlanta Braves."""
+    payload = _load_fixture("prizepicks_wnba.json")
+    props = parse_projections(payload, league_id="3", mlb_team_names=True)
+    reese = next(p for p in props if p["player"] == "Angel Reese")
+    assert reese["team"] == "Atlanta Braves"
+
+
+def test_tennis_doubles_filtered_solo_players_kept():
+    payload = _load_fixture("prizepicks_tennis.json")
+    props = parse_projections(payload, league_id="5", standard_only=True, mlb_team_names=False)
+
+    names = {p["player"] for p in props}
+    assert "Heliovaara H / Patten H" not in names               # doubles, no combo flag
+    assert "Dabrowski G / Stefani L" not in names
+    assert names == {"Jannik Sinner", "Alexander Zverev", "Daniel Michalski"}
+
+    sinner = next(p for p in props if p["player"] == "Jannik Sinner")
+    assert sinner["prop_type"] == "Aces"
+    assert sinner["line"] == 15.5

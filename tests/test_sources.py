@@ -23,6 +23,25 @@ def test_canonical_stat_maps_dk_sportscontent_vocabulary():
     assert canonical_stat("Some New DK Market O/U") == "Some New DK Market O/U"
 
 
+def test_canonical_stat_maps_wnba_vocabulary():
+    assert canonical_stat("Pts+Rebs+Asts") == "Pts+Rebs+Asts"           # PP
+    assert canonical_stat("Points + Rebounds") == "Pts+Rebs"            # UD
+    assert canonical_stat("Three Pointers Made O/U") == "3-Pointers Made"  # DK
+    assert canonical_stat("Made Threes") == "3-Pointers Made"           # FD
+
+
+def test_canonical_stat_maps_tennis_vocabulary():
+    assert canonical_stat("Games Played") == "Total Games"              # UD tennis
+    assert canonical_stat("Player Total Games Won") == "Games Won"      # DK tennis
+
+
+def test_canonical_stat_leaves_dk_break_points_created_unmapped():
+    # DK "Player Total Break Points" is break points CREATED, not WON — mapping
+    # it to PP/UD "Break Points Won" would corrupt the consensus, so it must
+    # pass through raw (trimmed) rather than landing on a canonical alias.
+    assert canonical_stat("Player Total Break Points") == "Player Total Break Points"
+
+
 def test_merge_dedups_identical_props():
     pp = [normalize_prop("Tarik Skubal", "Strikeouts", 6.5, "PrizePicks")]
     ud = [normalize_prop("Tarik Skubal", "Strikeouts", 6.5, "PrizePicks")]  # dup

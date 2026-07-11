@@ -11,17 +11,72 @@ export interface EvRow {
   books: string[];
   line_match: boolean;
   book_line: number | null;
+  league?: string;                 // registry key ("mlb"/"wnba"/"tennis"); absent on pre-v2 boards
+  line_gap?: boolean;              // true = consensus translated across a line gap (edge.lines); actionable, higher bar
+  translation?: string;            // translate_p_over method name ("two-point-normal"/"one-point-normal"/"poisson")
+  one_sided?: boolean;             // consensus came from one side's price + measured overround, not a two-sided devig
 }
 
 export interface EvBoard {
-  schema_version: number;
+  schema_version: number;          // 1 = MLB-only single-league boards; 2 = multi-league, both load fine
   generated_at: string;
-  sources: Record<string, { ok: boolean; fetched_at?: string; props?: number; error?: string }>;
+  sources: Record<string, {
+    ok: boolean; fetched_at?: string; props?: number; error?: string;
+    leagues?: Record<string, { ok: boolean; props?: number; error?: string }>;
+  }>;
   unmatched_count: number;
   props: EvRow[];
 }
 
-export const EV_HIGHLIGHT = 0.03;   // >= +3.0 pts gets the highlight row treatment
+// Chip/sort order for known leagues; anything else (future registry adds) falls
+// back to alphabetical after these so the UI never needs a code change to cope.
+const LEAGUE_ORDER = ["mlb", "wnba", "tennis", "nfl", "nba", "nhl"];
+
+/** Rows from pre-multi-sport boards have no `league` — they were always MLB. */
+export function rowLeague(r: EvRow): string {
+  return r.league ?? "mlb";
+}
+
+/** Distinct leagues present in a props list, in LEAGUE_ORDER (unknowns alphabetical, last). */
+export function leaguesPresent(rows: EvRow[]): string[] {
+  const present = new Set(rows.map(rowLeague));
+  return Array.from(present).sort((a, b) => {
+    const ia = LEAGUE_ORDER.indexOf(a), ib = LEAGUE_ORDER.indexOf(b);
+    if (ia === -1 && ib === -1) return a.localeCompare(b);
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+}
+
+export const EV_HIGHLIGHT = 0.03;         // >= +3.0 pts gets the highlight row treatment
+export const LINE_GAP_HIGHLIGHT = 0.05;   // line_gap edges are model-translated, not market-read — higher bar (mirrors edge.ev.LINE_GAP_HIGHLIGHT)
+
+// league prefix guards same-name players across leagues (e.g. two "J. Smith"s) from
+// colliding; line_gap suffix keeps a translated row distinct from a same-shaped
+// exact-match row — ev_rows never emits both for one dfs prop today, but the key
+// shouldn't depend on that staying true.
+export function rowKey(r: EvRow): string {
+  return `${rowLeague(r)}|${r.player}|${r.prop_type}|${r.line}|${r.side}|${r.line_gap ? "gap" : "std"}`;
+}
+
+/** Actionable rows: exact line match or a translated line-gap row — both carry a
+ * usable consensus_p/side for the slip. */
+export function isEdgedRow(r: EvRow): boolean {
+  return r.line_match || !!r.line_gap;
+}
+
+/** Informational only: no book prices this line and no translation was attempted
+ * (or it failed) — no side, no edge, no place in the slip. */
+export function isNearMissRow(r: EvRow): boolean {
+  return !r.line_match && !r.line_gap;
+}
+
+/** Highlight bar is higher for line_gap rows — a translated edge earns less trust
+ * than one read straight off the market. */
+export function isHotRow(r: EvRow): boolean {
+  return (r.market_edge ?? 0) >= (r.line_gap ? LINE_GAP_HIGHLIGHT : EV_HIGHLIGHT);
+}
 
 export async function loadEvBoard(): Promise<EvBoard | null> {
   const url = process.env.EV_BLOB_URL;

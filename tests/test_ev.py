@@ -56,12 +56,14 @@ def test_ev_rows_prizepicks_flat_breakeven():
 
 
 def test_ev_rows_line_mismatch_is_informational():
+    # A gap too wide to translate (6.5 -> 12.5) falls back to the informational row.
     market = consensus(BOOK_ROWS)
-    rows, unmatched = ev_rows([_dfs(line=7.0)], market)
+    rows, unmatched = ev_rows([_dfs(line=12.5)], market)
     assert unmatched == 0                            # matched a player, not a line
     r = rows[0]
     assert r["line_match"] is False and r["book_line"] == 6.5
     assert r["market_edge"] is None and r["consensus_p"] is None
+    assert "line_gap" not in r
 
 
 def test_ev_rows_counts_unmatched_players():
@@ -83,9 +85,120 @@ def test_match_failure_flags_zero_join_only_when_both_sides_have_data():
 
 def test_envelope_shape_and_sorting():
     market = consensus(BOOK_ROWS)
-    rows, unmatched = ev_rows([_dfs(), _dfs(line=7.0)], market)
+    rows, unmatched = ev_rows([_dfs(), _dfs(line=12.5)], market)
     env = ev_envelope(rows, unmatched, {"dk": {"ok": True, "props": 2}}, "2026-07-06T22:00:00Z")
     assert env["generated_at"] == "2026-07-06T22:00:00Z"
     assert env["unmatched_count"] == 0
     assert env["props"][0]["line_match"] is True     # edged rows sort before informational
     assert env["sources"]["dk"]["ok"] is True
+
+
+def test_envelope_is_schema_v2():
+    env = ev_envelope([], 0, {}, "2026-07-06T22:00:00Z")
+    assert env["schema_version"] == 2
+
+
+# --- one-sided price usage (measured overround, gating, flag propagation) ---
+
+def _two_sided(book, player, line=5.5, over=-110, under=-110, prop="Strikeouts"):
+    return {"book": book, "player": player, "prop_type": prop, "line": line,
+            "over_american": over, "under_american": under}
+
+
+def test_consensus_measures_book_overround_for_one_sided():
+    # 5 two-sided pinnacle rows (>= MIN_TWO_SIDED) establish its measured overround,
+    # then an over-only row for a line no book prices two-sided devigs against it.
+    rows = [_two_sided("pinnacle", f"P{i}") for i in range(5)]
+    rows.append({"book": "pinnacle", "player": "Solo Over", "prop_type": "Strikeouts",
+                 "line": 4.5, "over_american": -110, "under_american": None})
+    entry = consensus(rows)[("solo over|strikeouts", 4.5)]
+    assert entry["one_sided"] is True
+    # -110 implies .52381; measured overround (from -110/-110 rows) = 1.04762 -> p_over = .5
+    assert abs(entry["p_over"] - 0.5) < 1e-4
+
+
+def test_consensus_one_sided_uses_default_overround_when_sample_thin():
+    # Only 2 two-sided rows for this book (< MIN_TWO_SIDED) -> DEFAULT_OVERROUND = 1.05.
+    rows = [_two_sided("fanduel", "A"), _two_sided("fanduel", "B"),
+            {"book": "fanduel", "player": "Solo", "prop_type": "Strikeouts", "line": 3.5,
+             "over_american": -110, "under_american": None}]
+    entry = consensus(rows)[("solo|strikeouts", 3.5)]
+    assert entry["one_sided"] is True
+    assert abs(entry["p_over"] - (0.523810 / 1.05)) < 1e-4
+
+
+def test_consensus_one_sided_dropped_when_any_book_prices_two_sided():
+    # Gating: an over-only estimate never enters a (key, line) a book already prices
+    # two-sided — the real devigged price wins and the estimate is discarded.
+    rows = [
+        {"book": "pinnacle", "player": "Dup", "prop_type": "Strikeouts", "line": 6.5,
+         "over_american": -120, "under_american": -105},
+        {"book": "fanduel", "player": "Dup", "prop_type": "Strikeouts", "line": 6.5,
+         "over_american": -140, "under_american": None},
+    ]
+    entry = consensus(rows)[("dup|strikeouts", 6.5)]
+    assert "one_sided" not in entry
+    assert entry["books"] == ["pinnacle"]
+    assert abs(entry["p_over"] - devig_pair(-120, -105)) < 1e-9
+
+
+def test_ev_rows_propagates_one_sided_flag():
+    rows_in = [_two_sided("pinnacle", f"P{i}") for i in range(5)]
+    rows_in.append({"book": "pinnacle", "player": "Kevin Gausman", "prop_type": "Strikeouts",
+                    "line": 6.5, "over_american": -130, "under_american": None})
+    market = consensus(rows_in)
+    r = ev_rows([_dfs()], market)[0][0]              # exact 6.5 match on the one-sided entry
+    assert r["line_match"] is True
+    assert r["one_sided"] is True
+
+
+# --- line-gap translation rows ---
+
+WNBA_BOOKS = [
+    {"book": "pinnacle", "player": "A'ja Wilson", "prop_type": "Points", "line": 25.5,
+     "over_american": -125, "under_american": -102},
+]
+
+
+def _pp(player, prop_type, line):
+    return {"player": player, "prop_type": prop_type, "line": line,
+            "platforms": ["PrizePicks"], "odds_by_platform": {"PrizePicks": None}}
+
+
+def test_ev_rows_line_gap_translates_big_over_edge():
+    market = consensus(WNBA_BOOKS)
+    rows, unmatched = ev_rows([_pp("A'ja Wilson", "Points", 20.5)], market)
+    assert unmatched == 0
+    r = rows[0]
+    assert r["line_match"] is False and r["line_gap"] is True
+    assert r["translation"] == "one-point-normal"
+    assert r["book_line"] == 25.5 and r["side"] == "over"
+    assert r["books"] == ["pinnacle"]
+    assert r["consensus_p"] > 0.70                   # 20.5 is a big Over vs a 25.5 line
+    assert r["market_edge"] > 0.15                   # huge edge vs the .5493 PP breakeven
+
+
+def test_ev_rows_never_translates_from_one_sided_consensus():
+    # One-sided entries are too soft to also extrapolate across a gap -> informational.
+    rows_in = [_two_sided("pinnacle", f"P{i}", prop="Points") for i in range(5)]
+    rows_in.append({"book": "pinnacle", "player": "A'ja Wilson", "prop_type": "Points",
+                    "line": 25.5, "over_american": -120, "under_american": None})
+    market = consensus(rows_in)
+    r = ev_rows([_pp("A'ja Wilson", "Points", 24.5)], market)[0][0]
+    assert r["line_match"] is False
+    assert "line_gap" not in r and r["market_edge"] is None
+
+
+def test_ev_rows_passes_league_tag_through():
+    market = consensus(WNBA_BOOKS)
+    prop = {**_pp("A'ja Wilson", "Points", 25.5), "league": "WNBA"}
+    r = ev_rows([prop], market)[0][0]
+    assert r["league"] == "WNBA"
+
+
+def test_ev_rows_sort_orders_exact_then_gap_then_informational():
+    market = consensus(BOOK_ROWS)                    # Gausman Strikeouts, two-sided 6.5
+    rows, _ = ev_rows([_dfs(line=12.5), _dfs(line=7.0), _dfs(line=6.5)], market)
+    assert rows[0]["line_match"] is True                                   # exact edge first
+    assert rows[1].get("line_gap") is True and rows[1]["market_edge"] is not None  # gap next
+    assert rows[2]["market_edge"] is None and "line_gap" not in rows[2]    # informational last

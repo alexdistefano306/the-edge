@@ -1,0 +1,200 @@
+{
+ "leagues": [
+  {
+   "id": "44300",
+   "seoIdentifier": "wimbledon-women",
+   "name": "Wimbledon (W)",
+   "sportId": "6",
+   "sortOrder": 4876,
+   "tags": [
+    "Featured"
+   ]
+  }
+ ],
+ "markets": [
+  {
+   "id": "350280472",
+   "eventId": "34375912",
+   "sportId": "6",
+   "leagueId": "44300",
+   "name": "Linda Noskova Aces",
+   "subcategoryId": "19491",
+   "componentMapping": {
+    "primary": 29,
+    "fallback": 0
+   },
+   "marketType": {
+    "id": "13798",
+    "betOfferTypeId": 0,
+    "name": "Player Aces O/U"
+   },
+   "subscriptionKey": "events--629948296",
+   "sortOrder": 448280472,
+   "tags": [
+    "SGP",
+    "YourBetEligible",
+    "Cashout",
+    "OSB"
+   ],
+   "correlatedId": "34375912|13798|8:Away",
+   "dynamicMetadata": {}
+  },
+  {
+   "id": "350280474",
+   "eventId": "34375912",
+   "sportId": "6",
+   "leagueId": "44300",
+   "name": "Karolina Muchova Aces",
+   "subcategoryId": "19491",
+   "componentMapping": {
+    "primary": 29,
+    "fallback": 0
+   },
+   "marketType": {
+    "id": "13798",
+    "betOfferTypeId": 0,
+    "name": "Player Aces O/U"
+   },
+   "subscriptionKey": "events--629948296",
+   "sortOrder": 448280474,
+   "tags": [
+    "SGP",
+    "YourBetEligible",
+    "Cashout",
+    "OSB"
+   ],
+   "correlatedId": "34375912|13798|8:Home",
+   "dynamicMetadata": {}
+  }
+ ],
+ "selections": [
+  {
+   "id": "0QA350280472#2208371386_13L44300Q1-1143890307Q20",
+   "marketId": "350280472",
+   "label": "Over",
+   "displayOdds": {
+    "american": "+105",
+    "decimal": "2.05",
+    "fractional": "21/20"
+   },
+   "trueOdds": 2.05,
+   "points": 4.5,
+   "outcomeType": "Over",
+   "participants": [
+    {
+     "name": "Linda Noskova",
+     "type": "Team",
+     "venueRole": "Away",
+     "isNationalTeam": false,
+     "countryCode": "CZ",
+     "metadata": {
+      "sdid": "496991"
+     }
+    }
+   ],
+   "sortOrder": 4500,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350280472#2208371387_15L44300Q1-1063715535Q20",
+   "marketId": "350280472",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−150",
+    "decimal": "1.66",
+    "fractional": "4/6"
+   },
+   "trueOdds": 1.66666667,
+   "points": 4.5,
+   "outcomeType": "Under",
+   "participants": [
+    {
+     "name": "Linda Noskova",
+     "type": "Team",
+     "venueRole": "Away",
+     "isNationalTeam": false,
+     "countryCode": "CZ",
+     "metadata": {
+      "sdid": "496991"
+     }
+    }
+   ],
+   "sortOrder": 4502,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350280474#2208370936_13L44300Q11225630420Q20",
+   "marketId": "350280474",
+   "label": "Over",
+   "displayOdds": {
+    "american": "−120",
+    "decimal": "1.83",
+    "fractional": "5/6"
+   },
+   "trueOdds": 1.83333334,
+   "points": 5.5,
+   "outcomeType": "Over",
+   "participants": [
+    {
+     "name": "Karolina Muchova",
+     "type": "Team",
+     "venueRole": "Home",
+     "isNationalTeam": false,
+     "countryCode": "CZ",
+     "metadata": {
+      "sdid": "150926"
+     }
+    }
+   ],
+   "sortOrder": 5500,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "OSB"
+   ],
+   "metadata": {}
+  },
+  {
+   "id": "0QA350280474#2208370937_15L44300Q12076639359Q20",
+   "marketId": "350280474",
+   "label": "Under",
+   "displayOdds": {
+    "american": "−120",
+    "decimal": "1.83",
+    "fractional": "5/6"
+   },
+   "trueOdds": 1.83333334,
+   "points": 5.5,
+   "outcomeType": "Under",
+   "participants": [
+    {
+     "name": "Karolina Muchova",
+     "type": "Team",
+     "venueRole": "Home",
+     "isNationalTeam": false,
+     "countryCode": "CZ",
+     "metadata": {
+      "sdid": "150926"
+     }
+    }
+   ],
+   "sortOrder": 5502,
+   "tags": [
+    "MainPointLine",
+    "SGP",
+    "OSB"
+   ],
+   "metadata": {}
+  }
+ ]
+}
