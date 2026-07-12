@@ -118,3 +118,60 @@ def test_build_board_tiers_are_noop_with_single_priced_app(monkeypatch):
     assert failing == []
     assert len(env["props"]) == 1
     assert "anchor_tier" not in env["props"][0]
+
+
+def test_build_board_soft_tier_survives_self_exclusion_needs_keep_by_book():
+    """A prop priced by THREE registry apps (no sharp book) must yield a 'soft' tier
+    row after excluding the bet target's own price — which is only possible because
+    build_board builds the soft consensus with keep_by_book=True (line: tiers.append
+    (("soft", consensus(priced, keep_by_book=True)))). If that flag were dropped,
+    exclude_book returns None for every candidate and this row vanishes.
+
+    NOTE (Plan-2 Task 4 vs Task 1 ordering): the plan's brief injects the three apps
+    via build_board's `app_fetchers=` parameter, but that plumbing is added by Task 1
+    (ParlayPlay adapter), which has NOT landed on this branch. We inject the same
+    three priced props through the EXISTING pp_fn instead — merge_boards/dedupe_props
+    collapse them into one dfs entry with a 3-platform odds_by_platform, so the soft
+    tier sees exactly the same input and exercises the identical keep_by_book line.
+    The regression teeth are unchanged (verified: dropping keep_by_book turns this
+    RED). When Task 1 lands, app_fetchers defaults to () so this test still passes."""
+    from edge import ev_run_cli as cli
+    import edge.apps as apps
+    leagues = [("mlb", dict(LEAGUES["mlb"]))]
+    # three apps price A/Shots 1.5 two-sided; whichever wins is the excluded target.
+    def _mk(book, oa, ua):
+        return normalize_prop("A", "Shots", 1.5, book,
+                              odds={"over": {"american": oa}, "under": {"american": ua}})
+    app_props = [_mk("parlayplay", 120, -150), _mk("prophetx", 110, -140),
+                 _mk("onyxodds", 115, -145)]
+    for name in ("parlayplay", "prophetx", "onyxodds"):
+        apps.APPS[name] = {"kind": "sportsbook", "role": "target", "enabled": True, "local_only": False}
+    try:
+        env, failing = cli.build_board(
+            leagues, {}, {},
+            pinnacle_fn=lambda _lg: [], fanduel_fn=lambda **k: [],
+            pp_fn=lambda **k: list(app_props), ud_payload_fn=lambda: {},
+            ud_parse_fn=lambda *a, **k: [], pacing_s=0, now_fn=lambda: "T")
+    finally:
+        for name in ("parlayplay", "prophetx", "onyxodds"):
+            apps.APPS.pop(name, None)
+    soft = [r for r in env["props"] if r.get("anchor_tier") == "soft"]
+    assert soft, "soft-tier row disappeared — keep_by_book/self-exclusion regressed in build_board"
+    # whichever candidate platform won, ITS own price is excluded from ITS consensus books
+    assert soft[0]["dfs_platform"] not in soft[0]["books"]
+    assert len(soft[0]["books"]) >= 2                  # SOFT_MIN_BOOKS met by the other two
+
+
+def test_build_board_survives_fd_none_league():
+    """A cross-app league (cs2/lol/soccer) carries fd: None. build_board must not
+    crash reading it (foundation Task 7 fd guard)."""
+    from edge import ev_run_cli as cli
+    cs2 = {"label": "CS2", "enabled": True, "season": ((1, 1), (12, 31)),
+           "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None,
+           "mlb_team_names": False, "fd": None, "dk_browser": None}
+    env, failing = cli.build_board(
+        [("cs2", cs2)], {}, {},
+        pinnacle_fn=lambda _lg: [], fanduel_fn=lambda **k: [],
+        pp_fn=lambda **k: [], ud_payload_fn=lambda: {}, ud_parse_fn=lambda *a, **k: [],
+        pacing_s=0, now_fn=lambda: "T")
+    assert failing == [] and env["props"] == []

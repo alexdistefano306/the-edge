@@ -307,3 +307,37 @@ def test_sportsbook_app_breakevens_use_its_own_prices():
 
 def test_tier_highlight_floors():
     assert TIER_HIGHLIGHT == {"sharp": 0.03, "anchor_app": 0.04, "soft": 0.05}
+
+
+# --- _breakevens: pickem payout path + anchor-role skip (Plan-2 Task 4) ---
+
+
+def test_breakevens_pickem_kind_uses_base_decimal_and_multiplier():
+    from edge.ev import _breakevens
+    from edge.odds import dfs_breakeven
+    import edge.apps as apps
+    apps.APPS["boom"] = {"kind": "pickem", "role": "target", "enabled": True,
+                         "local_only": True, "base_decimal": 1.87, "flat_multiplier": 2.0}
+    try:
+        bes = _breakevens({"platforms": ["boom"],
+                           "odds_by_platform": {"boom": {"over": {"multiplier": 1.5},
+                                                         "under": {}}}})
+    finally:
+        apps.APPS.pop("boom", None)
+    # over: uses the per-pick multiplier 1.5; under: falls back to flat_multiplier 2.0
+    assert any(p == "boom" and s == "over" and abs(b - dfs_breakeven(1.87, 1.5)) < 1e-12 for p, s, b in bes)
+    assert any(p == "boom" and s == "under" and abs(b - dfs_breakeven(1.87, 2.0)) < 1e-12 for p, s, b in bes)
+
+
+def test_breakevens_anchor_role_is_never_a_bet_target():
+    from edge.ev import _breakevens
+    import edge.apps as apps
+    apps.APPS["prophetx"] = {"kind": "sportsbook", "role": "anchor", "enabled": True,
+                             "local_only": False}
+    try:
+        bes = _breakevens({"platforms": ["prophetx"],
+                           "odds_by_platform": {"prophetx": {"over": {"american": -150},
+                                                             "under": {"american": 120}}}})
+    finally:
+        apps.APPS.pop("prophetx", None)
+    assert all(p != "prophetx" for p, _s, _b in bes)   # anchor emits NO breakeven
