@@ -251,7 +251,7 @@ def test_soft_tier_excludes_target_and_tags_tier():
     try:
         rows, unmatched = ev_rows([prop], {}, app_markets=[("soft", soft)])
     finally:
-        apps.APPS.clear()
+        apps.APPS.pop("fliff", None)
     assert unmatched == 0 and len(rows) == 1
     r = rows[0]
     assert r["anchor_tier"] == "soft"
@@ -270,7 +270,7 @@ def test_soft_tier_yields_nothing_when_only_target_prices_it():
     try:
         rows, unmatched = ev_rows([prop], {}, app_markets=[("soft", soft)])
     finally:
-        apps.APPS.clear()
+        apps.APPS.pop("fliff", None)
     assert rows == [] and unmatched == 1                # exclusion left 1 book < SOFT_MIN_BOOKS
 
 
@@ -300,7 +300,7 @@ def test_sportsbook_app_breakevens_use_its_own_prices():
                            "odds_by_platform": {"fliff": {"over": {"american": 120},
                                                           "under": {"american": -150}}}})
     finally:
-        apps.APPS.clear()
+        apps.APPS.pop("fliff", None)
     assert any(p == "fliff" and s == "over" and abs(b - 100.0 / 220.0) < 1e-12 for p, s, b in bes)
     assert any(p == "fliff" and s == "under" and abs(b - 150.0 / 250.0) < 1e-12 for p, s, b in bes)
 
