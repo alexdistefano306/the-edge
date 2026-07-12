@@ -1,4 +1,5 @@
 from edge.ev import devig_pair, consensus, ev_rows, ev_envelope, match_failure
+from edge.clv import pick_key
 
 BOOK_ROWS = [
     {"book": "dk", "player": "Kevin Gausman", "prop_type": "Strikeouts", "line": 6.5,
@@ -202,3 +203,107 @@ def test_ev_rows_sort_orders_exact_then_gap_then_informational():
     assert rows[0]["line_match"] is True                                   # exact edge first
     assert rows[1].get("line_gap") is True and rows[1]["market_edge"] is not None  # gap next
     assert rows[2]["market_edge"] is None and "line_gap" not in rows[2]    # informational last
+
+
+def test_consensus_keep_by_book_records_per_book_probs():
+    rows = [
+        {"book": "fliff", "player": "A", "prop_type": "Shots", "line": 1.5, "over_american": -150, "under_american": 120},
+        {"book": "rebet", "player": "A", "prop_type": "Shots", "line": 1.5, "over_american": -140, "under_american": 110},
+    ]
+    m = consensus(rows, keep_by_book=True)
+    entry = m[(pick_key("A", "Shots"), 1.5)]
+    assert set(entry["by_book"]) == {"fliff", "rebet"}
+    assert abs(sum(entry["by_book"].values()) / 2 - entry["p_over"]) < 1e-12
+
+
+def test_consensus_default_output_has_no_by_book():
+    rows = [{"book": "fliff", "player": "A", "prop_type": "Shots", "line": 1.5,
+             "over_american": -150, "under_american": 120}]
+    m = consensus(rows)
+    assert "by_book" not in m[(pick_key("A", "Shots"), 1.5)]
+
+
+# --- tiered ev_rows: sharp -> anchor app -> soft consensus ---
+
+from edge.ev import TIER_HIGHLIGHT
+
+
+def _app_entry(by_book):
+    ps = list(by_book.values())
+    return {"p_over": sum(ps) / len(ps), "books": sorted(by_book), "by_book": by_book}
+
+
+def _pp_prop(**kw):
+    base = {"player": "A", "prop_type": "Shots", "line": 1.5,
+            "platforms": ["PrizePicks"], "odds_by_platform": {"PrizePicks": None}}
+    base.update(kw)
+    return base
+
+
+def test_soft_tier_excludes_target_and_tags_tier():
+    key = (pick_key("A", "Shots"), 1.5)
+    soft = {key: _app_entry({"fliff": 0.62, "rebet": 0.60, "onyxodds": 0.58})}
+    prop = {"player": "A", "prop_type": "Shots", "line": 1.5,
+            "platforms": ["fliff"],
+            "odds_by_platform": {"fliff": {"over": {"american": 120}, "under": {"american": -150}}}}
+    import edge.apps as apps
+    apps.APPS["fliff"] = {"kind": "sportsbook", "role": "target", "enabled": True, "local_only": True}
+    try:
+        rows, unmatched = ev_rows([prop], {}, app_markets=[("soft", soft)])
+    finally:
+        apps.APPS.clear()
+    assert unmatched == 0 and len(rows) == 1
+    r = rows[0]
+    assert r["anchor_tier"] == "soft"
+    assert r["books"] == ["onyxodds", "rebet"]          # fliff's own price excluded
+    assert abs(r["consensus_p"] - 0.59) < 1e-9          # (0.60+0.58)/2, over side
+    assert r["side"] == "over"                          # +120 breakeven .4545 < .59
+
+
+def test_soft_tier_yields_nothing_when_only_target_prices_it():
+    key = (pick_key("A", "Shots"), 1.5)
+    soft = {key: _app_entry({"fliff": 0.62, "rebet": 0.60})}
+    prop = {"player": "A", "prop_type": "Shots", "line": 1.5, "platforms": ["fliff"],
+            "odds_by_platform": {"fliff": {"over": {"american": 120}, "under": {"american": -150}}}}
+    import edge.apps as apps
+    apps.APPS["fliff"] = {"kind": "sportsbook", "role": "target", "enabled": True, "local_only": True}
+    try:
+        rows, unmatched = ev_rows([prop], {}, app_markets=[("soft", soft)])
+    finally:
+        apps.APPS.clear()
+    assert rows == [] and unmatched == 1                # exclusion left 1 book < SOFT_MIN_BOOKS
+
+
+def test_anchor_tier_used_only_when_sharp_has_no_data_for_key():
+    sharp_rows = [{"book": "pinnacle", "player": "A", "prop_type": "Shots", "line": 1.5,
+                   "over_american": -120, "under_american": 100}]
+    market = consensus(sharp_rows)
+    key = (pick_key("A", "Shots"), 1.5)
+    anchor = {key: _app_entry({"prophetx": 0.99})}      # would dominate if consulted
+    rows, _ = ev_rows([_pp_prop()], market, app_markets=[("anchor_app", anchor)])
+    assert "anchor_tier" not in rows[0]                 # sharp exact wins; no tier tag
+
+
+def test_sharp_rows_never_gain_anchor_tier_field():
+    sharp_rows = [{"book": "pinnacle", "player": "A", "prop_type": "Shots", "line": 1.5,
+                   "over_american": -120, "under_american": 100}]
+    rows, _ = ev_rows([_pp_prop()], consensus(sharp_rows))
+    assert "anchor_tier" not in rows[0]
+
+
+def test_sportsbook_app_breakevens_use_its_own_prices():
+    from edge.ev import _breakevens
+    import edge.apps as apps
+    apps.APPS["fliff"] = {"kind": "sportsbook", "role": "target", "enabled": True, "local_only": True}
+    try:
+        bes = _breakevens({"platforms": ["fliff"],
+                           "odds_by_platform": {"fliff": {"over": {"american": 120},
+                                                          "under": {"american": -150}}}})
+    finally:
+        apps.APPS.clear()
+    assert any(p == "fliff" and s == "over" and abs(b - 100.0 / 220.0) < 1e-12 for p, s, b in bes)
+    assert any(p == "fliff" and s == "under" and abs(b - 150.0 / 250.0) < 1e-12 for p, s, b in bes)
+
+
+def test_tier_highlight_floors():
+    assert TIER_HIGHLIGHT == {"sharp": 0.03, "anchor_app": 0.04, "soft": 0.05}

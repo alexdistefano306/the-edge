@@ -85,6 +85,15 @@ def test_lines_by_player_stat_groups_across_books():
     assert {e["line"] for e in entry} == {6.5, 7.0}
 
 
+def test_esports_and_soccer_aliases():
+    assert canonical_stat("MAPS 1-2 Kills") == "Kills (Maps 1-2)"
+    assert canonical_stat("kills on maps 1-2") == "Kills (Maps 1-2)"
+    assert canonical_stat("Shots On Goal") == "Shots On Target"
+    assert canonical_stat("passes") == "Passes Attempted"
+    assert canonical_stat("Goalie Saves") == "Goalkeeper Saves"
+    assert canonical_stat("assists") == "Assists"   # unchanged WNBA mapping
+
+
 def test_dedupe_keeps_each_books_odds():
     ud_odds = {"over": {"american": -112, "multiplier": 1.0},
                "under": {"american": -108, "multiplier": 1.0}}

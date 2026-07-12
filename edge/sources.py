@@ -75,6 +75,28 @@ STAT_ALIASES = {
     # Points. PP "(Combo)" labels ride 2-player combo entities the PP adapter
     # filters out. UD "Double Doubles", "Fantasy Score", "1st Set *" have no
     # cross-book counterpart. Unknown labels already pass through raw by design.
+    # Esports (PP "MAPS 1-2 <Stat>" display style; UD payload keys like
+    # kills_on_maps_1_2 surface as "Kills on Maps 1-2" display names; recon
+    # (docs/recon/) verifies raw labels per app before any league enables).
+    "maps 1-2 kills": "Kills (Maps 1-2)", "kills on maps 1-2": "Kills (Maps 1-2)",
+    "maps 1-2 headshots": "Headshots (Maps 1-2)", "headshots on maps 1-2": "Headshots (Maps 1-2)",
+    "maps 1-2 assists": "Assists (Maps 1-2)", "assists on maps 1-2": "Assists (Maps 1-2)",
+    "maps 1-2 deaths": "Deaths (Maps 1-2)", "deaths on maps 1-2": "Deaths (Maps 1-2)",
+    "maps 1-2 kills + assists": "Kills+Assists (Maps 1-2)", "kills + assists on maps 1-2": "Kills+Assists (Maps 1-2)",
+    "maps 1-2 cs": "CS (Maps 1-2)", "cs on maps 1-2": "CS (Maps 1-2)",
+    "maps 1-2 fantasy points": "Fantasy Points (Maps 1-2)", "fantasy points on maps 1-2": "Fantasy Points (Maps 1-2)",
+    # Soccer (PP/UD/app vocabularies; grading gotcha: passes/tackles are ATTEMPTED
+    # on both PP and UD — canon names say so to keep the grader honest).
+    "shots": "Shots", "shots o/u": "Shots",
+    "shots on target": "Shots On Target", "shots on goal": "Shots On Target", "shots on target o/u": "Shots On Target",
+    "passes": "Passes Attempted", "passes attempted": "Passes Attempted", "pass attempts": "Passes Attempted",
+    "tackles": "Tackles", "tackles attempted": "Tackles",
+    "goals": "Goals", "goals o/u": "Goals",
+    "goals + assists": "Goals+Assists", "goals+assists": "Goals+Assists", "goals and assists": "Goals+Assists",
+    "shots assisted": "Shots Assisted", "key passes": "Shots Assisted",
+    "goalie saves": "Goalkeeper Saves", "goalkeeper saves": "Goalkeeper Saves", "saves": "Goalkeeper Saves",
+    "clearances": "Clearances", "crosses": "Crosses", "dribbles attempted": "Dribbles Attempted",
+    "fouls": "Fouls", "fouls committed": "Fouls",
 }
 
 

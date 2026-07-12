@@ -42,6 +42,20 @@ LEAGUES = {
     "nfl": {"label": "NFL", "enabled": False, "season": ((9, 1), (2, 15)), "pinnacle_league": 889, "pp_league_id": "9", "ud_sport_id": "NFL", "mlb_team_names": False, "fd": {"event_type": 6423, "competition_ids": (12282733,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": "88808", "page": "https://sportsbook.draftkings.com/leagues/football/nfl", "subcat_hints": None, "individual": False}},
     "nba": {"label": "NBA", "enabled": False, "season": ((10, 1), (6, 30)), "pinnacle_league": 487, "pp_league_id": "7", "ud_sport_id": None, "mlb_team_names": False, "fd": {"event_type": 7522, "competition_ids": (10547864,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/basketball/nba", "subcat_hints": None, "individual": False}},
     "nhl": {"label": "NHL", "enabled": False, "season": ((9, 15), (6, 30)), "pinnacle_league": 1456, "pp_league_id": "8", "ud_sport_id": None, "mlb_team_names": False, "fd": {"event_type": 7524, "competition_ids": None, "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/hockey/nhl", "subcat_hints": None, "individual": False}},
+    # Cross-app-EV sports (spec 2026-07-11): enabled flips ONLY when the league's
+    # grading source is wired (soccer: ESPN site.api; lol: Oracle's Elixir/Leaguepedia;
+    # cs2: bo3.gg — see docs/research/2026-07-11-projection-predictors.md §build order).
+    # None ids are recon-gated (docs/recon/), not unknown-unknowns: PP esports league
+    # ids need the browser-context fetch; UD sport ids need a live-slate payload.
+    "cs2": {"label": "CS2", "enabled": False, "season": ((1, 1), (12, 31)),
+            "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
+            "fd": None, "dk_browser": None},
+    "lol": {"label": "LoL", "enabled": False, "season": ((1, 1), (12, 31)),
+            "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
+            "fd": None, "dk_browser": None},
+    "soccer": {"label": "Soccer", "enabled": False, "season": ((1, 1), (12, 31)),
+               "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
+               "fd": None, "dk_browser": None},
 }
 
 

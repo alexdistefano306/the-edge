@@ -1,0 +1,90 @@
+{
+ "rows": [
+  {
+   "book_line": 1.5,
+   "books": [
+    "fanduel"
+   ],
+   "consensus_p": 0.5506,
+   "dfs_breakeven": 0.5493,
+   "dfs_platform": "PrizePicks",
+   "league": "mlb",
+   "line": 1.5,
+   "line_match": true,
+   "market_edge": 0.0013,
+   "player": "Juan Soto",
+   "prop_type": "Total Bases",
+   "side": "over"
+  },
+  {
+   "book_line": 6.5,
+   "books": [
+    "fanduel",
+    "pinnacle"
+   ],
+   "consensus_p": 0.5196,
+   "dfs_breakeven": 0.5345,
+   "dfs_platform": "Underdog",
+   "league": "mlb",
+   "line": 6.5,
+   "line_match": true,
+   "market_edge": -0.0149,
+   "player": "Shota Imanaga",
+   "prop_type": "Strikeouts",
+   "side": "over"
+  },
+  {
+   "book_line": 0.5,
+   "books": [
+    "dk"
+   ],
+   "consensus_p": 0.3059,
+   "dfs_breakeven": 0.4454,
+   "dfs_platform": "Underdog",
+   "league": "mlb",
+   "line": 0.5,
+   "line_match": true,
+   "market_edge": -0.1395,
+   "one_sided": true,
+   "player": "Aaron Judge",
+   "prop_type": "Home Runs",
+   "side": "over"
+  },
+  {
+   "book_line": 2.5,
+   "books": [
+    "pinnacle"
+   ],
+   "consensus_p": 0.7712,
+   "dfs_breakeven": 0.5493,
+   "dfs_platform": "PrizePicks",
+   "league": "mlb",
+   "line": 3.5,
+   "line_gap": true,
+   "line_match": false,
+   "market_edge": 0.2219,
+   "player": "Juan Soto",
+   "prop_type": "Total Bases",
+   "side": "under",
+   "translation": "two-point-normal"
+  },
+  {
+   "book_line": 6.5,
+   "books": [
+    "fanduel",
+    "pinnacle"
+   ],
+   "consensus_p": null,
+   "dfs_breakeven": null,
+   "dfs_platform": "PrizePicks",
+   "league": "mlb",
+   "line": 12.5,
+   "line_match": false,
+   "market_edge": null,
+   "player": "Shota Imanaga",
+   "prop_type": "Strikeouts",
+   "side": null
+  }
+ ],
+ "unmatched": 1
+}

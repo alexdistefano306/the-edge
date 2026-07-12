@@ -8,11 +8,17 @@ holds it to a higher bar. Network lives in ev_run_cli."""
 from edge.odds import american_to_implied, dfs_breakeven, UD_BASE, PP_BASE
 from edge.clv import pick_key
 from edge.lines import translate_p_over
+from edge.anchor import exclude_book
+from edge.apps import APPS
 
 HIGHLIGHT_EDGE = 0.03        # display threshold (dashboard highlights >= +3.0 pts)
 LINE_GAP_HIGHLIGHT = 0.05    # higher bar for model-translated (line_gap) edges
 MIN_TWO_SIDED = 5            # two-sided rows a book needs before we trust its overround
 DEFAULT_OVERROUND = 1.05     # fallback book overround when the measured sample is thin
+
+# Per-tier display floor (dashboard highlights >= floor). Soft/anchor edges are held
+# to a higher bar than sharp devig. Task 6 and the dashboard rely on these names.
+TIER_HIGHLIGHT = {"sharp": HIGHLIGHT_EDGE, "anchor_app": 0.04, "soft": 0.05}
 
 
 def devig_pair(over_american, under_american):
@@ -54,11 +60,14 @@ def _devig_one_sided(over_american, under_american, overround):
     return None
 
 
-def consensus(book_rows):
+def consensus(book_rows, keep_by_book=False):
     """Normalized book offers -> {(pick_key, line): {p_over, books[, one_sided]}}.
     Two-sided rows average their devigged P(over) as before. A (key, line) that NO
     book prices two-sided falls back to averaging one-sided estimates (each book's
-    own overround stripped off) and carries one_sided=True for reduced-trust display."""
+    own overround stripped off) and carries one_sided=True for reduced-trust display.
+    keep_by_book=True additionally records each contributing book's own devigged
+    estimate under 'by_book' — required by the app tiers' self-exclusion
+    (edge.anchor.exclude_book), never emitted on the sharp path."""
     overrounds = _book_overrounds(book_rows)
     two_sided, one_sided = {}, {}
     for r in book_rows:
@@ -75,11 +84,15 @@ def consensus(book_rows):
     for k, v in two_sided.items():
         out[k] = {"p_over": sum(p for _, p in v) / len(v),
                   "books": sorted(b for b, _ in v)}
+        if keep_by_book:
+            out[k]["by_book"] = {b: p for b, p in v}
     for k, v in one_sided.items():
         if k in out:   # a two-sided price exists for this exact line — trust it, drop the estimate
             continue
         out[k] = {"p_over": sum(p for _, p in v) / len(v),
                   "books": sorted(b for b, _ in v), "one_sided": True}
+        if keep_by_book:
+            out[k]["by_book"] = {b: p for b, p in v}
     return out
 
 
@@ -98,6 +111,20 @@ def _breakevens(entry):
                 mult = ((odds or {}).get(side) or {}).get("multiplier")
                 if mult:
                     out.append((platform, side, dfs_breakeven(UD_BASE, mult)))
+        elif name in APPS and APPS[name].get("enabled"):
+            cfg = APPS[name]
+            if cfg.get("role") == "anchor":
+                continue        # anchor-grade apps are never bet targets
+            if cfg["kind"] == "sportsbook":
+                for side in ("over", "under"):
+                    am = ((odds or {}).get(side) or {}).get("american")
+                    if am is not None:
+                        out.append((platform, side, american_to_implied(am)))
+            elif cfg["kind"] == "pickem":
+                for side in ("over", "under"):
+                    mult = ((odds or {}).get(side) or {}).get("multiplier") or cfg.get("flat_multiplier")
+                    if mult:
+                        out.append((platform, side, dfs_breakeven(cfg["base_decimal"], mult)))
     return out
 
 
@@ -118,42 +145,108 @@ def _best_side_row(base, p_over, breakevens, extra):
     return best
 
 
-def ev_rows(dfs_props, market):
-    """DFS props (dedupe_props entries) x market consensus -> (rows, unmatched_count).
-    Exact line match -> the best (side, platform) edge (one_sided propagated). Same
-    player+prop at a different book line -> translate the two-sided consensus across
-    the gap into an actionable line_gap edge, else today's informational row. No
-    market data for the player+prop at all -> counted unmatched, no row."""
+def _index_market(market):
     by_key = {}
     for (key, line), entry in market.items():
         by_key.setdefault(key, {})[line] = entry
+    return by_key
+
+
+def ev_rows(dfs_props, market, app_markets=None):
+    """DFS props x tiered markets -> (rows, unmatched_count). The sharp market is
+    always consulted first, exactly as before (byte-identical with app_markets=None,
+    guarded by tests/test_ev_regression.py). App tiers — ordered [(tier, market)],
+    'anchor_app' before 'soft' — are consulted ONLY when the sharp path produced no
+    actionable row for the prop's key. anchor_app gets the full exact + line-gap
+    treatment; soft is exact-line only, priced per candidate platform with that
+    platform's own contribution excluded (edge.anchor.exclude_book). App-tier rows
+    carry anchor_tier for the dashboard's TIER_HIGHLIGHT floors."""
+    by_key = _index_market(market)
+    tier_idx = [(t, _index_market(m)) for t, m in (app_markets or [])]
     rows, unmatched = [], 0
     for p in dfs_props:
         key = pick_key(p["player"], p["prop_type"])
         lines = by_key.get(key)
-        if not lines:
-            unmatched += 1
-            continue
-        exact = lines.get(float(p["line"]))
         base = {"player": p["player"], "prop_type": p["prop_type"], "line": p["line"]}
-        if p.get("league"):   # multi-sport tag flows through to the row when present
+        if p.get("league"):
             base["league"] = p["league"]
-        if exact is None:
-            gap = _line_gap_row(base, p, lines)
-            rows.append(gap if gap else
-                        {**base, "side": None, "dfs_platform": (p.get("platforms") or [None])[0],
-                         "dfs_breakeven": None, "consensus_p": None, "market_edge": None,
-                         "books": next(iter(lines.values()))["books"],
-                         "line_match": False, "book_line": sorted(lines)[0]})
-            continue
-        extra = {"books": exact["books"], "line_match": True, "book_line": p["line"]}
-        if exact.get("one_sided"):
-            extra["one_sided"] = True
-        best = _best_side_row(base, exact["p_over"], _breakevens(p), extra)
-        if best:
-            rows.append(best)
+        emitted = False
+        if lines:
+            exact = lines.get(float(p["line"]))
+            if exact is not None:
+                extra = {"books": exact["books"], "line_match": True, "book_line": p["line"]}
+                if exact.get("one_sided"):
+                    extra["one_sided"] = True
+                best = _best_side_row(base, exact["p_over"], _breakevens(p), extra)
+                if best:
+                    rows.append(best)
+                emitted = True   # sharp exact consumed the prop (row or silent no-breakeven drop)
+            else:
+                gap = _line_gap_row(base, p, lines)
+                if gap:
+                    rows.append(gap)
+                    emitted = True
+        if not emitted:
+            app_row = _app_tier_row(base, key, p, tier_idx)
+            if app_row:
+                rows.append(app_row)
+                emitted = True
+        if not emitted:
+            if lines:
+                rows.append({**base, "side": None, "dfs_platform": (p.get("platforms") or [None])[0],
+                             "dfs_breakeven": None, "consensus_p": None, "market_edge": None,
+                             "books": next(iter(lines.values()))["books"],
+                             "line_match": False, "book_line": sorted(lines)[0]})
+            else:
+                unmatched += 1
     rows.sort(key=lambda r: (r["line_match"], r["market_edge"] or -9), reverse=True)
     return rows, unmatched
+
+
+def _app_tier_row(base, key, p, tier_idx):
+    """First actionable row from the ordered app tiers, or None."""
+    for tier, idx in tier_idx:
+        lines = idx.get(key)
+        if not lines:
+            continue
+        exact = lines.get(float(p["line"]))
+        if tier == "soft":
+            if exact is None:
+                continue        # soft tier: exact line only (spec: too weak to extrapolate)
+            row = _soft_row(base, p, exact)
+        elif exact is not None:
+            extra = {"books": exact["books"], "line_match": True,
+                     "book_line": p["line"], "anchor_tier": tier}
+            if exact.get("one_sided"):
+                extra["one_sided"] = True
+            row = _best_side_row(base, exact["p_over"], _breakevens(p), extra)
+        else:
+            row = _line_gap_row(base, p, lines)
+            if row:
+                row["anchor_tier"] = tier
+        if row:
+            return row
+    return None
+
+
+def _soft_row(base, p, exact):
+    """Exact-line soft-consensus row: every candidate (platform, side) is priced
+    against the consensus WITHOUT that platform's own contribution."""
+    best, best_edge = None, None
+    for platform, side, be in _breakevens(p):
+        entry = exclude_book(exact, platform)
+        if entry is None:
+            continue
+        cp = entry["p_over"] if side == "over" else 1.0 - entry["p_over"]
+        edge = cp - be
+        if best_edge is None or edge > best_edge:
+            best_edge = edge
+            cp_r, be_r = round(cp, 4), round(be, 4)
+            best = {**base, "side": side, "dfs_platform": platform,
+                    "dfs_breakeven": be_r, "consensus_p": cp_r,
+                    "market_edge": round(cp_r - be_r, 4), "books": entry["books"],
+                    "line_match": True, "book_line": p["line"], "anchor_tier": "soft"}
+    return best
 
 
 def _line_gap_row(base, p, lines):
