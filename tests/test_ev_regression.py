@@ -32,6 +32,8 @@ DFS_PROPS = [
      "odds_by_platform": {"PrizePicks": None}, "league": "mlb"},          # line-gap from 1.5/2.5
     {"player": "Aaron Judge", "prop_type": "Home Runs", "line": 0.5, "platforms": ["Underdog"],
      "odds_by_platform": {"Underdog": {"over": {"american": 200, "multiplier": 1.2}, "under": {"american": None, "multiplier": None}}}, "league": "mlb"},
+    {"player": "Shota Imanaga", "prop_type": "Strikeouts", "line": 12.5, "platforms": ["PrizePicks"],
+     "odds_by_platform": {"PrizePicks": None}, "league": "mlb"},   # gap 6.0 > max(2.5, .35*12.5) -> translation rejected -> informational row
     {"player": "Nobody Priced", "prop_type": "Hits", "line": 1.5, "platforms": ["PrizePicks"],
      "odds_by_platform": {"PrizePicks": None}, "league": "mlb"},          # unmatched
 ]

@@ -67,6 +67,23 @@
    "prop_type": "Total Bases",
    "side": "under",
    "translation": "two-point-normal"
+  },
+  {
+   "book_line": 6.5,
+   "books": [
+    "fanduel",
+    "pinnacle"
+   ],
+   "consensus_p": null,
+   "dfs_breakeven": null,
+   "dfs_platform": "PrizePicks",
+   "league": "mlb",
+   "line": 12.5,
+   "line_match": false,
+   "market_edge": null,
+   "player": "Shota Imanaga",
+   "prop_type": "Strikeouts",
+   "side": null
   }
  ],
  "unmatched": 1
