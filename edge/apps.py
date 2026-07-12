@@ -28,3 +28,13 @@ def target_apps(registry=None):
 def anchor_apps(registry=None):
     r = APPS if registry is None else registry
     return {k: v for k, v in r.items() if v.get("enabled") and v.get("role") == "anchor"}
+
+
+def _assert_lowercase_keys(registry=None):
+    r = APPS if registry is None else registry
+    bad = [k for k in r if k != k.lower()]
+    assert not bad, (f"edge/apps.py registry keys must be lowercase (the canonical "
+                     f"platform string ev._breakevens compares against); offenders: {bad}")
+
+
+_assert_lowercase_keys()   # import-time invariant: a mixed-case key is a loud failure
