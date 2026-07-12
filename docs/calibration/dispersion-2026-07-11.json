@@ -3,63 +3,63 @@
   "start": "2026-06-11",
   "end": "2026-07-11"
  },
- "generated_at": "2026-07-12T01:33:41.901835+00:00",
- "n_graded": 1633,
+ "generated_at": "2026-07-12T01:56:30.979929+00:00",
+ "n_graded": 1693,
  "fits": {
   "Hits": {
-   "c": 1.111,
-   "n": 451,
+   "c": 1.102,
+   "n": 469,
    "iterations": 8,
    "ci90": [
-    1.03,
-    1.189
+    1.027,
+    1.179
    ]
   },
   "Hits+Runs+RBIs": {
-   "c": 1.419,
-   "n": 392,
+   "c": 1.412,
+   "n": 407,
    "iterations": 6,
    "ci90": [
-    1.303,
-    1.539
+    1.3,
+    1.534
    ]
   },
   "Singles": {
-   "c": 0.834,
-   "n": 171,
+   "c": 0.83,
+   "n": 176,
    "iterations": 2,
    "ci90": [
-    0.782,
-    0.882
+    0.78,
+    0.878
    ]
   },
   "Stolen Bases": {
-   "c": 1.066,
-   "n": 123,
-   "iterations": 8,
+   "c": 1.05,
+   "n": 130,
+   "iterations": 7,
    "ci90": [
-    0.739,
-    1.394
+    0.752,
+    1.338
    ],
    "provisional": true
   },
   "Strikeouts": {
-   "c": 1.368,
-   "n": 68,
+   "c": 1.413,
+   "n": 72,
    "iterations": 4,
    "ci90": [
-    1.21,
-    1.51
+    1.268,
+    1.562
    ],
    "provisional": true
   },
   "Total Bases": {
-   "c": 1.384,
-   "n": 303,
+   "c": 1.376,
+   "n": 314,
    "iterations": 4,
    "ci90": [
-    1.278,
-    1.489
+    1.275,
+    1.482
    ]
   }
  },
@@ -70,12 +70,12 @@
     "log_loss": 0.7281
    },
    "Hits+Runs+RBIs": {
-    "n": 6,
-    "log_loss": 0.6514
+    "n": 8,
+    "log_loss": 0.5795
    },
    "Hits": {
-    "n": 20,
-    "log_loss": 0.9958
+    "n": 26,
+    "log_loss": 0.9358
    },
    "Pts+Asts": {
     "n": 8,
@@ -109,15 +109,15 @@
   "fitted": {
    "Strikeouts": {
     "n": 14,
-    "log_loss": 0.7121
+    "log_loss": 0.7112
    },
    "Hits+Runs+RBIs": {
-    "n": 6,
-    "log_loss": 0.6462
+    "n": 8,
+    "log_loss": 0.5828
    },
    "Hits": {
-    "n": 20,
-    "log_loss": 0.9397
+    "n": 26,
+    "log_loss": 0.8896
    },
    "Pts+Asts": {
     "n": 8,
@@ -151,7 +151,7 @@
  },
  "misses": {
   "prop_unmapped": 1907,
-  "stat_missing": 30,
-  "player_missing": 334
+  "stat_missing": 31,
+  "player_missing": 320
  }
 }
