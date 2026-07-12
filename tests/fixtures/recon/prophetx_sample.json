@@ -1,0 +1,129 @@
+{
+  "_note": "TRIMMED sample of GET https://www.prophetx.co/trade/public/api/v2/events/{eventId}/markets (unauthenticated). One MLB event (10078723) + one WNBA event (13002398). Each market: categoryName == prop_type; name == '<Player> <label>'; marketLines[].selections == [[over price-levels...],[under price-levels...]] sorted best-first (P2P exchange order-book depth) -- selections trimmed here to top-of-book only. Each price level carries odds (American), line, stake (resting size).",
+  "mlb_event_markets": [
+    {
+      "id": 440012541,
+      "name": "Robert Gasser Total Pitching Strikeouts",
+      "categoryName": "Strikeouts",
+      "subType": "player_total_pitching_strikeouts",
+      "type": "total",
+      "sportEventId": 10078723,
+      "marketLines": [
+        {
+          "id": 440012541,
+          "name": "Fixed total 4.5",
+          "type": "total",
+          "selections": [
+            [
+              {
+                "id": 12,
+                "name": "over 4.5",
+                "displayName": "over 4.5",
+                "odds": -172,
+                "line": 4.5,
+                "displayOdds": "-172",
+                "displayLine": "4.5",
+                "value": 252.94,
+                "stake": 147.06,
+                "lineID": "9c77710bde0cfef0d5ab960205ed4ae0"
+              }
+            ],
+            [
+              {
+                "id": 13,
+                "name": "under 4.5",
+                "displayName": "under 4.5",
+                "odds": 136,
+                "line": 4.5,
+                "displayOdds": "+136",
+                "displayLine": "4.5",
+                "value": 36.76,
+                "stake": 50,
+                "lineID": "1b6b30e2f7a893e2d083d617ab9ec627"
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "id": 440014119,
+      "name": "Jacob Misiorowski Total Pitching Strikeouts",
+      "categoryName": "Strikeouts",
+      "subType": "player_total_pitching_strikeouts",
+      "type": "total",
+      "sportEventId": 10078723,
+      "marketLines": [
+        {
+          "id": 440014119,
+          "name": "Fixed total 8.5",
+          "type": "total",
+          "selections": [
+            [],
+            [
+              {
+                "id": 13,
+                "name": "under 8.5",
+                "displayName": "under 8.5",
+                "odds": 111,
+                "line": 8.5,
+                "displayOdds": "+111",
+                "displayLine": "8.5",
+                "value": 4.5,
+                "stake": 5,
+                "lineID": "119fe7974a01f5814f2c709d7962d711"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "wnba_event_markets": [
+    {
+      "id": 140000082,
+      "name": "Breanna Stewart Total Rebounds",
+      "categoryName": "Rebounds",
+      "subType": "player_total_rebounds",
+      "type": "total",
+      "sportEventId": 13002398,
+      "marketLines": [
+        {
+          "id": 140000082,
+          "name": "Fixed total 7.5",
+          "type": "total",
+          "selections": [
+            [
+              {
+                "id": 12,
+                "name": "over 7.5",
+                "displayName": "over 7.5",
+                "odds": -178,
+                "line": 7.5,
+                "displayOdds": "-178",
+                "displayLine": "7.5",
+                "value": 64.03,
+                "stake": 35.97,
+                "lineID": "0a982f10c19ba81f27baae37db9b2528"
+              }
+            ],
+            [
+              {
+                "id": 13,
+                "name": "under 7.5",
+                "displayName": "under 7.5",
+                "odds": -355,
+                "line": 7.5,
+                "displayOdds": "-355",
+                "displayLine": "7.5",
+                "value": 78.03,
+                "stake": 21.98,
+                "lineID": "10f6e03635baf4fa92f8c68851741d5c"
+              }
+            ]
+          ]
+        }
+      ]
+    }
+  ]
+}
