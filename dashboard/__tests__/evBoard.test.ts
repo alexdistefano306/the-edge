@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  EV_HIGHLIGHT, LINE_GAP_HIGHLIGHT, evSlipProb, isEdgedRow, isHotRow, isNearMissRow,
-  leaguesPresent, rowKey, rowLeague, samePlatform,
+  EV_HIGHLIGHT, LINE_GAP_HIGHLIGHT, evSlipProb, isEdgedRow, isHighlighted, isHotRow, isNearMissRow,
+  leaguesPresent, rowKey, rowLeague, samePlatform, tierLabel,
 } from "@/lib/evBoard";
 import type { EvRow } from "@/lib/evBoard";
 
@@ -83,5 +83,20 @@ describe("line-gap and one-sided row classes", () => {
 
   it("rowKey is stable for the same row", () => {
     expect(rowKey(row(0.6))).toBe(rowKey(row(0.6)));
+  });
+});
+
+describe("anchor tiers", () => {
+  it("applies the tier's own highlight floor", () => {
+    expect(isHighlighted({ market_edge: 0.035 })).toBe(true);                       // sharp floor .03
+    expect(isHighlighted({ market_edge: 0.035, anchor_tier: "anchor_app" })).toBe(false); // .04
+    expect(isHighlighted({ market_edge: 0.045, anchor_tier: "anchor_app" })).toBe(true);
+    expect(isHighlighted({ market_edge: 0.045, anchor_tier: "soft" })).toBe(false); // .05
+    expect(isHighlighted({ market_edge: 0.055, anchor_tier: "soft" })).toBe(true);
+  });
+  it("labels tiers for the badge", () => {
+    expect(tierLabel({})).toBe(null);
+    expect(tierLabel({ anchor_tier: "anchor_app" })).toBe("APP");
+    expect(tierLabel({ anchor_tier: "soft" })).toBe("SOFT");
   });
 });
