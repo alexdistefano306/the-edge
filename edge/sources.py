@@ -61,6 +61,13 @@ STAT_ALIASES = {
     "rebs+asts": "Rebs+Asts", "reb + ast": "Rebs+Asts", "ast + reb": "Rebs+Asts", "rebounds + assists": "Rebs+Asts", "ast + reb o/u": "Rebs+Asts",
     "3-pt made": "3-Pointers Made", "3-pointers made": "3-Pointers Made", "made threes": "3-Pointers Made", "three pointers made o/u": "3-Pointers Made",
     "points o/u": "Points", "rebounds o/u": "Rebounds", "assists o/u": "Assists",
+    # OnyxOdds mainLines marketName vocabulary (local-only browser adapter,
+    # edge/data/onyxodds.py). Onyx labels player props "Player <Stat>" with " + "
+    # joined combos; canonicalized to the WNBA/NBA cross-book keys above.
+    "player points": "Points", "player rebounds": "Rebounds", "player assists": "Assists",
+    "player points + rebounds + assists": "Pts+Rebs+Asts",
+    "player points + rebounds": "Pts+Rebs", "player points + assists": "Pts+Asts",
+    "player rebounds + assists": "Rebs+Asts",
     # Tennis (PP / UD / FD / DK). UD "Games Played" = total games in the player's
     # match = PP/FD "Total Games".
     "aces": "Aces", "player aces o/u": "Aces",

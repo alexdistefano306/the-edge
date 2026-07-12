@@ -28,7 +28,7 @@ from edge.ev import consensus, ev_rows, ev_envelope, match_failure
 from edge.leagues import active_leagues
 from edge.sources import merge_boards, dedupe_props
 from edge.anchor import app_book_rows
-from edge.apps import anchor_apps
+from edge.apps import anchor_apps, APPS
 from edge.data.dk import fetch_dk_props
 from edge.data.pinnacle import fetch_pinnacle_props
 from edge.data.fanduel import fetch_fd_props
@@ -54,6 +54,17 @@ CLOUD_APP_FETCHERS = [
     {"name": "prophetx", "payload_fn": lambda: True,   # truthy sentinel: no shared payload
      "parse_fn": lambda payload, key, cfg: _prophetx.fetch_prophetx_board(key)},
 ]
+
+# Self-defending CI wall: a local_only app (needs the user's logged-in browser,
+# e.g. onyxodds) must NEVER ride the CI fetcher list — CI has no browser/session,
+# and mis-adding one would silently make every league's onyx lane dead in prod.
+# ev_run_local owns local_only apps via its own LOCAL_APP_FETCHERS. This turns the
+# convention into an import-time invariant (a loud failure, not a silent lane).
+_local_only_in_ci = [f["name"] for f in CLOUD_APP_FETCHERS
+                     if APPS.get(f["name"], {}).get("local_only")]
+assert not _local_only_in_ci, (
+    f"local_only app(s) in CLOUD_APP_FETCHERS: {_local_only_in_ci} — CI has no "
+    f"browser/session; move them to ev_run_local.LOCAL_APP_FETCHERS")
 
 # PrizePicks partner-api sits behind Cloudflare rate limiting: two /projections
 # pulls back-to-back 429 ("Error 1015"), so we pace successive PP LEAGUE fetches
