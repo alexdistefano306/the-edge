@@ -1,0 +1,50 @@
+name: calibrate-dispersion
+
+# Fit the per-prop dispersion priors in edge/lines.py from archived closing
+# consensus vs realized box scores, and COMMIT the report to docs/calibration/.
+# The DISPERSION dict itself is updated by hand from the report (separate PR) —
+# a constants change that moves real bets stays human-reviewed.
+# NOTE: WNBA box scores come from ESPN's public site.api, verified working
+# LOCALLY only. If that host is datacenter-blocked from GitHub runners, WNBA rows
+# show as player_missing here and calibrate only from local runs — the report's
+# join-misses line says which. That is expected, not a failure.
+
+on:
+  schedule:
+    - cron: "0 13 * * 1"   # Mondays ~9am ET, after the weekend slates settle
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: edge-calibrate-dispersion
+  cancel-in-progress: false
+
+jobs:
+  calibrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Fit dispersion priors
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        run: python -m edge.calib_run_cli --days 30
+
+      - name: Commit report
+        run: |
+          git config user.name "edge-bot"
+          git config user.email "actions@github.com"
+          git add docs/calibration
+          git diff --cached --quiet || git commit -m "chore(calib): dispersion report"
+          git push

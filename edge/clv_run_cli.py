@@ -29,11 +29,13 @@ def target_dates(lookback=3):
     return [(today - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(lookback, 0, -1)]
 
 
-def list_snapshot_paths(token):
-    """All blob pathnames under lines/, with their public URLs, following the cursor."""
+def list_snapshot_paths(token, prefix="lines/"):
+    """All blob pathnames under `prefix`, with their public URLs, following the
+    cursor. Defaults to lines/ (the CLV snapshots); the calibration CLI passes
+    ev/archive/ to list the archived EV boards through the same auth + paging."""
     paths, cursor = {}, None
     while True:
-        params = {"prefix": "lines/", "limit": "1000"}
+        params = {"prefix": prefix, "limit": "1000"}
         if cursor:
             params["cursor"] = cursor
         r = requests.get(BLOB_LIST_URL, params=params,
