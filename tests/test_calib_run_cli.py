@@ -27,15 +27,26 @@ def test_run_writes_report_and_json(tmp_path, monkeypatch):
 
 
 def test_run_survives_a_dead_stats_source(tmp_path, monkeypatch, capsys):
+    """The board yields a real observation, so the per-(league, date) stats loop
+    actually RUNS and the raising stats_for fires inside it — deleting the CLI's
+    try/except around stats_for must fail this test. The run still finishes:
+    reason printed, 0 graded, report written."""
+    board = {"schema_version": 2, "props": [
+        {"player": "A'ja Wilson", "prop_type": "Points", "line": 22.5,
+         "consensus_p": 0.5, "line_match": True, "league": "wnba",
+         "books": ["fanduel"], "side": "over"}]}
     monkeypatch.setattr(cli, "list_archive_paths",
                         lambda days: ["ev/archive/2026-07-11T23-00-00-000Z.json"])
-    monkeypatch.setattr(cli, "fetch_board", lambda path: {"props": []})
+    monkeypatch.setattr(cli, "fetch_board", lambda path: board)
     def boom(league, date):
         raise RuntimeError("wnba cdn down")
     monkeypatch.setattr(cli, "stats_for", boom)
     monkeypatch.setattr(cli, "OUT_DIR", tmp_path)
     cli.main(["--days", "7"])   # must not raise
-    assert "0 graded" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "FAILED" in out and "wnba" in out   # the printed per-date reason
+    assert "0 graded" in out                   # the dead source contributed nothing
+    assert len(list(tmp_path.glob("dispersion-*.md"))) == 1   # exit path completed
 
 
 def test_non_converged_fit_is_dropped(tmp_path, monkeypatch, capsys):
