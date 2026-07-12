@@ -6,6 +6,7 @@ every fetch is monkeypatched, PP_PACING_S is zeroed, active_leagues is pinned.""
 import json
 
 import edge.ev_run_cli as ev_run_cli
+from edge.apps import APPS
 from edge.leagues import LEAGUES
 from edge.sources import normalize_prop
 
@@ -71,6 +72,17 @@ def _run(tmp_path, monkeypatch, **kw):
     _patch(monkeypatch, **kw)
     ev_run_cli.main()
     return json.loads((tmp_path / "ev_board.json").read_text(encoding="utf-8"))
+
+
+def test_no_local_only_app_rides_the_ci_fetcher_list():
+    # The CI wall is self-defending (import-time assert in ev_run_cli). Lock it in:
+    # no CLOUD_APP_FETCHERS entry may be a local_only app (CI has no browser). In
+    # particular onyxodds is local_only and must be sourced only by ev_run_local.
+    offenders = [f["name"] for f in ev_run_cli.CLOUD_APP_FETCHERS
+                 if APPS.get(f["name"], {}).get("local_only")]
+    assert offenders == [], f"local_only app(s) leaked into CLOUD_APP_FETCHERS: {offenders}"
+    assert "onyxodds" not in {f["name"] for f in ev_run_cli.CLOUD_APP_FETCHERS}
+    assert APPS["onyxodds"]["local_only"] is True
 
 
 def test_dk_is_mlb_only_other_leagues_run_without_it(tmp_path, monkeypatch):

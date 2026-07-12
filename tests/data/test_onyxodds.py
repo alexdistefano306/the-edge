@@ -7,7 +7,7 @@ import inspect
 import json
 from pathlib import Path
 
-from edge.data.onyxodds import parse_mainlines, fetch_onyxodds_board
+from edge.data.onyxodds import parse_mainlines, fetch_onyxodds_board, _make_bearer_grabber
 
 FIX = Path(__file__).parents[1] / "fixtures" / "recon"
 
@@ -121,3 +121,29 @@ def test_fetch_onyxodds_board_importable_with_league_key_signature():
     assert callable(fetch_onyxodds_board)
     params = list(inspect.signature(fetch_onyxodds_board).parameters)
     assert params[0] == "league_key"
+
+
+class _FakeReq:
+    def __init__(self, url, headers):
+        self.url = url
+        self.headers = headers
+
+
+def test_bearer_capture_is_gated_to_onyx_api_host():
+    # The grabber must ignore a bearer on a third-party/analytics request (which may
+    # carry a DIFFERENT token) and only capture the one sent to api.onyxodds.com.
+    holder = {"bearer": None}
+    grab = _make_bearer_grabber(holder)
+
+    grab(_FakeReq("https://analytics.example.com/collect",
+                  {"authorization": "Bearer WRONG-third-party-token"}))
+    assert holder["bearer"] is None                          # off-host bearer ignored
+
+    grab(_FakeReq("https://api.onyxodds.com/api/user/me",
+                  {"authorization": "Bearer ONYX-real-token"}))
+    assert holder["bearer"] == "Bearer ONYX-real-token"      # on-host bearer captured
+
+    # First on-host bearer wins; later ones don't overwrite it.
+    grab(_FakeReq("https://api.onyxodds.com/api/odds/mainLines/WNBA",
+                  {"authorization": "Bearer ONYX-later-token"}))
+    assert holder["bearer"] == "Bearer ONYX-real-token"

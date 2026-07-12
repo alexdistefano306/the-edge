@@ -98,16 +98,20 @@ def parse_mainlines(payload, league_key=None):
     return props
 
 
-def _capture_bearer(page):
-    """Attach a request listener that records the first `Authorization: Bearer …`
-    header the app sends on ANY of its own authenticated requests. Returns a
-    one-key holder dict the listener fills in-place. OnyxOdds keeps the token in a
-    JS closure (not cookies/localStorage), so reading it off a live request is the
-    only way to obtain it without decompiling the app."""
-    holder = {"bearer": None}
+API_HOST = "api.onyxodds.com"
 
+
+def _make_bearer_grabber(holder):
+    """Build the request listener that records the first `Authorization: Bearer …`
+    header the app sends TO ITS OWN API host. Gating on `API_HOST` in the request
+    URL is load-bearing: third-party/analytics requests can carry a DIFFERENT
+    bearer, and replaying that to api.onyxodds.com would 401 confusingly. Mirrors
+    how dk_browser filters its capture by "sportscontent" in request.url. Returned
+    (not attached) so the caller can page.remove_listener it in a finally."""
     def _grab(request):
         if holder["bearer"]:
+            return
+        if API_HOST not in (getattr(request, "url", "") or ""):
             return
         try:
             auth = (request.headers or {}).get("authorization")
@@ -115,9 +119,7 @@ def _capture_bearer(page):
             auth = None
         if auth and auth.lower().startswith("bearer "):
             holder["bearer"] = auth
-
-    page.on("request", _grab)
-    return holder
+    return _grab
 
 
 def _in_page_fetch(page, url, bearer):
@@ -169,14 +171,19 @@ def fetch_onyxodds_board(league_key, settle_ms=6000):
 
     with Camoufox(headless=True, humanize=True) as browser:
         page = browser.new_page()
-        holder = _capture_bearer(page)
-        page.goto(APP_URL, wait_until="domcontentloaded")
-        page.wait_for_timeout(settle_ms)  # let the SPA authenticate + fire its API calls.
+        holder = {"bearer": None}
+        grab = _make_bearer_grabber(holder)
+        page.on("request", grab)
+        try:
+            page.goto(APP_URL, wait_until="domcontentloaded")
+            page.wait_for_timeout(settle_ms)  # let the SPA authenticate + fire its API calls.
+        finally:
+            page.remove_listener("request", grab)
         bearer = holder["bearer"]
         if not bearer:
             raise RuntimeError(
-                "onyxodds: no bearer token seen on app load — not logged in, or the "
-                "app changed how it attaches auth")
+                "onyxodds: no api.onyxodds.com bearer token seen on app load — not "
+                "logged in, or the app changed how it attaches auth")
         text = _in_page_fetch(page, API_URL.format(league=code), bearer)
 
     return json.loads(text)
