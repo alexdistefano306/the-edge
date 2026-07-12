@@ -27,6 +27,8 @@ from datetime import datetime, timezone
 from edge.ev import consensus, ev_rows, ev_envelope, match_failure
 from edge.leagues import active_leagues
 from edge.sources import merge_boards, dedupe_props
+from edge.anchor import app_book_rows
+from edge.apps import anchor_apps
 from edge.data.dk import fetch_dk_props
 from edge.data.pinnacle import fetch_pinnacle_props
 from edge.data.fanduel import fetch_fd_props
@@ -136,7 +138,18 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
 
         market = consensus(book_rows)
         dfs = dedupe_props(merge_boards(pp_props, ud_props))
-        rows_k, unmatched_k = ev_rows(dfs, market)
+        # Cross-app tiers: any platform carrying per-pick American prices feeds a
+        # by_book consensus. anchor_app = registry anchor-grade apps only; soft =
+        # every priced app (self-exclusion happens at row time in ev_rows).
+        priced = app_book_rows(dfs)
+        tiers = []
+        anchor_names = set(anchor_apps())
+        anchor_rows = [r for r in priced if r["book"] in anchor_names]
+        if anchor_rows:
+            tiers.append(("anchor_app", consensus(anchor_rows, keep_by_book=True)))
+        if priced:
+            tiers.append(("soft", consensus(priced, keep_by_book=True)))
+        rows_k, unmatched_k = ev_rows(dfs, market, app_markets=tiers or None)
         for r in rows_k:
             r["league"] = key
         all_rows += rows_k

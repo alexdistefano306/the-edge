@@ -92,3 +92,29 @@ def test_dk_dead_in_ci_is_fail_soft(tmp_path, monkeypatch):
     assert "Akamai 403" in dk["leagues"]["mlb"]["error"]
     # MLB still publishes on Pinnacle alone.
     assert [r for r in board["props"] if r["player"] == "Kevin Gausman"][0]["books"] == ["pinnacle"]
+
+
+def test_build_board_tiers_are_noop_with_single_priced_app(monkeypatch):
+    """UD is today's only per-pick-priced platform: soft consensus can never
+    reach SOFT_MIN_BOOKS after self-exclusion, so the board must be identical
+    to the pre-tier engine's output for the same inputs."""
+    from edge import ev_run_cli as cli
+    leagues = [("mlb", {"pinnacle_league": 1, "pp_league_id": "2", "ud_sport_id": "MLB",
+                        "mlb_team_names": True,
+                        "fd": {"event_type": 1, "tabs": ("t",), "competition_ids": None,
+                               "market_style": "player-dash-stat"}})]
+    book_rows = [{"book": "pinnacle", "player": "A", "prop_type": "Strikeouts", "line": 6.5,
+                  "over_american": -120, "under_american": 100}]
+    ud_props = [{"player": "A", "prop_type": "Strikeouts", "line": 6.5, "platform": "Underdog",
+                 "team": None, "opponent": None,
+                 "odds": {"over": {"american": -110, "multiplier": 1.0},
+                          "under": {"american": -130, "multiplier": 0.9}}}]
+    env, failing = cli.build_board(
+        leagues, {}, {},
+        pinnacle_fn=lambda _lg: book_rows, fanduel_fn=lambda **k: [],
+        pp_fn=lambda **k: [], ud_payload_fn=lambda: {"ok": True},
+        ud_parse_fn=lambda payload, sport_id, mlb_team_names: ud_props,
+        pacing_s=0, now_fn=lambda: "T")
+    assert failing == []
+    assert len(env["props"]) == 1
+    assert "anchor_tier" not in env["props"][0]
