@@ -54,11 +54,14 @@ def _devig_one_sided(over_american, under_american, overround):
     return None
 
 
-def consensus(book_rows):
+def consensus(book_rows, keep_by_book=False):
     """Normalized book offers -> {(pick_key, line): {p_over, books[, one_sided]}}.
     Two-sided rows average their devigged P(over) as before. A (key, line) that NO
     book prices two-sided falls back to averaging one-sided estimates (each book's
-    own overround stripped off) and carries one_sided=True for reduced-trust display."""
+    own overround stripped off) and carries one_sided=True for reduced-trust display.
+    keep_by_book=True additionally records each contributing book's own devigged
+    estimate under 'by_book' — required by the app tiers' self-exclusion
+    (edge.anchor.exclude_book), never emitted on the sharp path."""
     overrounds = _book_overrounds(book_rows)
     two_sided, one_sided = {}, {}
     for r in book_rows:
@@ -75,11 +78,15 @@ def consensus(book_rows):
     for k, v in two_sided.items():
         out[k] = {"p_over": sum(p for _, p in v) / len(v),
                   "books": sorted(b for b, _ in v)}
+        if keep_by_book:
+            out[k]["by_book"] = {b: p for b, p in v}
     for k, v in one_sided.items():
         if k in out:   # a two-sided price exists for this exact line — trust it, drop the estimate
             continue
         out[k] = {"p_over": sum(p for _, p in v) / len(v),
                   "books": sorted(b for b, _ in v), "one_sided": True}
+        if keep_by_book:
+            out[k]["by_book"] = {b: p for b, p in v}
     return out
 
 

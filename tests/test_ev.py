@@ -1,4 +1,5 @@
 from edge.ev import devig_pair, consensus, ev_rows, ev_envelope, match_failure
+from edge.clv import pick_key
 
 BOOK_ROWS = [
     {"book": "dk", "player": "Kevin Gausman", "prop_type": "Strikeouts", "line": 6.5,
@@ -202,3 +203,21 @@ def test_ev_rows_sort_orders_exact_then_gap_then_informational():
     assert rows[0]["line_match"] is True                                   # exact edge first
     assert rows[1].get("line_gap") is True and rows[1]["market_edge"] is not None  # gap next
     assert rows[2]["market_edge"] is None and "line_gap" not in rows[2]    # informational last
+
+
+def test_consensus_keep_by_book_records_per_book_probs():
+    rows = [
+        {"book": "fliff", "player": "A", "prop_type": "Shots", "line": 1.5, "over_american": -150, "under_american": 120},
+        {"book": "rebet", "player": "A", "prop_type": "Shots", "line": 1.5, "over_american": -140, "under_american": 110},
+    ]
+    m = consensus(rows, keep_by_book=True)
+    entry = m[(pick_key("A", "Shots"), 1.5)]
+    assert set(entry["by_book"]) == {"fliff", "rebet"}
+    assert abs(sum(entry["by_book"].values()) / 2 - entry["p_over"]) < 1e-12
+
+
+def test_consensus_default_output_has_no_by_book():
+    rows = [{"book": "fliff", "player": "A", "prop_type": "Shots", "line": 1.5,
+             "over_american": -150, "under_american": 120}]
+    m = consensus(rows)
+    assert "by_book" not in m[(pick_key("A", "Shots"), 1.5)]
