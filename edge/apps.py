@@ -16,6 +16,34 @@ Entry schema:
 
 The registry key IS the canonical platform string used in props ('fliff' etc.)."""
 
+# Rebet, HotStreak, and Fliff are deliberately ABSENT, not overlooked (recon
+# 2026-07-12, docs/recon/2026-07-12-app-recon.md). All three are NO-GO -- a
+# harder bar than the GO-local-only apps (OnyxOdds/Sleeper/Boom, also recon'd
+# 2026-07-12 but not yet registered here): those just need a user-captured
+# logged-in browser session (the DK/Camoufox pattern); these three hit a
+# structural wall recon deliberately did NOT try to clear:
+#   - Rebet: native-app-only (no web client; the old play.rebet.app webapp is
+#     dead). api.rebet.app returns a blanket 403 (WAF/gateway) on every
+#     path/UA tried -- a gate before routing, not a per-resource auth check.
+#     Reopens only via the user's own on-device capture of the signed mobile
+#     API (proxying/decompiling the app -- out of scope here), or a paid
+#     aggregator (OpticOdds/Betstamp resell Rebet odds).
+#   - HotStreak: every non-marketing host (app./api./hs3.hotstreak.gg) sits
+#     behind a Cloudflare WAF/bot-check (hard block or a "Just a moment..."
+#     JS challenge). Clearing it needs bot-detection bypass, which recon
+#     explicitly did NOT attempt (out of scope, per the no-bot-bypass safety
+#     rule) -- unlike the other two NO-GOs, this wall was never even probed.
+#     Closest reopener: the DK/Camoufox local residential-browser pattern
+#     against hs3.hotstreak.gg -- a user decision, not automated.
+#   - Fliff: the web client redirects every route to a #/verify-location
+#     gate; catalog/config codes are readable unauthenticated but carry NO
+#     priced markets. Real prices flow over a 'herald' WebSocket whose
+#     handshake only loads behind that gate. Reopens only via capturing the
+#     herald WS handshake from a live logged-in MOBILE session (+ possibly a
+#     Radar location_token) -- mobile traffic interception, not just a
+#     browser session -- or a paid aggregator (OpticOdds/SportsGameOdds).
+# Re-add an entry here the day a public or user-session path to two-sided
+# prices opens up for any of the three.
 
 APPS = {
     "parlayplay": {"kind": "sportsbook", "role": "target", "enabled": True,
