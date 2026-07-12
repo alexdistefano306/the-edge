@@ -1,0 +1,354 @@
+[
+  {
+    "book": "parlayplay",
+    "player": "Gunnar Henderson",
+    "prop_type": "Hits",
+    "line": 1.5,
+    "over_american": 144,
+    "under_american": -294
+  },
+  {
+    "book": "parlayplay",
+    "player": "Gunnar Henderson",
+    "prop_type": "Hits + Runs + RBIs",
+    "line": 1.5,
+    "over_american": -167,
+    "under_american": null
+  },
+  {
+    "book": "parlayplay",
+    "player": "Gunnar Henderson",
+    "prop_type": "Singles",
+    "line": 0.5,
+    "over_american": -156,
+    "under_american": -106
+  },
+  {
+    "book": "parlayplay",
+    "player": "Taj Bradley",
+    "prop_type": "SO (K)",
+    "line": 5.5,
+    "over_american": -250,
+    "under_american": null
+  },
+  {
+    "book": "parlayplay",
+    "player": "Taj Bradley",
+    "prop_type": "Hits Allowed",
+    "line": 4.5,
+    "over_american": -156,
+    "under_american": 101
+  },
+  {
+    "book": "parlayplay",
+    "player": "Taj Bradley",
+    "prop_type": "Outs",
+    "line": 17.5,
+    "over_american": -172,
+    "under_american": 102
+  },
+  {
+    "book": "parlayplay",
+    "player": "Dustin May",
+    "prop_type": "SO (K)",
+    "line": 4.5,
+    "over_american": -128,
+    "under_american": -103
+  },
+  {
+    "book": "parlayplay",
+    "player": "Dustin May",
+    "prop_type": "Hits Allowed",
+    "line": 5.5,
+    "over_american": 111,
+    "under_american": -189
+  },
+  {
+    "book": "parlayplay",
+    "player": "Dustin May",
+    "prop_type": "Outs",
+    "line": 16.5,
+    "over_american": -143,
+    "under_american": -109
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jeremy Pena",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -270,
+    "under_american": 176
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jeremy Pena",
+    "prop_type": "Hits + Runs + RBIs",
+    "line": 1.5,
+    "over_american": -147,
+    "under_american": -111
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jeremy Pena",
+    "prop_type": "Singles",
+    "line": 0.5,
+    "over_american": -147,
+    "under_american": -115
+  },
+  {
+    "book": "parlayplay",
+    "player": "Trevor McDonald",
+    "prop_type": "SO (K)",
+    "line": 3.5,
+    "over_american": -233,
+    "under_american": null
+  },
+  {
+    "book": "parlayplay",
+    "player": "Trevor McDonald",
+    "prop_type": "Hits Allowed",
+    "line": 4.5,
+    "over_american": -179,
+    "under_american": 105
+  },
+  {
+    "book": "parlayplay",
+    "player": "Trevor McDonald",
+    "prop_type": "Outs",
+    "line": 15.5,
+    "over_american": -102,
+    "under_american": -156
+  },
+  {
+    "book": "parlayplay",
+    "player": "Nathan Lukes",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -238,
+    "under_american": 156
+  },
+  {
+    "book": "parlayplay",
+    "player": "Nathan Lukes",
+    "prop_type": "Hits + Runs + RBIs",
+    "line": 1.5,
+    "over_american": -132,
+    "under_american": -120
+  },
+  {
+    "book": "parlayplay",
+    "player": "Nathan Lukes",
+    "prop_type": "Singles",
+    "line": 0.5,
+    "over_american": -152,
+    "under_american": -108
+  },
+  {
+    "book": "parlayplay",
+    "player": "Brice Turang",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -333,
+    "under_american": 161
+  },
+  {
+    "book": "parlayplay",
+    "player": "Brice Turang",
+    "prop_type": "Hits + Runs + RBIs",
+    "line": 1.5,
+    "over_american": -119,
+    "under_american": -130
+  },
+  {
+    "book": "parlayplay",
+    "player": "Brice Turang",
+    "prop_type": "Singles",
+    "line": 0.5,
+    "over_american": -130,
+    "under_american": -130
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jackson Chourio",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -185,
+    "under_american": 105
+  },
+  {
+    "book": "parlayplay",
+    "player": "Breanna Stewart",
+    "prop_type": "Points",
+    "line": 20.5,
+    "over_american": -115,
+    "under_american": -132
+  },
+  {
+    "book": "parlayplay",
+    "player": "Breanna Stewart",
+    "prop_type": "Rebounds",
+    "line": 6.5,
+    "over_american": -270,
+    "under_american": null
+  },
+  {
+    "book": "parlayplay",
+    "player": "Breanna Stewart",
+    "prop_type": "Assists",
+    "line": 2.5,
+    "over_american": -192,
+    "under_american": 113
+  },
+  {
+    "book": "parlayplay",
+    "player": "Paige Bueckers",
+    "prop_type": "Points",
+    "line": 19.5,
+    "over_american": -192,
+    "under_american": null
+  },
+  {
+    "book": "parlayplay",
+    "player": "Paige Bueckers",
+    "prop_type": "Rebounds",
+    "line": 4.5,
+    "over_american": 104,
+    "under_american": -179
+  },
+  {
+    "book": "parlayplay",
+    "player": "Paige Bueckers",
+    "prop_type": "Assists",
+    "line": 6.5,
+    "over_american": 104,
+    "under_american": -167
+  },
+  {
+    "book": "parlayplay",
+    "player": "Caitlin Clark",
+    "prop_type": "Points",
+    "line": 15.5,
+    "over_american": -119,
+    "under_american": -132
+  },
+  {
+    "book": "parlayplay",
+    "player": "Caitlin Clark",
+    "prop_type": "Rebounds",
+    "line": 3.5,
+    "over_american": -102,
+    "under_american": -156
+  },
+  {
+    "book": "parlayplay",
+    "player": "Caitlin Clark",
+    "prop_type": "Assists",
+    "line": 6.5,
+    "over_american": 100,
+    "under_american": -161
+  },
+  {
+    "book": "parlayplay",
+    "player": "Sabrina Ionescu",
+    "prop_type": "Points",
+    "line": 16.5,
+    "over_american": -114,
+    "under_american": -137
+  },
+  {
+    "book": "parlayplay",
+    "player": "Sabrina Ionescu",
+    "prop_type": "Rebounds",
+    "line": 4.5,
+    "over_american": 111,
+    "under_american": -185
+  },
+  {
+    "book": "parlayplay",
+    "player": "Sabrina Ionescu",
+    "prop_type": "Assists",
+    "line": 4.5,
+    "over_american": -154,
+    "under_american": -104
+  },
+  {
+    "book": "parlayplay",
+    "player": "Pauline Astier",
+    "prop_type": "Points",
+    "line": 9.5,
+    "over_american": -109,
+    "under_american": -143
+  },
+  {
+    "book": "parlayplay",
+    "player": "Pauline Astier",
+    "prop_type": "Rebounds",
+    "line": 2.5,
+    "over_american": -204,
+    "under_american": 115
+  },
+  {
+    "book": "parlayplay",
+    "player": "Pauline Astier",
+    "prop_type": "Assists",
+    "line": 3.5,
+    "over_american": -119,
+    "under_american": -133
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jonquel Jones",
+    "prop_type": "Points",
+    "line": 15.5,
+    "over_american": -115,
+    "under_american": -135
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jonquel Jones",
+    "prop_type": "Rebounds",
+    "line": 9.5,
+    "over_american": -104,
+    "under_american": -141
+  },
+  {
+    "book": "parlayplay",
+    "player": "Jonquel Jones",
+    "prop_type": "Assists",
+    "line": 2.5,
+    "over_american": -179,
+    "under_american": 106
+  },
+  {
+    "book": "parlayplay",
+    "player": "Marina Mabrey",
+    "prop_type": "Points",
+    "line": 20.5,
+    "over_american": -123,
+    "under_american": -123
+  },
+  {
+    "book": "parlayplay",
+    "player": "Marina Mabrey",
+    "prop_type": "Rebounds",
+    "line": 3.5,
+    "over_american": -132,
+    "under_american": -119
+  },
+  {
+    "book": "parlayplay",
+    "player": "Marina Mabrey",
+    "prop_type": "Assists",
+    "line": 3.5,
+    "over_american": -161,
+    "under_american": -102
+  },
+  {
+    "book": "parlayplay",
+    "player": "Julie Allemand",
+    "prop_type": "Points",
+    "line": 8.5,
+    "over_american": -109,
+    "under_american": -143
+  }
+]

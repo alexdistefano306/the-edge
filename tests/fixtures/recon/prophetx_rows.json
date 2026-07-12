@@ -1,0 +1,398 @@
+[
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Robert Gasser",
+    "prop_type": "Strikeouts",
+    "line": 4.5,
+    "over_american": -172,
+    "under_american": 136
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Robert Gasser",
+    "prop_type": "Strikeouts",
+    "line": 5.5,
+    "over_american": 160,
+    "under_american": -174
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Jacob Misiorowski",
+    "prop_type": "Strikeouts",
+    "line": 8.5,
+    "over_american": null,
+    "under_american": 111
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Paul Skenes",
+    "prop_type": "Strikeouts",
+    "line": 6.5,
+    "over_american": null,
+    "under_american": -122
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Paul Skenes",
+    "prop_type": "Strikeouts",
+    "line": 7.5,
+    "over_american": -102,
+    "under_american": -280
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Robert Gasser",
+    "prop_type": "Runs Allowed",
+    "line": 2.5,
+    "over_american": 114,
+    "under_american": null
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Paul Skenes",
+    "prop_type": "Runs Allowed",
+    "line": 1.5,
+    "over_american": -200,
+    "under_american": 140
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Marcell Ozuna",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -158,
+    "under_american": 112
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Christian Yelich",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -230,
+    "under_american": 158
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Gary Sánchez",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -162,
+    "under_american": 108
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Jake Bauers",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -166,
+    "under_american": 111
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Brandon Lowe",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -200,
+    "under_american": 152
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Ryan O'Hearn",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -210,
+    "under_american": 148
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Bryan Reynolds",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -255,
+    "under_american": 172
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Garrett Mitchell",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -176,
+    "under_american": 117
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "William Contreras",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": null,
+    "under_american": 166
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Brice Turang",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -240,
+    "under_american": 164
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Jake Mangum",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -300,
+    "under_american": null
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Jake Mangum",
+    "prop_type": "Hits",
+    "line": 1.5,
+    "over_american": 205,
+    "under_american": -255
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Joey Ortiz",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -166,
+    "under_american": 114
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Braden Shewmake",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -210,
+    "under_american": null
+  },
+  {
+    "book": "prophetx",
+    "league": "MLB",
+    "player": "Jared Triolo",
+    "prop_type": "Hits",
+    "line": 0.5,
+    "over_american": -170,
+    "under_american": 118
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Breanna Stewart",
+    "prop_type": "Rebounds",
+    "line": 7.5,
+    "over_american": -178,
+    "under_american": -355
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Breanna Stewart",
+    "prop_type": "Rebounds",
+    "line": 8.5,
+    "over_american": -106,
+    "under_american": -176
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Isabelle Harrison",
+    "prop_type": "Rebounds",
+    "line": 6.5,
+    "over_american": 103,
+    "under_american": -113
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Sabrina Ionescu",
+    "prop_type": "Rebounds",
+    "line": 4.5,
+    "over_american": 144,
+    "under_american": -184
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Jonquel Jones",
+    "prop_type": "Rebounds",
+    "line": 9.5,
+    "over_american": 113,
+    "under_american": -144
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Julie Allemand",
+    "prop_type": "Rebounds",
+    "line": 3.5,
+    "over_american": 104,
+    "under_american": -134
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Pauline Astier",
+    "prop_type": "Rebounds",
+    "line": 2.5,
+    "over_american": -178,
+    "under_american": 107
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Pauline Astier",
+    "prop_type": "Rebounds",
+    "line": 3.5,
+    "over_american": 136,
+    "under_american": null
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Breanna Stewart",
+    "prop_type": "Points",
+    "line": 20.5,
+    "over_american": -113,
+    "under_american": -120
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Isabelle Harrison",
+    "prop_type": "Points",
+    "line": 13.5,
+    "over_american": -116,
+    "under_american": -113
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Isabelle Harrison",
+    "prop_type": "Points",
+    "line": 14.5,
+    "over_american": 104,
+    "under_american": -138
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Sabrina Ionescu",
+    "prop_type": "Points",
+    "line": 16.5,
+    "over_american": 118,
+    "under_american": -152
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Sabrina Ionescu",
+    "prop_type": "Points",
+    "line": 17.5,
+    "over_american": 104,
+    "under_american": -158
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Jonquel Jones",
+    "prop_type": "Points",
+    "line": 14.5,
+    "over_american": -142,
+    "under_american": 108
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Jonquel Jones",
+    "prop_type": "Points",
+    "line": 15.5,
+    "over_american": null,
+    "under_american": -144
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Marine Johannès",
+    "prop_type": "Points",
+    "line": 8.5,
+    "over_american": 121,
+    "under_american": -148
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Pauline Astier",
+    "prop_type": "Points",
+    "line": 9.5,
+    "over_american": -127,
+    "under_american": -132
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Marina Mabrey",
+    "prop_type": "Assists",
+    "line": 3.5,
+    "over_american": -150,
+    "under_american": 104
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Julie Allemand",
+    "prop_type": "Assists",
+    "line": 6.5,
+    "over_american": -123,
+    "under_american": 100
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Julie Allemand",
+    "prop_type": "Assists",
+    "line": 7.5,
+    "over_american": 164,
+    "under_american": null
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "Marina Mabrey",
+    "prop_type": "Threes",
+    "line": 3.5,
+    "over_american": 134,
+    "under_american": -178
+  },
+  {
+    "book": "prophetx",
+    "league": "WNBA",
+    "player": "María Conde",
+    "prop_type": "Threes",
+    "line": 1.5,
+    "over_american": -138,
+    "under_american": 105
+  }
+]
