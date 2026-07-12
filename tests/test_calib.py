@@ -1,7 +1,19 @@
 """Calibration pipeline: closing-consensus extraction from ev/archive snapshots,
 box-score grading joins, and dispersion fitting. All pure; fetchers are the
 runners' problem."""
-from edge.calib import stamp_to_et_date, closing_consensus
+import math
+import random
+
+from edge.calib import (
+    REALIZED,
+    closing_consensus,
+    cross_line_log_loss,
+    fit_all,
+    fit_dispersion,
+    grade_observations,
+    render_report,
+    stamp_to_et_date,
+)
 
 
 def _board(props):
@@ -85,9 +97,6 @@ def test_closing_consensus_int_and_float_line_are_one_observation():
     assert day["wnba|a'ja wilson|Points|24.0"]["p_over"] == 0.52
 
 
-from edge.calib import REALIZED, grade_observations
-
-
 def test_mlb_realized_composites():
     stats = {"hits": 2, "runs": 1, "rbi": 3, "doubles": 1, "triples": 0,
              "homeRuns": 1, "totalBases": 7, "strikeOuts": 0, "stolenBases": 0}
@@ -142,12 +151,6 @@ def test_grade_observations_joins_and_counts_misses():
     assert misses == {"player_missing": 1, "prop_unmapped": 1}
 
 
-import math
-import random
-
-from edge.calib import fit_dispersion, fit_all
-
-
 def _synthetic_rows(prop, mu, c, n, seed):
     """Rows whose (line, p_over) is EXACT for N(mu, c*sqrt(mu)) and whose actual
     is drawn from that same distribution — the estimator must recover c."""
@@ -194,3 +197,35 @@ def test_fit_all_groups_by_prop_type():
     out = fit_all(rows)
     assert set(out) == {"Points", "Rebounds"}
     assert abs(out["Rebounds"]["c"] - 1.1) < 0.2
+
+
+def test_cross_line_log_loss_scores_translated_pairs():
+    # Same player+prop at two lines on one date -> one A->B translation scored
+    # against the realized indicator at B.
+    graded = [
+        {"date": "2026-07-11", "league": "wnba", "player": "a", "prop_type": "Points",
+         "line": 16.5, "p_over": 0.50, "actual": 20.0},
+        {"date": "2026-07-11", "league": "wnba", "player": "a", "prop_type": "Points",
+         "line": 19.5, "p_over": 0.31, "actual": 20.0},
+    ]
+    out = cross_line_log_loss(graded, {"Points": 1.35})
+    assert out["Points"]["n"] == 2            # A->B and B->A both scored
+    assert 0.0 < out["Points"]["log_loss"] < 5.0
+
+
+def test_cross_line_log_loss_skips_singletons():
+    graded = [{"date": "2026-07-11", "league": "wnba", "player": "a",
+               "prop_type": "Points", "line": 16.5, "p_over": 0.50, "actual": 20.0}]
+    assert cross_line_log_loss(graded, {"Points": 1.35}) == {}
+
+
+def test_render_report_contains_paste_ready_dict_and_gates():
+    fits = {"Points": {"c": 1.21, "n": 400, "ci90": (1.1, 1.33), "iterations": 3},
+            "Rebounds": {"c": 1.05, "n": 80, "ci90": (0.9, 1.2),
+                         "iterations": 2, "provisional": True}}
+    md = render_report(fits, {"Points": {"n": 50, "log_loss": 0.61}},
+                       {"Points": {"n": 50, "log_loss": 0.58}},
+                       {"player_missing": 3}, ("2026-07-01", "2026-07-14"))
+    assert '"Points": 1.21,' in md            # paste-ready DISPERSION line
+    assert "provisional" in md.lower()        # gated values clearly marked
+    assert "0.58" in md and "0.61" in md      # old-vs-new validation visible
