@@ -4,21 +4,22 @@ import pytest
 from edge import apps
 
 
-def test_registry_baseline_is_parlayplay_and_prophetx():
-    # Was test_registry_starts_empty (foundation) -> _is_parlayplay_only (Task 1).
-    # Plan-2 Task 2 lands the ProphetX exchange adapter. ProphetX is the EXPECTED
-    # anchor-grade source, but the anchor role is EARNED by a sharpness run on a
-    # fresh live capture — so it registers provisionally as a "target" (never
-    # over-claiming an anchor verdict off the 44-row staged fixture). Both permanent
-    # entries are cloud sportsbook bet targets; anchor_apps() stays empty until an
-    # app passes the sharpness bar and its role flips to "anchor".
+def test_registry_baseline_is_parlayplay_prophetx_and_onyxodds():
+    # Was test_registry_starts_empty (foundation) -> _is_parlayplay_only (Task 1)
+    # -> _and_prophetx (Task 2). Plan-2 Task 5 lands the OnyxOdds adapter, the first
+    # local_only app: its live board needs the user's logged-in browser (in-memory
+    # bearer token), so local_only=True (the DK/Camoufox pattern). It's a cloud-
+    # unbettable but locally-priced sportsbook bet target. anchor_apps() stays empty
+    # until an app passes the sharpness bar and its role flips to "anchor".
     assert apps.APPS == {
         "parlayplay": {"kind": "sportsbook", "role": "target",
                        "enabled": True, "local_only": False},
         "prophetx": {"kind": "sportsbook", "role": "target",
                      "enabled": True, "local_only": False},
+        "onyxodds": {"kind": "sportsbook", "role": "target",
+                     "enabled": True, "local_only": True},
     }
-    assert set(apps.target_apps()) == {"parlayplay", "prophetx"}
+    assert set(apps.target_apps()) == {"parlayplay", "prophetx", "onyxodds"}
     assert apps.anchor_apps() == {}
 
 

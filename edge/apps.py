@@ -57,6 +57,15 @@ APPS = {
     # bar (schema/plumbing only) — see docs/recon/2026-07-12-app-recon.md.
     "prophetx": {"kind": "sportsbook", "role": "target", "enabled": True,
                  "local_only": False},   # role -> "anchor" ONLY after sharpness run passes
+    # OnyxOdds is a bet TARGET (two-sided American player props). local_only: its
+    # live board needs the user's logged-in browser session — OnyxOdds authenticates
+    # with an in-memory bearer token (JS closure, not cookies), so a plain HTTP GET
+    # 401s; edge/data/onyxodds.fetch_onyxodds_board pulls it via Camoufox exactly
+    # like DK. That live fetch is UNVERIFIED until a local ev_run_local smoke test
+    # confirms it (same as DK/local sources); it NEVER runs in ev_run_cli (CI). The
+    # PURE parser (parse_mainlines) is fully tested against the recon fixture.
+    "onyxodds": {"kind": "sportsbook", "role": "target", "enabled": True,
+                 "local_only": True},
 }
 
 
