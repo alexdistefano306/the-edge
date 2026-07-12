@@ -498,7 +498,12 @@ def parse_boxscore_stats(boxscore_json):
     """Full boxscore -> {lowercased player name: counting stats}, both teams.
     Pitcher strikeOuts come from the PITCHING line (a pitcher's batting Ks must
     not grade his K prop); hitter stats from the batting line. Name-keyed — the
-    backtest joins on names, the system-wide convention."""
+    backtest joins on names, the system-wide convention.
+
+    runs/rbi/doubles/triples/homeRuns/stolenBases are only added when the
+    batting group actually carries them — NOT zero-filled — because a
+    universal-DH-era pitcher's entry often has no batting group at all, and a
+    zero there would grade a DNP as a real under (see calib._need)."""
     out = {}
     for side in (boxscore_json.get("teams") or {}).values():
         for entry in (side.get("players") or {}).values():
@@ -507,9 +512,13 @@ def parse_boxscore_stats(boxscore_json):
                 continue
             st = entry.get("stats") or {}
             pitching, batting = st.get("pitching") or {}, st.get("batting") or {}
-            out[name] = {
+            row = {
                 "strikeOuts": pitching.get("strikeOuts", batting.get("strikeOuts", 0)),
                 "hits": batting.get("hits", 0),
                 "totalBases": batting.get("totalBases", 0),
             }
+            for k in ("runs", "rbi", "doubles", "triples", "homeRuns", "stolenBases"):
+                if k in batting:
+                    row[k] = batting[k]
+            out[name] = row
     return out

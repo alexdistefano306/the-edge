@@ -132,3 +132,11 @@ def test_neg_binomial_round_trip_returns_input_p():
     p, method = translate_p_over([(0.5, 0.52)], 0.5, "Hits+Runs+RBIs")
     assert method == "neg-binomial"
     assert abs(p - 0.52) < 1e-6
+
+
+def test_count_survival_matches_poisson_path_at_c_one():
+    # The unified (k, mu, c) survival wrapper must be BYTE-identical to the pure
+    # Poisson survival at c == 1.0 (the calibrator's count-path inversion depends on it).
+    from edge.lines import _count_survival, _poisson_survival
+    for k, mu in ((0, 0.7), (1, 1.5), (3, 2.8)):
+        assert _count_survival(k, mu, 1.0) == _poisson_survival(k, mu)
