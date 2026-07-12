@@ -28,3 +28,13 @@ def test_disabled_league_never_active_even_in_season_window():
     assert in_season(nfl, date(2027, 1, 10)) is True
     keys = [key for key, _ in active_leagues(date(2027, 1, 10))]
     assert "nfl" not in keys
+
+
+def test_new_sport_entries_are_prewired_disabled():
+    from edge.leagues import LEAGUES, in_season
+    from datetime import date
+    for key in ("cs2", "lol", "soccer"):
+        cfg = LEAGUES[key]
+        assert cfg["enabled"] is False          # grading-source gate (spec)
+        assert in_season(cfg, date(2026, 7, 12))  # year-round seasons
+        assert cfg["mlb_team_names"] is False

@@ -120,12 +120,13 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
         if cfg.get("pinnacle_league"):
             book_rows += _pull_into(src["pinnacle"], "pinnacle", key,
                                     lambda: pinnacle_fn(cfg["pinnacle_league"]))
-        fd = cfg["fd"]
-        book_rows += _pull_into(src["fanduel"], "fanduel", key, lambda: fanduel_fn(
-            event_type=fd["event_type"], tabs=fd["tabs"],
-            competition_ids=fd.get("competition_ids"),
-            market_style=fd.get("market_style", "player-dash-stat"),
-            within_hours=fd.get("within_hours")))
+        fd = cfg.get("fd")
+        if fd:
+            book_rows += _pull_into(src["fanduel"], "fanduel", key, lambda: fanduel_fn(
+                event_type=fd["event_type"], tabs=fd["tabs"],
+                competition_ids=fd.get("competition_ids"),
+                market_style=fd.get("market_style", "player-dash-stat"),
+                within_hours=fd.get("within_hours")))
         book_rows += dk_rows_by_league.get(key, [])
 
         # PrizePicks: pace between successive league pulls (never after the last).
