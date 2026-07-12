@@ -4,14 +4,21 @@ import pytest
 from edge import apps
 
 
-def test_registry_baseline_is_parlayplay_only():
-    # Was test_registry_starts_empty (foundation, pre-adapter). Plan-2 Task 1 lands
-    # the first adapter: ParlayPlay is now the sole permanent registry entry (a cloud
-    # sportsbook bet target). anchor_apps() stays empty until an app earns it via the
-    # sharpness run.
-    assert apps.APPS == {"parlayplay": {"kind": "sportsbook", "role": "target",
-                                        "enabled": True, "local_only": False}}
-    assert set(apps.target_apps()) == {"parlayplay"}
+def test_registry_baseline_is_parlayplay_and_prophetx():
+    # Was test_registry_starts_empty (foundation) -> _is_parlayplay_only (Task 1).
+    # Plan-2 Task 2 lands the ProphetX exchange adapter. ProphetX is the EXPECTED
+    # anchor-grade source, but the anchor role is EARNED by a sharpness run on a
+    # fresh live capture — so it registers provisionally as a "target" (never
+    # over-claiming an anchor verdict off the 44-row staged fixture). Both permanent
+    # entries are cloud sportsbook bet targets; anchor_apps() stays empty until an
+    # app passes the sharpness bar and its role flips to "anchor".
+    assert apps.APPS == {
+        "parlayplay": {"kind": "sportsbook", "role": "target",
+                       "enabled": True, "local_only": False},
+        "prophetx": {"kind": "sportsbook", "role": "target",
+                     "enabled": True, "local_only": False},
+    }
+    assert set(apps.target_apps()) == {"parlayplay", "prophetx"}
     assert apps.anchor_apps() == {}
 
 

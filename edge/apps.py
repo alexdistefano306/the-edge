@@ -20,6 +20,15 @@ The registry key IS the canonical platform string used in props ('fliff' etc.)."
 APPS = {
     "parlayplay": {"kind": "sportsbook", "role": "target", "enabled": True,
                    "local_only": False},
+    # ProphetX is a public P2P exchange (two-sided American + order-book depth) and
+    # the EXPECTED anchor-grade source. Role is provisionally "target": the anchor
+    # verdict is EARNED, not assumed. Flip to "anchor" ONLY after a human runs
+    #   python -m edge.recon_sharpness_cli <fresh-live-rows>.json
+    # on a fresh live >=50-prop capture and it reports anchor_grade:true (median gap
+    # < 0.015 over >= 50 two-sided props). The staged 44-row fixture is below that
+    # bar (schema/plumbing only) — see docs/recon/2026-07-12-app-recon.md.
+    "prophetx": {"kind": "sportsbook", "role": "target", "enabled": True,
+                 "local_only": False},   # role -> "anchor" ONLY after sharpness run passes
 }
 
 

@@ -35,6 +35,7 @@ from edge.data.fanduel import fetch_fd_props
 from edge.data.prizepicks import fetch_board as fetch_pp
 from edge.data.underdog import fetch_payload as fetch_ud_payload, parse_over_unders as parse_ud
 from edge.data import parlayplay as _parlayplay
+from edge.data import prophetx as _prophetx
 
 # Registry apps with local_only False. Each: one shared-payload GET (fetched ONCE,
 # like Underdog) + a parse_fn(payload, league_key, cfg) -> props. Fail-soft: a dead
@@ -45,6 +46,13 @@ CLOUD_APP_FETCHERS = [
     {"name": "parlayplay", "payload_fn": lambda: _parlayplay.fetch_offering(),
      "parse_fn": lambda payload, key, cfg: _parlayplay.parse_offering(
          payload, key, mlb_team_names=cfg["mlb_team_names"])},
+    # ProphetX has NO single whole-board GET — it discovers events per league — so
+    # payload_fn returns the truthy sentinel True (NOT None, which build_board's
+    # payload-fail-soft branch treats as a dead payload and skips). parse_fn ignores
+    # payload and calls fetch_prophetx_board(key), whose per-event try/except is
+    # itself fail-soft. Unsupported leagues return [].
+    {"name": "prophetx", "payload_fn": lambda: True,   # truthy sentinel: no shared payload
+     "parse_fn": lambda payload, key, cfg: _prophetx.fetch_prophetx_board(key)},
 ]
 
 # PrizePicks partner-api sits behind Cloudflare rate limiting: two /projections
