@@ -8,6 +8,14 @@ name: calibrate-dispersion
 # LOCALLY only. If that host is datacenter-blocked from GitHub runners, WNBA rows
 # show as player_missing here and calibrate only from local runs — the report's
 # join-misses line says which. That is expected, not a failure.
+#
+# This run ALSO piggybacks a weekly app sharpness re-classification (the
+# "Re-sharpen enabled cloud apps" step): it re-tests each enabled cloud app's live
+# prices against the sharp consensus and writes docs/calibration/sharpness-<date>.
+# It only RECOMMENDS a target<->anchor role flip; the edge/apps.py `role` edit stays
+# human-reviewed, exactly like the DISPERSION constants. A datacenter-blocked app
+# shows "insufficient live data" there — expected, not a failure — so that step is
+# continue-on-error and never fails the calibration run.
 
 on:
   schedule:
@@ -40,6 +48,12 @@ jobs:
         env:
           BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
         run: python -m edge.calib_run_cli --days 30
+
+      - name: Re-sharpen enabled cloud apps
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        continue-on-error: true      # advisory; a blocked host never fails calibration
+        run: python -m edge.resharpen_run_cli
 
       - name: Commit report
         run: |
