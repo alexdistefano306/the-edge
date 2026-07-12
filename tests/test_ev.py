@@ -332,12 +332,16 @@ def test_breakevens_pickem_kind_uses_base_decimal_and_multiplier():
 def test_breakevens_anchor_role_is_never_a_bet_target():
     from edge.ev import _breakevens
     import edge.apps as apps
-    apps.APPS["prophetx"] = {"kind": "sportsbook", "role": "anchor", "enabled": True,
-                             "local_only": False}
+    # Synthetic anchor-role platform (lowercase per the Task-3 key guard). Uses a
+    # made-up key, NOT a real registered one like "prophetx", so the test never
+    # shadows a permanent entry mid-run; the conftest autouse fixture restores APPS
+    # regardless, so the finally pop is belt-and-suspenders.
+    apps.APPS["testanchor"] = {"kind": "sportsbook", "role": "anchor", "enabled": True,
+                               "local_only": False}
     try:
-        bes = _breakevens({"platforms": ["prophetx"],
-                           "odds_by_platform": {"prophetx": {"over": {"american": -150},
-                                                             "under": {"american": 120}}}})
+        bes = _breakevens({"platforms": ["testanchor"],
+                           "odds_by_platform": {"testanchor": {"over": {"american": -150},
+                                                               "under": {"american": 120}}}})
     finally:
-        apps.APPS.pop("prophetx", None)
-    assert all(p != "prophetx" for p, _s, _b in bes)   # anchor emits NO breakeven
+        apps.APPS.pop("testanchor", None)
+    assert all(p != "testanchor" for p, _s, _b in bes)   # anchor emits NO breakeven
