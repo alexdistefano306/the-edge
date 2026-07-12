@@ -13,15 +13,20 @@ import math
 SIGMA_FLOOR = 0.5   # noisy two-line consensus can imply an implausibly tight sd
 DEFAULT_DISPERSION = 1.0   # counting stats default to Poisson-ish sd ~ sqrt(mu)
 
-# Per-prop-type overdispersion c in the one-point Normal sd = c*sqrt(mu). These are
-# CONSERVATIVE PRIORS awaiting calibration against realized outcomes — NOT fit to
-# data yet; larger c widens the projected tail (less certain of the line shift).
+# Per-prop-type overdispersion c in the one-point Normal sd = c*sqrt(mu). MLB values
+# are FITTED (docs/calibration/dispersion-2026-07-11: trusted n, 90% CI excludes the
+# old prior, cross-line log-loss improves); the rest are conservative priors awaiting
+# their calibration gates (WNBA archives began 2026-07-11; tennis has no stat feed).
+# Singles is sub-Poisson — the count path floors it to Poisson (c <= 1), it tightens
+# only the Normal path. Larger c widens the projected tail.
 DISPERSION = {
     "Points": 1.35,
     "Pts+Rebs+Asts": 1.45,
     "Total Games": 1.15,
-    "Total Bases": 1.25,
-    "Hits+Runs+RBIs": 1.30,
+    "Total Bases": 1.376,
+    "Hits+Runs+RBIs": 1.412,
+    "Hits": 1.102,
+    "Singles": 0.83,
 }
 
 
