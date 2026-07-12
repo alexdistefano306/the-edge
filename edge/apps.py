@@ -17,7 +17,10 @@ Entry schema:
 The registry key IS the canonical platform string used in props ('fliff' etc.)."""
 
 
-APPS = {}
+APPS = {
+    "parlayplay": {"kind": "sportsbook", "role": "target", "enabled": True,
+                   "local_only": False},
+}
 
 
 def target_apps(registry=None):
