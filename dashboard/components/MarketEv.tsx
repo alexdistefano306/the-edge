@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EvBoard, EvRow } from "@/lib/evBoard";
 import {
-  evSlipProb, isEdgedRow, isHotRow, isNearMissRow, leaguesPresent, rowKey, rowLeague, samePlatform,
+  evSlipProb, isEdgedRow, isHighlighted, isNearMissRow, leaguesPresent, rowKey, rowLeague, samePlatform, tierLabel,
 } from "@/lib/evBoard";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import type { Platform } from "@/lib/betTypes";
@@ -108,7 +108,8 @@ export function MarketEv() {
       <div className="max-h-[28rem] overflow-y-auto">
         {edged.map((r) => {
           const on = selected.some((x) => rowKey(x) === rowKey(r));
-          const hot = isHotRow(r);
+          const hot = isHighlighted(r);
+          const tier = tierLabel(r);
           return (
             <button key={rowKey(r)} onClick={() => toggle(r)}
               className={`flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900 ${on ? "bg-neutral-900" : ""}`}>
@@ -127,6 +128,7 @@ export function MarketEv() {
                   {r.books.join("+")}{r.one_sided ? "~" : ""}
                 </span>
                 {r.line_gap && <span className="ml-2 text-[10px] text-neutral-600" title={r.translation}>gap</span>}
+                {tier && <span className="ml-2 text-[10px] text-neutral-600" title="DFS-app-anchored consensus, not a two-sided sportsbook read">{tier}</span>}
                 {leagues.length > 1 && <span className="ml-2 text-[10px] text-neutral-600">{rowLeague(r).toUpperCase()}</span>}
               </span>
             </button>

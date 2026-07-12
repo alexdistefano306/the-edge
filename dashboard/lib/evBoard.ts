@@ -15,6 +15,7 @@ export interface EvRow {
   line_gap?: boolean;              // true = consensus translated across a line gap (edge.lines); actionable, higher bar
   translation?: string;            // translate_p_over method name ("two-point-normal"/"one-point-normal"/"poisson")
   one_sided?: boolean;             // consensus came from one side's price + measured overround, not a two-sided devig
+  anchor_tier?: "anchor_app" | "soft"; // absent = sharp (two-sided sportsbook consensus); anchor_app/soft = DFS-app-anchored (edge.anchor) — higher trust bar
 }
 
 export interface EvBoard {
@@ -52,6 +53,26 @@ export function leaguesPresent(rows: EvRow[]): string[] {
 export const EV_HIGHLIGHT = 0.03;         // >= +3.0 pts gets the highlight row treatment
 export const LINE_GAP_HIGHLIGHT = 0.05;   // line_gap edges are model-translated, not market-read — higher bar (mirrors edge.ev.LINE_GAP_HIGHLIGHT)
 
+// Per-tier highlight floors (mirrors edge.ev.TIER_HIGHLIGHT): sharp rows (no anchor_tier,
+// two-sided sportsbook consensus) clear at EV_HIGHLIGHT; anchor_app/soft rows are DFS-app-anchored
+// (edge.anchor), less trustworthy than a straight market read, so they need a bigger edge.
+export const TIER_HIGHLIGHT: Record<string, number> = { sharp: EV_HIGHLIGHT, anchor_app: 0.04, soft: LINE_GAP_HIGHLIGHT };
+
+/** General highlight rule: line_gap keeps its own (higher) floor regardless of tier;
+ * otherwise the row's anchor_tier (absent = sharp) picks its floor from TIER_HIGHLIGHT. */
+export function isHighlighted(row: { market_edge?: number | null; anchor_tier?: string; line_gap?: boolean }): boolean {
+  if (row.market_edge == null) return false;
+  const floor = row.line_gap ? LINE_GAP_HIGHLIGHT : TIER_HIGHLIGHT[row.anchor_tier ?? "sharp"] ?? EV_HIGHLIGHT;
+  return row.market_edge >= floor;
+}
+
+/** Muted text badge for non-sharp rows: null (no badge) for sharp rows. */
+export function tierLabel(row: { anchor_tier?: string }): string | null {
+  if (row.anchor_tier === "anchor_app") return "APP";
+  if (row.anchor_tier === "soft") return "SOFT";
+  return null;
+}
+
 // league prefix guards same-name players across leagues (e.g. two "J. Smith"s) from
 // colliding; line_gap suffix keeps a translated row distinct from a same-shaped
 // exact-match row — ev_rows never emits both for one dfs prop today, but the key
@@ -73,9 +94,10 @@ export function isNearMissRow(r: EvRow): boolean {
 }
 
 /** Highlight bar is higher for line_gap rows — a translated edge earns less trust
- * than one read straight off the market. */
+ * than one read straight off the market. Kept as a thin EvRow-typed alias of
+ * isHighlighted for existing callers/tests; anchor-tier rows go through isHighlighted directly. */
 export function isHotRow(r: EvRow): boolean {
-  return (r.market_edge ?? 0) >= (r.line_gap ? LINE_GAP_HIGHLIGHT : EV_HIGHLIGHT);
+  return isHighlighted(r);
 }
 
 export async function loadEvBoard(): Promise<EvBoard | null> {
