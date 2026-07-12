@@ -131,3 +131,87 @@ def grade_observations(consensus_by_date, stats_by_date):
                 continue
             graded.append({**obs, "actual": actual})
     return graded, misses
+
+
+import math
+import random
+
+from edge.lines import DISPERSION, DEFAULT_DISPERSION, phi_inv
+
+MIN_FIT = 50          # below this, don't even report a number
+MIN_TRUSTED = 150     # 50..149 -> provisional (report, don't ship)
+P_BAND = (0.08, 0.92)  # tail inversions are unstable, same reasoning as lines.py
+COUNT_LINE_MAX = 4.0  # lines below this invert through the count model
+
+
+def _mu_from_price(line, p_over, c):
+    """Invert the market's own (line, p) to the model's mu under dispersion c —
+    the same distributional assumptions the translation layer prices with."""
+    z = phi_inv(1.0 - p_over)
+    if line >= COUNT_LINE_MAX:
+        s = (-c * z + math.sqrt(c * c * z * z + 4.0 * line)) / 2.0
+        return s * s
+    # Count-model bisection on mu: survival at floor(line) equals p_over.
+    from edge.lines import _count_survival   # NB when c>1, Poisson when c==1
+    lo, hi = 0.0, 1.0
+    while _count_survival(int(math.floor(line)), hi, c) < p_over:
+        hi *= 2.0
+        if hi > 1e6:
+            return None
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if _count_survival(int(math.floor(line)), mid, c) < p_over:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def _c_hat(rows, c):
+    ratios = []
+    for r in rows:
+        mu = _mu_from_price(r["line"], r["p_over"], c)
+        if mu is None or mu <= 0:
+            continue
+        ratios.append((r["actual"] - mu) ** 2 / mu)
+    return math.sqrt(sum(ratios) / len(ratios)) if ratios else None
+
+
+def fit_dispersion(graded, prop_type, c0=None):
+    rows = [r for r in graded if r["prop_type"] == prop_type
+            and P_BAND[0] <= r["p_over"] <= P_BAND[1]]
+    if len(rows) < MIN_FIT:
+        return None
+    c = c0 or DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+    iterations = 0
+    for iterations in range(1, 21):
+        nxt = _c_hat(rows, c)
+        if nxt is None:
+            return None
+        if abs(nxt - c) < 1e-3:
+            c = nxt
+            break
+        c = nxt
+    rng = random.Random(20260711)   # fixed seed: reports must be reproducible
+    boots = []
+    for _ in range(1000):
+        sample = [rows[rng.randrange(len(rows))] for _ in rows]
+        b = _c_hat(sample, c)
+        if b is not None:
+            boots.append(b)
+    boots.sort()
+    out = {"c": round(c, 3), "n": len(rows), "iterations": iterations,
+           "ci90": (round(boots[len(boots) // 20], 3),
+                    round(boots[len(boots) - 1 - len(boots) // 20], 3))}
+    if len(rows) < MIN_TRUSTED:
+        out["provisional"] = True
+    return out
+
+
+def fit_all(graded):
+    out = {}
+    for prop in sorted({r["prop_type"] for r in graded}):
+        fit = fit_dispersion(graded, prop)
+        if fit is not None:
+            out[prop] = fit
+    return out

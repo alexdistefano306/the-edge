@@ -140,3 +140,57 @@ def test_grade_observations_joins_and_counts_misses():
     assert len(graded) == 1
     assert graded[0]["actual"] == 5.0 and graded[0]["prop_type"] == "Total Bases"
     assert misses == {"player_missing": 1, "prop_unmapped": 1}
+
+
+import math
+import random
+
+from edge.calib import fit_dispersion, fit_all
+
+
+def _synthetic_rows(prop, mu, c, n, seed):
+    """Rows whose (line, p_over) is EXACT for N(mu, c*sqrt(mu)) and whose actual
+    is drawn from that same distribution — the estimator must recover c."""
+    rng = random.Random(seed)
+    rows = []
+    sigma = c * math.sqrt(mu)
+    for _ in range(n):
+        line = round(mu + rng.uniform(-1.5, 1.5)) + 0.5
+        z = (line - mu) / sigma
+        p_over = 1.0 - 0.5 * (1.0 + math.erf(z / math.sqrt(2.0)))
+        actual = max(0.0, rng.gauss(mu, sigma))
+        rows.append({"prop_type": prop, "line": line, "p_over": p_over,
+                     "actual": actual, "league": "wnba", "player": "x",
+                     "date": "2026-07-11"})
+    return rows
+
+
+def test_fit_dispersion_recovers_known_c_on_synthetic_normal_data():
+    rows = _synthetic_rows("Points", mu=16.0, c=1.35, n=400, seed=7)
+    fit = fit_dispersion(rows, "Points")
+    assert fit is not None and fit["n"] == 400
+    assert abs(fit["c"] - 1.35) < 0.15          # sampling noise at n=400
+    lo, hi = fit["ci90"]
+    assert lo < 1.35 < hi
+
+
+def test_fit_dispersion_gates_small_samples():
+    rows = _synthetic_rows("Points", mu=16.0, c=1.35, n=49, seed=7)
+    assert fit_dispersion(rows, "Points") is None
+    rows = _synthetic_rows("Points", mu=16.0, c=1.35, n=80, seed=7)
+    assert fit_dispersion(rows, "Points")["provisional"] is True
+
+
+def test_fit_dispersion_excludes_tail_prices():
+    rows = _synthetic_rows("Points", mu=16.0, c=1.35, n=200, seed=7)
+    rows.append({"prop_type": "Points", "line": 30.5, "p_over": 0.01,
+                 "actual": 12, "league": "wnba", "player": "x", "date": "2026-07-11"})
+    assert fit_dispersion(rows, "Points")["n"] == 200
+
+
+def test_fit_all_groups_by_prop_type():
+    rows = (_synthetic_rows("Points", 16.0, 1.35, 200, 1)
+            + _synthetic_rows("Rebounds", 7.0, 1.1, 200, 2))
+    out = fit_all(rows)
+    assert set(out) == {"Points", "Rebounds"}
+    assert abs(out["Rebounds"]["c"] - 1.1) < 0.2

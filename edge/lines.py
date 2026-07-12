@@ -138,6 +138,16 @@ def _nb_survival(k, mu, r):
     return 1.0 - cdf
 
 
+def _count_survival(k, mu, c):
+    """Unified P(X > k) for a count prop under dispersion c: pure Poisson at c == 1.0,
+    negative binomial (size r = mu/(c^2-1), same parameterization as _neg_binomial) when
+    c > 1.0. A thin dispatcher over the existing survival functions — the calibrator's
+    count-path mu inversion inverts through this so it must track lines.py's own priors."""
+    if c <= 1.0:
+        return _poisson_survival(k, mu)
+    return _nb_survival(k, mu, mu / (c * c - 1.0))
+
+
 def _neg_binomial(src_line, src_p, target_line, c):
     """NB translation for CLUMPED low-count combo stats (one MLB HR adds 3+ to HRR at once):
     variance = c^2*mu, i.e. size r = mu/(c^2-1), so it carries the SAME per-prop dispersion
