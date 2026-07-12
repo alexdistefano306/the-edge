@@ -4,9 +4,14 @@ import pytest
 from edge import apps
 
 
-def test_registry_starts_empty():
-    assert apps.APPS == {}
-    assert apps.target_apps() == {}
+def test_registry_baseline_is_parlayplay_only():
+    # Was test_registry_starts_empty (foundation, pre-adapter). Plan-2 Task 1 lands
+    # the first adapter: ParlayPlay is now the sole permanent registry entry (a cloud
+    # sportsbook bet target). anchor_apps() stays empty until an app earns it via the
+    # sharpness run.
+    assert apps.APPS == {"parlayplay": {"kind": "sportsbook", "role": "target",
+                                        "enabled": True, "local_only": False}}
+    assert set(apps.target_apps()) == {"parlayplay"}
     assert apps.anchor_apps() == {}
 
 

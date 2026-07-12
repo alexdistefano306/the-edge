@@ -59,6 +59,9 @@ def _patch(monkeypatch, *, leagues, dk=_dk_mlb_ok):
     monkeypatch.setattr(ev_run_cli, "fetch_pp", _pp_ok)
     monkeypatch.setattr(ev_run_cli, "fetch_ud_payload", _ud_payload_ok)
     monkeypatch.setattr(ev_run_cli, "parse_ud", _parse_ud_empty)
+    # main() now wires CLOUD_APP_FETCHERS (Plan-2 Task 1); stub the ParlayPlay board
+    # GET so main()-driven tests stay hermetic (no live parlayplay.io fetch).
+    monkeypatch.setattr(ev_run_cli._parlayplay, "fetch_offering", lambda: {"offerings": []})
 
 
 def _run(tmp_path, monkeypatch, **kw):

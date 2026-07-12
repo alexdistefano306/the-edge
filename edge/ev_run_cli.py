@@ -34,6 +34,18 @@ from edge.data.pinnacle import fetch_pinnacle_props
 from edge.data.fanduel import fetch_fd_props
 from edge.data.prizepicks import fetch_board as fetch_pp
 from edge.data.underdog import fetch_payload as fetch_ud_payload, parse_over_unders as parse_ud
+from edge.data import parlayplay as _parlayplay
+
+# Registry apps with local_only False. Each: one shared-payload GET (fetched ONCE,
+# like Underdog) + a parse_fn(payload, league_key, cfg) -> props. Fail-soft: a dead
+# payload marks every league dead for that app. ev_run_local extends this list with
+# the local_only apps. payload_fn is wrapped in a lambda (not a bare reference) so a
+# test can monkeypatch the module's fetch and have it take effect at call time.
+CLOUD_APP_FETCHERS = [
+    {"name": "parlayplay", "payload_fn": lambda: _parlayplay.fetch_offering(),
+     "parse_fn": lambda payload, key, cfg: _parlayplay.parse_offering(
+         payload, key, mlb_team_names=cfg["mlb_team_names"])},
+]
 
 # PrizePicks partner-api sits behind Cloudflare rate limiting: two /projections
 # pulls back-to-back 429 ("Error 1015"), so we pace successive PP LEAGUE fetches
@@ -91,7 +103,7 @@ def _finalize(src_health, now):
 
 def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
                 pinnacle_fn, fanduel_fn, pp_fn, ud_payload_fn, ud_parse_fn,
-                pacing_s, now_fn=_now):
+                pacing_s, now_fn=_now, app_fetchers=()):
     """Shared multi-league core. `leagues` is active_leagues()'s (key, cfg) list;
     DK is pre-fetched by the caller (plain-HTTP MLB in CI, browser multi locally)
     into rows-by-league + per-league health, since only DK differs between runners.
@@ -109,6 +121,15 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
     except Exception as e:
         ud_err = str(e)[:200]
         print(f"underdog: DEAD ({e})")
+
+    # Registry-app boards: each fetched once (whole-board GET), parsed per league.
+    app_payloads = {}
+    for af in app_fetchers:
+        try:
+            app_payloads[af["name"]] = (af["payload_fn"](), None)
+        except Exception as e:
+            print(f"{af['name']}: DEAD ({e})")
+            app_payloads[af["name"]] = (None, str(e)[:200])
 
     src = {name: {"leagues": {}} for name in ("pinnacle", "fanduel", "prizepicks", "underdog")}
     all_rows, total_unmatched, failing = [], 0, []
@@ -138,7 +159,17 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
         ud_props = _ud_for_league(src["underdog"], key, cfg, ud_payload, ud_err, ud_parse_fn)
 
         market = consensus(book_rows)
-        dfs = dedupe_props(merge_boards(pp_props, ud_props))
+        app_props = []
+        for af in app_fetchers:                                   # <- new loop
+            payload, err = app_payloads[af["name"]]
+            lane = src.setdefault(af["name"], {"leagues": {}})
+            if payload is None:
+                lane["leagues"][key] = {"ok": False, "props": 0,
+                                        "error": err or "payload unavailable"}
+                continue
+            app_props += _pull_into(lane, af["name"], key,
+                                    lambda af=af, payload=payload: af["parse_fn"](payload, key, cfg))
+        dfs = dedupe_props(merge_boards(pp_props, ud_props, app_props))
         # Cross-app tiers: any platform carrying per-pick American prices feeds a
         # by_book consensus. anchor_app = registry anchor-grade apps only; soft =
         # every priced app (self-exclusion happens at row time in ev_rows).
@@ -159,7 +190,7 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
             failing.append(key)
 
     sources = {"dk": _finalize({"leagues": dk_leagues_health}, now)}
-    for name in ("pinnacle", "fanduel", "prizepicks", "underdog"):
+    for name in src:                                              # includes dynamic app lanes
         sources[name] = _finalize(src[name], now)
     return ev_envelope(all_rows, total_unmatched, sources, now), failing
 
@@ -201,7 +232,8 @@ def main():
     env, failing = build_board(
         leagues, dk_rows, dk_health,
         pinnacle_fn=fetch_pinnacle_props, fanduel_fn=fetch_fd_props, pp_fn=fetch_pp,
-        ud_payload_fn=fetch_ud_payload, ud_parse_fn=parse_ud, pacing_s=PP_PACING_S)
+        ud_payload_fn=fetch_ud_payload, ud_parse_fn=parse_ud, pacing_s=PP_PACING_S,
+        app_fetchers=CLOUD_APP_FETCHERS)
     _publish(env, failing)
 
 
