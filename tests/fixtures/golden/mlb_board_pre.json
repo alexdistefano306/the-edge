@@ -1,0 +1,731 @@
+{
+ "board": {
+  "generated_at": "2026-07-13T00:00:00+00:00",
+  "props": [
+   {
+    "book": "PrizePicks",
+    "conditions": {
+     "park_factor": 0.97,
+     "venue": "Comerica Park",
+     "weather": null
+    },
+    "data_gaps": [],
+    "edge": {
+     "best": {
+      "american": null,
+      "breakeven": 0.5493,
+      "edge": 0.0807,
+      "multiplier": 1.0,
+      "platform": "PrizePicks",
+      "source": "prizepicks_assumed"
+     },
+     "by_platform": {
+      "PrizePicks": {
+       "american": null,
+       "breakeven": 0.5493,
+       "edge": 0.0807,
+       "multiplier": 1.0,
+       "source": "prizepicks_assumed"
+      },
+      "Underdog": {
+       "american": -115,
+       "breakeven": 0.6144,
+       "edge": 0.0156,
+       "multiplier": 0.87,
+       "source": "underdog_real"
+      }
+     },
+     "my_p": 0.63,
+     "side": "over"
+    },
+    "id": "tarik-skubal-strikeouts-6.5-prizepicks",
+    "in_focus": true,
+    "inputs": {
+     "expected_ip": 6.2,
+     "expected_ip_source": "starts_avg",
+     "games_sampled": 18,
+     "k_pct": 0.34,
+     "model": "pitcher_k",
+     "opp_k_factor": 1.05,
+     "season": 2026,
+     "starter_confirmed": true
+    },
+    "line": 6.5,
+    "line_history": [],
+    "matchup": {
+     "platoon": {
+      "k_pct_vs_lhb": 0.31,
+      "k_pct_vs_rhb": 0.36,
+      "opp_lineup_hand_mix": {
+       "L": 3,
+       "R": 6,
+       "S": 0
+      }
+     },
+     "workload": {
+      "days_rest": 5
+     }
+    },
+    "opponent": "Cleveland Guardians",
+    "opponent_context": {
+     "k_factor": 1.05,
+     "opp_k_pct": 0.243,
+     "opp_obp": 0.311,
+     "opp_team": "Cleveland Guardians"
+    },
+    "player": "Tarik Skubal",
+    "player_id": null,
+    "prerank_score": 0.11,
+    "projectable": true,
+    "projection": {
+     "cal_p": 0.61,
+     "lean": "OVER",
+     "mu": 7.1,
+     "prob_over": 0.63,
+     "variance_class": "stable"
+    },
+    "prop_type": "Strikeouts",
+    "rank": 1,
+    "recent_form": {
+     "games": [
+      {
+       "date": "2026-07-08",
+       "opp": "CWS",
+       "over": true,
+       "value": 9
+      },
+      {
+       "date": "2026-07-03",
+       "opp": "KC",
+       "over": false,
+       "value": 6
+      },
+      {
+       "date": "2026-06-28",
+       "opp": "CLE",
+       "over": true,
+       "value": 8
+      }
+     ],
+     "l15_avg": 7.0,
+     "l5_avg": 7.4,
+     "over_count": 2,
+     "over_rate_vs_current_line": 0.667,
+     "sample": 3,
+     "stat_key": "strikeOuts"
+    },
+    "skip_reason": null,
+    "splits": {
+     "away": {
+      "avg": 6.8,
+      "games": 9
+     },
+     "home": {
+      "avg": 7.2,
+      "games": 9
+     }
+    },
+    "team": "Detroit Tigers",
+    "venue": null
+   },
+   {
+    "book": "PrizePicks",
+    "conditions": {
+     "park_factor": 1.02,
+     "venue": "Fenway Park",
+     "weather": null
+    },
+    "data_gaps": [],
+    "edge": {
+     "best": {
+      "american": null,
+      "breakeven": 0.5493,
+      "edge": 0.0207,
+      "multiplier": 1.0,
+      "platform": "PrizePicks",
+      "source": "prizepicks_assumed"
+     },
+     "by_platform": {
+      "PrizePicks": {
+       "american": null,
+       "breakeven": 0.5493,
+       "edge": 0.0207,
+       "multiplier": 1.0,
+       "source": "prizepicks_assumed"
+      }
+     },
+     "my_p": 0.57,
+     "side": "over"
+    },
+    "id": "aaron-judge-hits-1.5-prizepicks",
+    "in_focus": true,
+    "inputs": {
+     "expected_pa": 4.4,
+     "expected_pa_source": "lineup_slot",
+     "games_sampled": 20,
+     "model": "hitter_per_pa",
+     "opp_pitcher_factor": 1.04,
+     "park_factor": 1.02,
+     "per_pa_rate": 0.245,
+     "platoon_mult": 1.08,
+     "season": 2026
+    },
+    "line": 1.5,
+    "line_history": [],
+    "matchup": {
+     "lineup": {
+      "posted": true,
+      "slot": 2
+     },
+     "opp_bullpen": {
+      "era": 4.1,
+      "k_pct": 0.24
+     }
+    },
+    "opponent": "Boston Red Sox",
+    "opponent_context": {
+     "opp_starter": "Brayan Bello",
+     "opp_starter_baa": 0.262,
+     "pitcher_factor": 1.04
+    },
+    "player": "Aaron Judge",
+    "player_id": null,
+    "prerank_score": 0.0425,
+    "projectable": true,
+    "projection": {
+     "cal_p": 0.55,
+     "lean": "OVER",
+     "mu": 1.05,
+     "prob_over": 0.57,
+     "variance_class": "medium"
+    },
+    "prop_type": "Hits",
+    "rank": 2,
+    "recent_form": {
+     "games": [
+      {
+       "date": "2026-07-08",
+       "opp": "BOS",
+       "over": true,
+       "value": 2
+      },
+      {
+       "date": "2026-07-07",
+       "opp": "BOS",
+       "over": false,
+       "value": 1
+      },
+      {
+       "date": "2026-07-06",
+       "opp": "TB",
+       "over": false,
+       "value": 0
+      }
+     ],
+     "l15_avg": 1.0,
+     "l5_avg": 1.2,
+     "over_count": 1,
+     "over_rate_vs_current_line": 0.333,
+     "sample": 3,
+     "stat_key": "hits"
+    },
+    "skip_reason": null,
+    "splits": {
+     "away": {
+      "avg": 0.9,
+      "games": 10
+     },
+     "home": {
+      "avg": 1.1,
+      "games": 10
+     }
+    },
+    "team": "New York Yankees",
+    "venue": null
+   },
+   {
+    "book": "Underdog",
+    "conditions": {
+     "park_factor": 1.03,
+     "venue": "Yankee Stadium",
+     "weather": null
+    },
+    "data_gaps": [
+     "weather"
+    ],
+    "edge": {
+     "best": {
+      "american": -115,
+      "breakeven": 0.6144,
+      "edge": -0.0144,
+      "multiplier": 0.87,
+      "platform": "Underdog",
+      "source": "underdog_real"
+     },
+     "by_platform": {
+      "Underdog": {
+       "american": -115,
+       "breakeven": 0.6144,
+       "edge": -0.0144,
+       "multiplier": 0.87,
+       "source": "underdog_real"
+      }
+     },
+     "my_p": 0.6,
+     "side": "over"
+    },
+    "id": "gerrit-cole-strikeouts-7.5-underdog",
+    "in_focus": false,
+    "inputs": {
+     "expected_ip": 6.0,
+     "expected_ip_source": "starter_baseline",
+     "games_sampled": 15,
+     "k_pct": 0.3,
+     "model": "pitcher_k",
+     "opp_k_factor": 0.98,
+     "season": 2026,
+     "starter_confirmed": true
+    },
+    "line": 7.5,
+    "line_history": [],
+    "matchup": {
+     "platoon": {
+      "k_pct_vs_lhb": 0.28,
+      "k_pct_vs_rhb": 0.32,
+      "opp_lineup_hand_mix": {
+       "L": 4,
+       "R": 5,
+       "S": 0
+      }
+     },
+     "workload": {
+      "days_rest": 6
+     }
+    },
+    "opponent": "Baltimore Orioles",
+    "opponent_context": {
+     "k_factor": 0.98,
+     "opp_k_pct": 0.229,
+     "opp_obp": 0.318,
+     "opp_team": "Baltimore Orioles"
+    },
+    "player": "Gerrit Cole",
+    "player_id": null,
+    "prerank_score": 0.08,
+    "projectable": true,
+    "projection": {
+     "cal_p": 0.58,
+     "lean": "OVER",
+     "mu": 7.8,
+     "prob_over": 0.6,
+     "variance_class": "stable"
+    },
+    "prop_type": "Strikeouts",
+    "rank": 3,
+    "recent_form": {
+     "games": [
+      {
+       "date": "2026-07-07",
+       "opp": "TOR",
+       "over": true,
+       "value": 8
+      },
+      {
+       "date": "2026-07-02",
+       "opp": "TB",
+       "over": false,
+       "value": 7
+      }
+     ],
+     "l15_avg": 7.9,
+     "l5_avg": 7.6,
+     "over_count": 1,
+     "over_rate_vs_current_line": 0.5,
+     "sample": 2,
+     "stat_key": "strikeOuts"
+    },
+    "skip_reason": null,
+    "splits": {
+     "away": {
+      "avg": 7.4,
+      "games": 7
+     },
+     "home": {
+      "avg": 8.1,
+      "games": 8
+     }
+    },
+    "team": "New York Yankees",
+    "venue": null
+   },
+   {
+    "book": "PrizePicks",
+    "conditions": {
+     "park_factor": 0.98,
+     "venue": "Petco Park",
+     "weather": null
+    },
+    "data_gaps": [],
+    "edge": {
+     "best": {
+      "american": null,
+      "breakeven": 0.5493,
+      "edge": -0.0293,
+      "multiplier": 1.0,
+      "platform": "PrizePicks",
+      "source": "prizepicks_assumed"
+     },
+     "by_platform": {
+      "PrizePicks": {
+       "american": null,
+       "breakeven": 0.5493,
+       "edge": -0.0293,
+       "multiplier": 1.0,
+       "source": "prizepicks_assumed"
+      }
+     },
+     "my_p": 0.52,
+     "side": "over"
+    },
+    "id": "mookie-betts-total-bases-1.5-prizepicks",
+    "in_focus": false,
+    "inputs": {
+     "expected_pa": 4.5,
+     "expected_pa_source": "lineup_slot",
+     "games_sampled": 22,
+     "model": "hitter_per_pa",
+     "opp_pitcher_factor": 0.99,
+     "park_factor": 0.98,
+     "per_pa_rate": 0.33,
+     "platoon_mult": 1.0,
+     "season": 2026
+    },
+    "line": 1.5,
+    "line_history": [],
+    "matchup": {
+     "lineup": {
+      "posted": true,
+      "slot": 1
+     },
+     "opp_bullpen": {
+      "era": 3.6,
+      "k_pct": 0.26
+     }
+    },
+    "opponent": "San Diego Padres",
+    "opponent_context": {
+     "opp_starter": "Dylan Cease",
+     "opp_starter_baa": 0.228,
+     "pitcher_factor": 0.99
+    },
+    "player": "Mookie Betts",
+    "player_id": null,
+    "prerank_score": 0.0,
+    "projectable": true,
+    "projection": {
+     "cal_p": 0.5,
+     "lean": "lean",
+     "mu": 1.42,
+     "prob_over": 0.52,
+     "variance_class": "volatile"
+    },
+    "prop_type": "Total Bases",
+    "rank": 4,
+    "recent_form": {
+     "games": [
+      {
+       "date": "2026-07-08",
+       "opp": "SD",
+       "over": true,
+       "value": 3
+      },
+      {
+       "date": "2026-07-07",
+       "opp": "SD",
+       "over": false,
+       "value": 1
+      },
+      {
+       "date": "2026-07-06",
+       "opp": "COL",
+       "over": true,
+       "value": 2
+      }
+     ],
+     "l15_avg": 1.5,
+     "l5_avg": 1.8,
+     "over_count": 2,
+     "over_rate_vs_current_line": 0.667,
+     "sample": 3,
+     "stat_key": "totalBases"
+    },
+    "skip_reason": null,
+    "splits": {
+     "away": {
+      "avg": 1.4,
+      "games": 11
+     },
+     "home": {
+      "avg": 1.6,
+      "games": 11
+     }
+    },
+    "team": "Los Angeles Dodgers",
+    "venue": null
+   },
+   {
+    "book": "PrizePicks",
+    "conditions": null,
+    "data_gaps": [],
+    "edge": null,
+    "id": "bench-guy-home-runs-0.5-prizepicks",
+    "in_focus": false,
+    "inputs": null,
+    "line": 0.5,
+    "line_history": [],
+    "matchup": null,
+    "opponent": "New York Mets",
+    "opponent_context": null,
+    "player": "Bench Guy",
+    "player_id": null,
+    "prerank_score": null,
+    "projectable": false,
+    "projection": null,
+    "prop_type": "Home Runs",
+    "rank": null,
+    "recent_form": null,
+    "skip_reason": "player_id_unresolved",
+    "splits": null,
+    "team": "Miami Marlins",
+    "venue": null
+   }
+  ],
+  "schema_version": 2,
+  "season": 2026,
+  "slate": {},
+  "source_counts": {
+   "in_focus": 2,
+   "merged_deduped": 5,
+   "projectable": 4
+  }
+ },
+ "focus": [
+  {
+   "meta": {
+    "edge": {
+     "best": {
+      "american": null,
+      "breakeven": 0.5493,
+      "edge": 0.0807,
+      "multiplier": 1.0,
+      "platform": "PrizePicks",
+      "source": "prizepicks_assumed"
+     },
+     "by_platform": {
+      "PrizePicks": {
+       "american": null,
+       "breakeven": 0.5493,
+       "edge": 0.0807,
+       "multiplier": 1.0,
+       "source": "prizepicks_assumed"
+      },
+      "Underdog": {
+       "american": -115,
+       "breakeven": 0.6144,
+       "edge": 0.0156,
+       "multiplier": 0.87,
+       "source": "underdog_real"
+      }
+     },
+     "my_p": 0.63,
+     "side": "over"
+    },
+    "line": 6.5,
+    "platform": "PrizePicks",
+    "player_id": null
+   },
+   "reasoning_view": {
+    "conditions": {
+     "park_factor": 0.97,
+     "venue": "Comerica Park",
+     "weather": null
+    },
+    "data_gaps": [],
+    "inputs": {
+     "expected_ip": 6.2,
+     "expected_ip_source": "starts_avg",
+     "games_sampled": 18,
+     "k_pct": 0.34,
+     "model": "pitcher_k",
+     "opp_k_factor": 1.05,
+     "season": 2026,
+     "starter_confirmed": true
+    },
+    "matchup": {
+     "platoon": {
+      "k_pct_vs_lhb": 0.31,
+      "k_pct_vs_rhb": 0.36,
+      "opp_lineup_hand_mix": {
+       "L": 3,
+       "R": 6,
+       "S": 0
+      }
+     },
+     "workload": {
+      "days_rest": 5
+     }
+    },
+    "opponent": "Cleveland Guardians",
+    "opponent_context": {
+     "k_factor": 1.05,
+     "opp_k_pct": 0.243,
+     "opp_obp": 0.311,
+     "opp_team": "Cleveland Guardians"
+    },
+    "player": "Tarik Skubal",
+    "projection": {
+     "mu": 7.1,
+     "variance_class": "stable"
+    },
+    "prop_type": "Strikeouts",
+    "recent_form": {
+     "games": [
+      {
+       "date": "2026-07-08",
+       "opp": "CWS",
+       "value": 9
+      },
+      {
+       "date": "2026-07-03",
+       "opp": "KC",
+       "value": 6
+      },
+      {
+       "date": "2026-06-28",
+       "opp": "CLE",
+       "value": 8
+      }
+     ],
+     "l15_avg": 7.0,
+     "l5_avg": 7.4,
+     "sample": 3,
+     "stat_key": "strikeOuts"
+    },
+    "splits": {
+     "away": {
+      "avg": 6.8,
+      "games": 9
+     },
+     "home": {
+      "avg": 7.2,
+      "games": 9
+     }
+    },
+    "team": "Detroit Tigers"
+   }
+  },
+  {
+   "meta": {
+    "edge": {
+     "best": {
+      "american": null,
+      "breakeven": 0.5493,
+      "edge": 0.0207,
+      "multiplier": 1.0,
+      "platform": "PrizePicks",
+      "source": "prizepicks_assumed"
+     },
+     "by_platform": {
+      "PrizePicks": {
+       "american": null,
+       "breakeven": 0.5493,
+       "edge": 0.0207,
+       "multiplier": 1.0,
+       "source": "prizepicks_assumed"
+      }
+     },
+     "my_p": 0.57,
+     "side": "over"
+    },
+    "line": 1.5,
+    "platform": "PrizePicks",
+    "player_id": null
+   },
+   "reasoning_view": {
+    "conditions": {
+     "park_factor": 1.02,
+     "venue": "Fenway Park",
+     "weather": null
+    },
+    "data_gaps": [],
+    "inputs": {
+     "expected_pa": 4.4,
+     "expected_pa_source": "lineup_slot",
+     "games_sampled": 20,
+     "model": "hitter_per_pa",
+     "opp_pitcher_factor": 1.04,
+     "park_factor": 1.02,
+     "per_pa_rate": 0.245,
+     "platoon_mult": 1.08,
+     "season": 2026
+    },
+    "matchup": {
+     "lineup": {
+      "posted": true,
+      "slot": 2
+     },
+     "opp_bullpen": {
+      "era": 4.1,
+      "k_pct": 0.24
+     }
+    },
+    "opponent": "Boston Red Sox",
+    "opponent_context": {
+     "opp_starter": "Brayan Bello",
+     "opp_starter_baa": 0.262,
+     "pitcher_factor": 1.04
+    },
+    "player": "Aaron Judge",
+    "projection": {
+     "mu": 1.05,
+     "variance_class": "medium"
+    },
+    "prop_type": "Hits",
+    "recent_form": {
+     "games": [
+      {
+       "date": "2026-07-08",
+       "opp": "BOS",
+       "value": 2
+      },
+      {
+       "date": "2026-07-07",
+       "opp": "BOS",
+       "value": 1
+      },
+      {
+       "date": "2026-07-06",
+       "opp": "TB",
+       "value": 0
+      }
+     ],
+     "l15_avg": 1.0,
+     "l5_avg": 1.2,
+     "sample": 3,
+     "stat_key": "hits"
+    },
+    "splits": {
+     "away": {
+      "avg": 0.9,
+      "games": 10
+     },
+     "home": {
+      "avg": 1.1,
+      "games": 10
+     }
+    },
+    "team": "New York Yankees"
+   }
+  }
+ ]
+}

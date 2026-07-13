@@ -96,6 +96,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
     others carry only a skip_reason. Reserves slots for later-phase data."""
     base = {
         "id": slug(prop),
+        "league": prop.get("league"),
         "player": prop["player"],
         "player_id": prop.get("player_id"),
         "team": prop.get("team"),

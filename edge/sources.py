@@ -125,10 +125,17 @@ def canonical_stat(raw):
     return STAT_ALIASES.get(str(raw).strip().lower(), str(raw).strip())
 
 
-def normalize_prop(player, prop_type, line, platform, team=None, opponent=None, odds=None):
+def normalize_prop(player, prop_type, line, platform, team=None, opponent=None, odds=None,
+                   league=None):
     """One canonical prop shape used everywhere downstream. `odds` (Underdog only)
     is {'over': {'american': int|None, 'multiplier': float|None}, 'under': {...}}
-    or None for books that don't price per pick (e.g. PrizePicks standard)."""
+    or None for books that don't price per pick (e.g. PrizePicks standard).
+
+    `league` puts the sport on every prop from the moment it's sourced (Feed 1's
+    per-league scan loop populates it before merge/dedupe key on it — see
+    edge.scan.collect_props). It defaults to None: Feed 2 tags its EV rows with the
+    league downstream instead, so its props share a constant None here and keying
+    on it is a no-op for that path."""
     return {
         "player": player,
         "prop_type": prop_type,
@@ -137,20 +144,24 @@ def normalize_prop(player, prop_type, line, platform, team=None, opponent=None, 
         "team": team,
         "opponent": opponent,
         "odds": odds,
+        "league": league,
     }
 
 
 def merge_boards(*boards):
     """Combine props from multiple books into one list.
 
-    Dedups *identical* (player, prop_type, line, platform) entries. The SAME
-    player+prop at a different line or on a different book is kept — that's a
-    distinct bet (and the cross-book line difference is itself signal)."""
+    Dedups *identical* (league, player, prop_type, line, platform) entries. The
+    SAME player+prop at a different line or on a different book is kept — that's a
+    distinct bet (and the cross-book line difference is itself signal). `league`
+    leads the key so two sports never collide (props share a constant league
+    within any one run, so this is a no-op for single-league callers)."""
     seen, out = set(), []
     for board in boards:
         for p in board:
-            key = (str(p["player"]).lower(), str(p["prop_type"]).lower(),
-                   float(p["line"]), str(p["platform"]).lower())
+            key = (str(p.get("league")).lower(), str(p["player"]).lower(),
+                   str(p["prop_type"]).lower(), float(p["line"]),
+                   str(p["platform"]).lower())
             if key in seen:
                 continue
             seen.add(key)
@@ -159,13 +170,16 @@ def merge_boards(*boards):
 
 
 def dedupe_props(props):
-    """Collapse the same (player, prop_type, line) offered on multiple books into a
-    single entry — for reasoning it's one bet. Every book is recorded in 'platforms';
-    each book's odds are kept in 'odds_by_platform' so the price survives the collapse
-    (a PrizePicks-first prop no longer drops Underdog's odds)."""
+    """Collapse the same (league, player, prop_type, line) offered on multiple books
+    into a single entry — for reasoning it's one bet. Every book is recorded in
+    'platforms'; each book's odds are kept in 'odds_by_platform' so the price survives
+    the collapse (a PrizePicks-first prop no longer drops Underdog's odds). `league`
+    leads the key so two sports never collapse together (a no-op within a
+    single-league run, where every prop shares one league)."""
     out = {}
     for p in props:
-        key = (str(p["player"]).lower(), str(p["prop_type"]).lower(), float(p["line"]))
+        key = (str(p.get("league")).lower(), str(p["player"]).lower(),
+               str(p["prop_type"]).lower(), float(p["line"]))
         if key in out:
             entry = out[key]
             if p["platform"] not in entry["platforms"]:
