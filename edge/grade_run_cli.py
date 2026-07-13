@@ -16,8 +16,15 @@ from edge.data.mlb import (
     extract_boxscore_stat,
 )
 
-# Airtable Prop Type -> (box-score group, stat key). Group is required so two-way
-# players grade against the correct side. Covers every prop type edge.intake accepts.
+# MLB live-settlement map: Airtable Prop Type -> (box-score group, stat key). The box
+# GROUP is load-bearing — two-way players carry the same key in both lines, so a
+# pitcher's "Strikeouts" (pitching) and a hitter's "Hitter Strikeouts" (batting), or
+# "Hits"/"Hits Allowed" and "Batter Walks"/"Walks Allowed", must read the correct side.
+# This is the raw-boxscore counterpart to the flat-substrate stat registry
+# (calib.REALIZED, consumed by backtest/dataset/calib): that registry's flat
+# name-keyed extractors CANNOT express the batting/pitching split, so this group-aware
+# map lives here. WNBA settlement (Task W5) has no group ambiguity and resolves via
+# calib.REALIZED['wnba'] over flat ESPN box stats. Covers every prop edge.intake accepts.
 STAT_MAP = {
     # pitching
     "Strikeouts":          ("pitching", "strikeOuts"),

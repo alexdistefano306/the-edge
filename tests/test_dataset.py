@@ -42,3 +42,39 @@ def test_write_sqlite_round_trip_and_idempotent():
 def test_manifest():
     m = manifest(training_rows(CLOSING, STATS))
     assert m == {"rows": 1, "first": "2026-07-01", "last": "2026-07-01", "with_features": 1}
+
+
+def test_training_rows_tags_league_mlb_by_default():
+    # F4: every row carries a league; MLB callers (no league arg) get 'mlb'.
+    rows = training_rows(CLOSING, STATS)
+    assert rows[0]["league"] == "mlb"
+
+
+def test_write_sqlite_has_league_column():
+    rows = training_rows(CLOSING, STATS)
+    import tempfile, os
+    path = os.path.join(tempfile.mkdtemp(), "t.sqlite")
+    write_sqlite(rows, path)
+    conn = sqlite3.connect(path)
+    cols = [c[1] for c in conn.execute("PRAGMA table_info(training)")]
+    assert "league" in cols
+    assert conn.execute("SELECT league FROM training").fetchone()[0] == "mlb"
+
+
+# A synthetic WNBA slate: flat ESPN box stats (points/rebounds/assists/threes), the
+# same substrate calib.REALIZED['wnba'] extractors consume.
+WNBA_CLOSING = {"2026-07-11": {"a'ja wilson|points": {
+    "player": "A'ja Wilson", "prop_type": "Points", "line": 20.5, "prob_over": 0.55,
+    "lean": "OVER", "book": "PrizePicks", "mu": 22.0, "features": None}}}
+WNBA_STATS = {"2026-07-11": {"a'ja wilson": {"points": 24, "rebounds": 9,
+                                             "assists": 5, "threes": 2}}}
+
+
+def test_training_rows_wnba_none_fills_mlb_features_and_tags_league():
+    rows = training_rows(WNBA_CLOSING, WNBA_STATS, league="wnba")
+    assert len(rows) == 1
+    r = rows[0]
+    assert r["league"] == "wnba"
+    assert r["outcome"] == "over" and r["actual_value"] == 24     # 24 vs 20.5, via registry
+    # MLB hitter feature columns exist in the schema but are None for a non-MLB row.
+    assert r["park_factor"] is None and r["platoon_mult"] is None
