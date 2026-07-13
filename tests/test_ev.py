@@ -345,3 +345,30 @@ def test_breakevens_anchor_role_is_never_a_bet_target():
     finally:
         apps.APPS.pop("testanchor", None)
     assert all(p != "testanchor" for p, _s, _b in bes)   # anchor emits NO breakeven
+
+
+def test_consensus_prob_rows_contribute_like_a_sharp_book():
+    book = [{"book": "pinnacle", "player": "A", "prop_type": "Points", "line": 24.5,
+             "over_american": -110, "under_american": -110}]
+    prob = [{"book": "kalshi", "player": "A", "prop_type": "Points", "line": 24.5,
+             "p_over": 0.60}]
+    m = consensus(book, prob_rows=prob)
+    entry = m[(pick_key("A", "Points"), 24.5)]
+    # pinnacle devig ~0.50 averaged with kalshi 0.60 -> ~0.55; kalshi in books
+    assert 0.53 < entry["p_over"] < 0.57
+    assert "kalshi" in entry["books"]
+
+
+def test_consensus_prob_rows_none_is_byte_identical():
+    book = [{"book": "pinnacle", "player": "A", "prop_type": "Points", "line": 24.5,
+             "over_american": -120, "under_american": 100}]
+    # consensus keys are (pick_key, line) tuples (not JSON-serializable), so the
+    # byte-identical guarantee is asserted as direct dict equality of the two outputs.
+    assert consensus(book) == consensus(book, prob_rows=None)
+
+
+def test_consensus_prob_row_alone_creates_entry():
+    prob = [{"book": "kalshi", "player": "B", "prop_type": "Rebounds", "line": 7.5,
+             "p_over": 0.42}]
+    m = consensus([], prob_rows=prob)
+    assert m[(pick_key("B", "Rebounds"), 7.5)]["p_over"] == 0.42

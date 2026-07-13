@@ -7,6 +7,7 @@ import json
 
 import edge.ev_run_cli as ev_run_cli
 from edge.apps import APPS
+from edge.clv import pick_key
 from edge.leagues import LEAGUES
 from edge.sources import normalize_prop
 
@@ -65,6 +66,10 @@ def _patch(monkeypatch, *, leagues, dk=_dk_mlb_ok):
     # no live prophetx.co per-league discovery/markets pulls).
     monkeypatch.setattr(ev_run_cli._parlayplay, "fetch_offering", lambda: {"offerings": []})
     monkeypatch.setattr(ev_run_cli._prophetx, "fetch_prophetx_board", lambda key: [])
+    # WNBA/NBA now carry kalshi_series; stub the Kalshi fetch to empty ladders so the
+    # main()-driven tests never touch api.elections.kalshi.com (byte-identical: no
+    # ladders -> no prob_rows -> consensus(..., prob_rows=None)).
+    monkeypatch.setattr(ev_run_cli, "fetch_kalshi_ladders", lambda series, **k: {})
 
 
 def _run(tmp_path, monkeypatch, **kw):
@@ -192,3 +197,85 @@ def test_build_board_survives_fd_none_league():
         pp_fn=lambda **k: [], ud_payload_fn=lambda: {}, ud_parse_fn=lambda *a, **k: [],
         pacing_s=0, now_fn=lambda: "T")
     assert failing == [] and env["props"] == []
+
+
+def test_build_board_folds_kalshi_prob_rows(monkeypatch):
+    from edge import ev_run_cli as cli
+    leagues = [("wnba", {"pinnacle_league": 1, "pp_league_id": "3", "ud_sport_id": "WNBA",
+                         "mlb_team_names": False, "kalshi_series": ["KXWNBAPTS"],
+                         "fd": {"event_type": 1, "tabs": ("t",), "competition_ids": None,
+                                "market_style": "player-dash-stat"}})]
+    book_rows = [{"book": "pinnacle", "player": "A'ja Wilson", "prop_type": "Points",
+                  "line": 24.5, "over_american": -110, "under_american": -110}]
+    pp_props = [{"player": "A'ja Wilson", "prop_type": "Points", "line": 24.5,
+                 "platform": "PrizePicks", "team": None, "opponent": None, "odds": None}]
+    # kalshi ladder that prices the 24.5 line
+    monkeypatch.setattr(cli, "fetch_kalshi_ladders",
+                        lambda series, **k: {pick_key("A'ja Wilson", "Points"): [(20, 0.7), (25, 0.45), (30, 0.2)]})
+    env, failing = cli.build_board(
+        leagues, {}, {},
+        pinnacle_fn=lambda _lg: book_rows, fanduel_fn=lambda **k: [],
+        pp_fn=lambda **k: pp_props, ud_payload_fn=lambda: {"ok": True},
+        ud_parse_fn=lambda payload, sport_id, mlb_team_names: [],
+        pacing_s=0, now_fn=lambda: "T")
+    assert env["sources"]["kalshi"]["ok"] is True
+    # the WNBA Points 24.5 row's consensus now blends pinnacle + kalshi
+    row = next(r for r in env["props"] if r["prop_type"] == "Points")
+    assert "kalshi" in row.get("books", [])
+
+
+def test_build_board_no_kalshi_series_creates_no_lane(monkeypatch):
+    """A league with no kalshi_series (the fall-back for every non-basketball
+    league) must never create a kalshi lane and must never touch the Kalshi
+    fetcher — byte-identical to the pre-Kalshi path."""
+    from edge import ev_run_cli as cli
+
+    def _boom(*a, **k):
+        raise AssertionError("fetch_kalshi_ladders must not be called without kalshi_series")
+
+    monkeypatch.setattr(cli, "fetch_kalshi_ladders", _boom)
+    leagues = [("mlb", {"pinnacle_league": 1, "pp_league_id": "2", "ud_sport_id": "MLB",
+                        "mlb_team_names": True,
+                        "fd": {"event_type": 1, "tabs": ("t",), "competition_ids": None,
+                               "market_style": "player-dash-stat"}})]
+    book_rows = [{"book": "pinnacle", "player": "A", "prop_type": "Strikeouts", "line": 6.5,
+                  "over_american": -120, "under_american": 100}]
+    pp_props = [{"player": "A", "prop_type": "Strikeouts", "line": 6.5, "platform": "PrizePicks",
+                 "team": None, "opponent": None, "odds": None}]
+    env, failing = cli.build_board(
+        leagues, {}, {},
+        pinnacle_fn=lambda _lg: book_rows, fanduel_fn=lambda **k: [],
+        pp_fn=lambda **k: pp_props, ud_payload_fn=lambda: {"ok": True},
+        ud_parse_fn=lambda payload, sport_id, mlb_team_names: [], pacing_s=0, now_fn=lambda: "T")
+    assert "kalshi" not in env["sources"]
+    assert [r for r in env["props"] if r["player"] == "A"][0]["books"] == ["pinnacle"]
+
+
+def test_build_board_kalshi_fetch_failure_is_fail_soft(monkeypatch):
+    """A raising Kalshi fetch must NOT be fatal: the kalshi lane goes ok=False, the
+    run continues, and the row's consensus falls back to the sharp book alone (the
+    market is untouched by the failed prob_rows)."""
+    from edge import ev_run_cli as cli
+
+    def _dead(series, **k):
+        raise RuntimeError("kalshi 503")
+
+    monkeypatch.setattr(cli, "fetch_kalshi_ladders", _dead)
+    leagues = [("wnba", {"pinnacle_league": 1, "pp_league_id": "3", "ud_sport_id": "WNBA",
+                         "mlb_team_names": False, "kalshi_series": ["KXWNBAPTS"],
+                         "fd": {"event_type": 1, "tabs": ("t",), "competition_ids": None,
+                                "market_style": "player-dash-stat"}})]
+    book_rows = [{"book": "pinnacle", "player": "A'ja Wilson", "prop_type": "Points",
+                  "line": 24.5, "over_american": -110, "under_american": -110}]
+    pp_props = [{"player": "A'ja Wilson", "prop_type": "Points", "line": 24.5,
+                 "platform": "PrizePicks", "team": None, "opponent": None, "odds": None}]
+    env, failing = cli.build_board(
+        leagues, {}, {},
+        pinnacle_fn=lambda _lg: book_rows, fanduel_fn=lambda **k: [],
+        pp_fn=lambda **k: pp_props, ud_payload_fn=lambda: {"ok": True},
+        ud_parse_fn=lambda payload, sport_id, mlb_team_names: [], pacing_s=0, now_fn=lambda: "T")
+    ksrc = env["sources"]["kalshi"]
+    assert ksrc["ok"] is False and ksrc["leagues"]["wnba"]["ok"] is False
+    assert "kalshi 503" in ksrc["leagues"]["wnba"]["error"]
+    row = next(r for r in env["props"] if r["prop_type"] == "Points")
+    assert row["books"] == ["pinnacle"] and "kalshi" not in row["books"]

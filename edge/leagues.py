@@ -17,16 +17,28 @@ tennis can. Re-add if a sharp book ever ships two-sided player O/U for these.
 """
 from datetime import date
 
+# kalshi_series: per-league list of Kalshi player-prop SERIES tickers whose "<Player>:
+# k+" threshold markets edge.data.kalshi parses into P(over) ladders (folded into the
+# book consensus as a pre-devigged source, NOT a DFS bet target). Only stats present in
+# edge.data.kalshi.STAT_MAP (points/rebounds/assists/pra + NFL pass/rush yards) map, so
+# leagues with no mappable Kalshi player props carry []. A missing/wrong ticker is
+# harmless: fetch_kalshi_ladders skips a non-2xx series and the lane stays fail-soft.
+# NOTE (2026-07-12): the WNBA/NBA/NFL tickers below are PLAUSIBLE, not live-verified —
+# the sandbox blocks the Kalshi API (TLS interception) and the public site exposes only
+# leader/milestone families (kxleaderwnbapts, kxwnba40pts), not the per-game ladder
+# series. CONFIRM the real series_ticker values in a live run before trusting the lane.
 LEAGUES = {
     "mlb": {
         "label": "MLB", "enabled": True, "season": ((3, 15), (11, 10)),
         "pinnacle_league": 246, "pp_league_id": "2", "ud_sport_id": "MLB", "mlb_team_names": True,
+        "kalshi_series": [],  # no MLB stats in kalshi STAT_MAP yet -> nothing to price
         "fd": {"event_type": 7511, "competition_ids": None, "tabs": ("pitcher-props",), "market_style": "player-dash-stat"},
         "dk_browser": {"league": "84240", "page": "https://sportsbook.draftkings.com/leagues/baseball/mlb", "subcat_hints": None, "individual": False},
     },
     "wnba": {
         "label": "WNBA", "enabled": True, "season": ((5, 1), (10, 20)),
         "pinnacle_league": 578, "pp_league_id": "3", "ud_sport_id": "WNBA", "mlb_team_names": False,
+        "kalshi_series": ["KXWNBAPTS", "KXWNBAREB", "KXWNBAAST"],  # PLAUSIBLE — live-check tickers
         "fd": {"event_type": 7522, "competition_ids": (11295025,), "tabs": ("player-points", "player-assists", "player-rebounds", "player-combos", "player-threes"), "market_style": "player-dash-stat"},
         "dk_browser": {"league": "94682", "page": "https://sportsbook.draftkings.com/leagues/basketball/wnba", "subcat_hints": ("points o/u", "rebounds o/u", "assists o/u", "threes o/u", "pts + reb + ast o/u", "pts + ast o/u", "ast + reb o/u", "pts + reb o/u"), "individual": False},
     },
@@ -34,14 +46,15 @@ LEAGUES = {
         "label": "Tennis", "enabled": True, "season": ((1, 1), (12, 31)),
         "pinnacle_league": None,  # verified: Pinnacle tennis carries no O/U player props, only futures
         "pp_league_id": "5", "ud_sport_id": "TENNIS", "mlb_team_names": False,
+        "kalshi_series": [],  # no tennis player-prop ladders in kalshi STAT_MAP
         "fd": {"event_type": 2, "competition_ids": None, "tabs": ("player-markets",), "market_style": "player-line-in-name", "within_hours": 26},
         "dk_browser": {"league": None, "page": None, "discover_sport": "tennis", "subcat_hints": ("player aces", "player games won"), "individual": True},
     },
     # Fall pre-wiring — ids captured live 2026-07-11 where possible, enabled=False until a
     # live-season re-recon verifies payload shapes (esp. participant types / tab slugs).
-    "nfl": {"label": "NFL", "enabled": False, "season": ((9, 1), (2, 15)), "pinnacle_league": 889, "pp_league_id": "9", "ud_sport_id": "NFL", "mlb_team_names": False, "fd": {"event_type": 6423, "competition_ids": (12282733,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": "88808", "page": "https://sportsbook.draftkings.com/leagues/football/nfl", "subcat_hints": None, "individual": False}},
-    "nba": {"label": "NBA", "enabled": False, "season": ((10, 1), (6, 30)), "pinnacle_league": 487, "pp_league_id": "7", "ud_sport_id": None, "mlb_team_names": False, "fd": {"event_type": 7522, "competition_ids": (10547864,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/basketball/nba", "subcat_hints": None, "individual": False}},
-    "nhl": {"label": "NHL", "enabled": False, "season": ((9, 15), (6, 30)), "pinnacle_league": 1456, "pp_league_id": "8", "ud_sport_id": None, "mlb_team_names": False, "fd": {"event_type": 7524, "competition_ids": None, "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/hockey/nhl", "subcat_hints": None, "individual": False}},
+    "nfl": {"label": "NFL", "enabled": False, "season": ((9, 1), (2, 15)), "pinnacle_league": 889, "pp_league_id": "9", "ud_sport_id": "NFL", "mlb_team_names": False, "kalshi_series": ["KXNFLPASSYDS", "KXNFLRUSHYDS"], "fd": {"event_type": 6423, "competition_ids": (12282733,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": "88808", "page": "https://sportsbook.draftkings.com/leagues/football/nfl", "subcat_hints": None, "individual": False}},
+    "nba": {"label": "NBA", "enabled": False, "season": ((10, 1), (6, 30)), "pinnacle_league": 487, "pp_league_id": "7", "ud_sport_id": None, "mlb_team_names": False, "kalshi_series": ["KXNBAPTS", "KXNBAREB", "KXNBAAST"], "fd": {"event_type": 7522, "competition_ids": (10547864,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/basketball/nba", "subcat_hints": None, "individual": False}},
+    "nhl": {"label": "NHL", "enabled": False, "season": ((9, 15), (6, 30)), "pinnacle_league": 1456, "pp_league_id": "8", "ud_sport_id": None, "mlb_team_names": False, "kalshi_series": [], "fd": {"event_type": 7524, "competition_ids": None, "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/hockey/nhl", "subcat_hints": None, "individual": False}},
     # Cross-app-EV sports (spec 2026-07-11): enabled flips ONLY when the league's
     # grading source is wired (soccer: ESPN site.api; lol: Oracle's Elixir/Leaguepedia;
     # cs2: bo3.gg — see docs/research/2026-07-11-projection-predictors.md §build order).
@@ -49,13 +62,13 @@ LEAGUES = {
     # ids need the browser-context fetch; UD sport ids need a live-slate payload.
     "cs2": {"label": "CS2", "enabled": False, "season": ((1, 1), (12, 31)),
             "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
-            "fd": None, "dk_browser": None},
+            "kalshi_series": [], "fd": None, "dk_browser": None},
     "lol": {"label": "LoL", "enabled": False, "season": ((1, 1), (12, 31)),
             "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
-            "fd": None, "dk_browser": None},
+            "kalshi_series": [], "fd": None, "dk_browser": None},
     "soccer": {"label": "Soccer", "enabled": False, "season": ((1, 1), (12, 31)),
                "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
-               "fd": None, "dk_browser": None},
+               "kalshi_series": [], "fd": None, "dk_browser": None},
 }
 
 

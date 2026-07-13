@@ -6,6 +6,12 @@ dated report to docs/calibration/sharpness-<date>.{md,json}; the actual edge/app
 constants (a change that moves real bets stays human-reviewed). This module only
 measures and RECOMMENDS; it NEVER auto-edits the registry.
 
+It also carries a KALSHI arm (advisory too): Kalshi is a probability SOURCE folded
+into the book consensus (edge.data.kalshi), NOT a DFS app in edge/apps.py, so there
+is no `role` to flip -- the arm only re-checks whether Kalshi's P(over) still prices
+like the sharp consensus over the same board and RECOMMENDS trust/hold. It never
+auto-edits anything.
+
 Run:  python -m edge.resharpen_run_cli   (weekly via calibrate-dispersion.yml)
 
 Fully fail-soft / network-tolerant, exactly like calib_run_cli: CI runners are
@@ -86,6 +92,22 @@ def report_line(app, current_role, report):
     return f"{app}: n={report['n']}, median_gap={report['median_gap']} -> {tail}"
 
 
+def kalshi_report_line(report):
+    """One advisory line for Kalshi's sharpness vs the sharp consensus. Kalshi is a
+    probability SOURCE (not in edge/apps.py), so there is NO role to flip -- this only
+    RECOMMENDS whether to TRUST Kalshi's consensus contribution or HOLD it. A None
+    report or a sample below the trust floor -> 'insufficient live data' (a datacenter/
+    TLS-blocked Kalshi API is expected on a CI runner, not a failure). Pure formatting:
+    no network, no side effects, and it never edits or flips anything."""
+    if not report or report.get("n", 0) < SHARPNESS_MIN_N:
+        n = report.get("n", 0) if report else 0
+        return (f"kalshi: insufficient live data (n={n} < {SHARPNESS_MIN_N}; "
+                f"Kalshi API blocked or too few overlaps)")
+    verdict = ("RECOMMEND trust (prices sharp)" if report.get("anchor_grade")
+               else "RECOMMEND hold (not yet sharp)")
+    return f"kalshi: n={report['n']}, median_gap={report['median_gap']} -> {verdict}"
+
+
 def _cloud_app_rows(leagues):
     """Live book rows per enabled CLOUD app, reusing ev_run_cli's canonical
     app->fetcher mapping (payload_fn fetched ONCE, parse_fn per league) so this can
@@ -115,7 +137,38 @@ def _cloud_app_rows(leagues):
     return out
 
 
-def _render_md(today, app_lines, skipped, sharp_ok):
+def _kalshi_market(sharp_rows_list, leagues):
+    """Kalshi's consensus-shaped P(over) market priced over the sharp board's OWN
+    (player, prop_type, line) props, so it overlaps the sharp consensus 1:1 for the
+    sharpness test. Reuses fetch_kalshi_ladders + kalshi_prob_rows (the SAME code the
+    EV feed folds into consensus) so the validation can never drift from the live lane.
+    Fail-soft at every layer: no kalshi_series configured, an empty sharp board, a
+    blocked/TLS-intercepted Kalshi API, a malformed ladder/row that makes pricing
+    throw, or zero priceable overlaps all return {} -> 'insufficient live data'
+    downstream, never a crash. The whole fetch->price->consensus body is guarded so
+    a single bad rung can't sink the weekly report."""
+    from edge.data.kalshi import fetch_kalshi_ladders, kalshi_prob_rows
+    series = sorted({s for _, cfg in leagues
+                     for s in (cfg.get("kalshi_series") or [])})
+    if not series or not sharp_rows_list:
+        return {}
+    try:
+        ladders = fetch_kalshi_ladders(series)
+        seen, props = set(), []           # dedupe the sharp board to distinct props to price
+        for r in sharp_rows_list:
+            sig = (r["player"], r["prop_type"], float(r["line"]))
+            if sig in seen:
+                continue
+            seen.add(sig)
+            props.append({"player": r["player"], "prop_type": r["prop_type"], "line": r["line"]})
+        krows = kalshi_prob_rows(ladders, props)
+        return consensus([], prob_rows=krows) if krows else {}
+    except Exception as e:                # blocked API / malformed ladder / bad row: honest empty
+        print(f"resharpen[kalshi]: arm DEAD ({e})")
+        return {}
+
+
+def _render_md(today, app_lines, skipped, sharp_ok, kalshi_line):
     """Dated markdown report. Advisory only -- the edge/apps.py role flip stays a
     human-reviewed one-line edit, exactly like the DISPERSION constants."""
     parts = [f"# App sharpness re-classification -- {today}", "",
@@ -130,6 +183,8 @@ def _render_md(today, app_lines, skipped, sharp_ok):
                   "> not a failure; a local run fills it in.", ""]
     parts.append("## Apps")
     parts += app_lines or ["- (no enabled cloud apps)"]
+    parts += ["", "## Kalshi (probability source -- advisory, no role to flip)",
+              f"- {kalshi_line}"]
     if skipped:
         parts += ["", "## Skipped (local-only, no logged-in session in CI)"]
         parts += [f"- {a}" for a in skipped]
@@ -140,10 +195,11 @@ def main():
     _trust_os_store()
     leagues = active_leagues()
     try:
-        sharp_market = consensus(sharp_rows())
+        sharp_rows_list = sharp_rows()
+        sharp_market = consensus(sharp_rows_list)
     except Exception as e:                # every sharp host blocked -> honest empty
         print(f"resharpen: sharp consensus unavailable ({e})")
-        sharp_market = {}
+        sharp_rows_list, sharp_market = [], {}
 
     app_rows = _cloud_app_rows(leagues)
     result = resharpen(APPS, app_rows, sharp_market) if sharp_market else {}
@@ -161,15 +217,30 @@ def main():
     skipped = sorted(a for a, c in APPS.items()
                      if c.get("enabled") and c.get("local_only"))
 
+    # Kalshi arm (advisory): re-check whether Kalshi still prices sharp over the same
+    # board. No role to flip -- Kalshi is a probability source, not a registry app.
+    # Fully guarded (like the sharp block above): any failure degrades this one line to
+    # "insufficient live data" without sinking the app report already computed.
+    try:
+        kalshi_market = _kalshi_market(sharp_rows_list, leagues) if sharp_market else {}
+        kalshi_report = sharpness_report(kalshi_market, sharp_market) if kalshi_market else None
+    except Exception as e:
+        print(f"resharpen[kalshi]: arm DEAD ({e})")
+        kalshi_report = None
+    kalshi_line = kalshi_report_line(kalshi_report)
+    print(kalshi_line)
+
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     today = datetime.now(_ET).strftime("%Y-%m-%d")
     (OUT_DIR / f"sharpness-{today}.md").write_text(
-        _render_md(today, app_lines, skipped, bool(sharp_market)), encoding="utf-8")
+        _render_md(today, app_lines, skipped, bool(sharp_market), kalshi_line),
+        encoding="utf-8")
     (OUT_DIR / f"sharpness-{today}.json").write_text(json.dumps({
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "sharp_consensus_available": bool(sharp_market),
         "skipped_local_only": skipped,
         "apps": result,
+        "kalshi": kalshi_report,
     }, indent=1, sort_keys=True), encoding="utf-8")
     print(f"resharpen: {len(result)} app(s) measured, report -> "
           f"{OUT_DIR / ('sharpness-%s.md' % today)}")

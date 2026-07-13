@@ -34,6 +34,7 @@ from edge.data.pinnacle import fetch_pinnacle_props
 from edge.data.fanduel import fetch_fd_props
 from edge.data.prizepicks import fetch_board as fetch_pp
 from edge.data.underdog import fetch_payload as fetch_ud_payload, parse_over_unders as parse_ud
+from edge.data.kalshi import fetch_kalshi_ladders, kalshi_prob_rows
 from edge.data import parlayplay as _parlayplay
 from edge.data import prophetx as _prophetx
 
@@ -177,9 +178,8 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
         pp_started = True
         ud_props = _ud_for_league(src["underdog"], key, cfg, ud_payload, ud_err, ud_parse_fn)
 
-        market = consensus(book_rows)
         app_props = []
-        for af in app_fetchers:                                   # <- new loop
+        for af in app_fetchers:                                   # registry-app boards
             payload, err = app_payloads[af["name"]]
             lane = src.setdefault(af["name"], {"leagues": {}})
             if payload is None:
@@ -189,6 +189,20 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
             app_props += _pull_into(lane, af["name"], key,
                                     lambda af=af, payload=payload: af["parse_fn"](payload, key, cfg))
         dfs = dedupe_props(merge_boards(pp_props, ud_props, app_props))
+
+        # Kalshi prices the DFS lines, so it runs AFTER dfs is built: per-(player,
+        # stat) survival ladders fetched only for leagues carrying a kalshi_series,
+        # folded into the book consensus as pre-devigged prob_rows (a peer of the
+        # sharp books). Fail-soft via _pull_into — a dead fetch marks the kalshi lane
+        # and leaves market untouched. No kalshi_series => no lane, no fetch, and
+        # consensus(..., prob_rows=None) stays byte-identical to the pre-Kalshi path.
+        kalshi_series = cfg.get("kalshi_series") or []
+        krows = []
+        if kalshi_series:
+            def _kalshi(series=kalshi_series, dfs=dfs):
+                return kalshi_prob_rows(fetch_kalshi_ladders(series), dfs)
+            krows = _pull_into(src.setdefault("kalshi", {"leagues": {}}), "kalshi", key, _kalshi)
+        market = consensus(book_rows, prob_rows=krows or None)
         # Cross-app tiers: any platform carrying per-pick American prices feeds a
         # by_book consensus. anchor_app = registry anchor-grade apps only; soft =
         # every priced app (self-exclusion happens at row time in ev_rows).

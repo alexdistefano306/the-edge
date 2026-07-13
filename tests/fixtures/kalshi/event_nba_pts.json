@@ -1,0 +1,99 @@
+{
+  "_note": "Trimmed real capture from scratchpad recon2/kalshi/event_detail_nested.json (KXNBAPTS-26JUN13NYKSAS, NYK@SAS 2026-06-13). Only the fields edge/data/kalshi.py reads are kept: no_sub_title, floor_strike, expiration_value, yes_bid_dollars, yes_ask_dollars, no_bid_dollars, no_ask_dollars, custom_strike. Values are byte-faithful to the real capture, not fabricated. Gotcha: this event is FINALIZED (game already settled at capture time), so every market's yes/no bid-ask has collapsed to the degenerate post-settlement extremes (yes_bid=0.0000 / yes_ask=1.0000 / no_bid=0.0000 / no_ask=1.0000) rather than a live two-sided quote -- real Kalshi API behavior, not a fixture artifact. That gives every rung a 1.00 yes-spread, which the liquidity gate's default max_spread=0.10 correctly drops (see test_liquidity_gate_drops_wide_spread_rungs); tests that need a priced ladder pass a widened max_spread and get devig=0.5 for every rung (yes_mid=no_mid=0.5 from these numbers) -- real arithmetic on real, if degenerate, inputs.",
+  "event": {
+    "event_ticker": "KXNBAPTS-26JUN13NYKSAS",
+    "markets": [
+      {
+        "no_sub_title": "Keldon Johnson: 10+",
+        "floor_strike": 9.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "8193b1fe-f78e-4709-9845-3e1b53dc66b7",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      },
+      {
+        "no_sub_title": "Keldon Johnson: 15+",
+        "floor_strike": 14.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "8193b1fe-f78e-4709-9845-3e1b53dc66b7",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      },
+      {
+        "no_sub_title": "Keldon Johnson: 20+",
+        "floor_strike": 19.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "8193b1fe-f78e-4709-9845-3e1b53dc66b7",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      },
+      {
+        "no_sub_title": "Victor Wembanyama: 25+",
+        "floor_strike": 24.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "b269496a-6cdf-466d-aa1a-c648b20591ae",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      },
+      {
+        "no_sub_title": "Victor Wembanyama: 30+",
+        "floor_strike": 29.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "b269496a-6cdf-466d-aa1a-c648b20591ae",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      },
+      {
+        "no_sub_title": "Victor Wembanyama: 35+",
+        "floor_strike": 34.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "b269496a-6cdf-466d-aa1a-c648b20591ae",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      },
+      {
+        "no_sub_title": "Victor Wembanyama: 40+",
+        "floor_strike": 39.5,
+        "expiration_value": "points",
+        "yes_bid_dollars": "0.0000",
+        "yes_ask_dollars": "1.0000",
+        "no_bid_dollars": "0.0000",
+        "no_ask_dollars": "1.0000",
+        "custom_strike": {
+          "basketball_player": "b269496a-6cdf-466d-aa1a-c648b20591ae",
+          "basketball_team": "ad36c3e8-4194-4e63-920f-7c50f46191a6"
+        }
+      }
+    ]
+  }
+}
