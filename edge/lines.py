@@ -22,6 +22,14 @@ DEFAULT_DISPERSION = 1.0   # counting stats default to Poisson-ish sd ~ sqrt(mu)
 DISPERSION = {
     "Points": 1.35,
     "Pts+Rebs+Asts": 1.45,
+    # WNBA single-stat conservative priors (Task W3, pending calibration ~2026-07-25):
+    # the projector reads these as its NB dispersion c (Assists/Rebounds NB per spec
+    # §4.2.2; 3PM mild NB). Additive + disjoint from MLB's prop-type vocabulary, so
+    # this does NOT change any MLB row; it only sets WNBA's previously-DEFAULT (1.0)
+    # priors, consistent with §4.2.3. Not scoped by league (Feed-2 coupling deferred).
+    "Rebounds": 1.15,
+    "Assists": 1.25,
+    "3-Pointers Made": 1.20,
     "Total Games": 1.15,
     "Total Bases": 1.376,
     "Hits+Runs+RBIs": 1.412,

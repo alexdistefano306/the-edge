@@ -14,5 +14,10 @@ def test_mlb_projector_matches_live_project_prop_for_hits():
     assert get_projector("mlb").project(prop, stats) == project_prop(prop, stats)
 
 
-def test_wnba_projector_not_yet_registered():
-    assert get_projector("wnba") is None
+def test_wnba_projector_registered():
+    # Registered as of Task W3; get_projector still returns None for a league
+    # with no projector (e.g. tennis), which the scan loop uses as its gate.
+    proj = get_projector("wnba")
+    assert proj is not None
+    assert "Points" in proj.projectable
+    assert get_projector("tennis") is None
