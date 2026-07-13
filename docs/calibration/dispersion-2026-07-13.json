@@ -1,0 +1,194 @@
+{
+ "window": {
+  "start": "2026-06-13",
+  "end": "2026-07-13"
+ },
+ "generated_at": "2026-07-13T15:41:02.021459+00:00",
+ "n_graded": 2433,
+ "fits": {
+  "Hits": {
+   "c": 1.086,
+   "n": 601,
+   "iterations": 6,
+   "ci90": [
+    1.017,
+    1.149
+   ]
+  },
+  "Hits+Runs+RBIs": {
+   "c": 1.44,
+   "n": 515,
+   "iterations": 5,
+   "ci90": [
+    1.335,
+    1.55
+   ]
+  },
+  "Points": {
+   "c": 1.674,
+   "n": 74,
+   "iterations": 3,
+   "ci90": [
+    1.442,
+    1.926
+   ],
+   "provisional": true
+  },
+  "Pts+Rebs": {
+   "c": 1.345,
+   "n": 58,
+   "iterations": 3,
+   "ci90": [
+    1.135,
+    1.53
+   ],
+   "provisional": true
+  },
+  "Pts+Rebs+Asts": {
+   "c": 1.461,
+   "n": 66,
+   "iterations": 2,
+   "ci90": [
+    1.263,
+    1.639
+   ],
+   "provisional": true
+  },
+  "Singles": {
+   "c": 0.862,
+   "n": 226,
+   "iterations": 2,
+   "ci90": [
+    0.805,
+    0.921
+   ]
+  },
+  "Stolen Bases": {
+   "c": 1.006,
+   "n": 161,
+   "iterations": 4,
+   "ci90": [
+    0.745,
+    1.257
+   ]
+  },
+  "Strikeouts": {
+   "c": 1.418,
+   "n": 123,
+   "iterations": 4,
+   "ci90": [
+    1.3,
+    1.528
+   ],
+   "provisional": true
+  },
+  "Total Bases": {
+   "c": 1.399,
+   "n": 405,
+   "iterations": 3,
+   "ci90": [
+    1.293,
+    1.508
+   ]
+  }
+ },
+ "validation": {
+  "prior": {
+   "Strikeouts": {
+    "n": 26,
+    "log_loss": 0.7188
+   },
+   "Hits+Runs+RBIs": {
+    "n": 12,
+    "log_loss": 0.7192
+   },
+   "Hits": {
+    "n": 44,
+    "log_loss": 0.731
+   },
+   "Pts+Asts": {
+    "n": 27,
+    "log_loss": 0.7022
+   },
+   "Pts+Rebs+Asts": {
+    "n": 41,
+    "log_loss": 0.6794
+   },
+   "Points": {
+    "n": 31,
+    "log_loss": 0.7048
+   },
+   "Pts+Rebs": {
+    "n": 28,
+    "log_loss": 0.7016
+   },
+   "Rebs+Asts": {
+    "n": 10,
+    "log_loss": 0.7066
+   },
+   "Assists": {
+    "n": 8,
+    "log_loss": 0.7006
+   },
+   "Rebounds": {
+    "n": 6,
+    "log_loss": 0.6773
+   },
+   "3-Pointers Made": {
+    "n": 6,
+    "log_loss": 0.4215
+   }
+  },
+  "fitted": {
+   "Strikeouts": {
+    "n": 26,
+    "log_loss": 0.7124
+   },
+   "Hits+Runs+RBIs": {
+    "n": 12,
+    "log_loss": 0.7178
+   },
+   "Hits": {
+    "n": 44,
+    "log_loss": 0.7347
+   },
+   "Pts+Asts": {
+    "n": 27,
+    "log_loss": 0.7022
+   },
+   "Pts+Rebs+Asts": {
+    "n": 41,
+    "log_loss": 0.6794
+   },
+   "Points": {
+    "n": 31,
+    "log_loss": 0.7022
+   },
+   "Pts+Rebs": {
+    "n": 28,
+    "log_loss": 0.6923
+   },
+   "Rebs+Asts": {
+    "n": 10,
+    "log_loss": 0.7066
+   },
+   "Assists": {
+    "n": 8,
+    "log_loss": 0.7006
+   },
+   "Rebounds": {
+    "n": 6,
+    "log_loss": 0.6773
+   },
+   "3-Pointers Made": {
+    "n": 6,
+    "log_loss": 0.4215
+   }
+  }
+ },
+ "misses": {
+  "prop_unmapped": 2103,
+  "stat_missing": 32,
+  "player_missing": 413
+ }
+}
