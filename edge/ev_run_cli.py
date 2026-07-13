@@ -37,6 +37,18 @@ from edge.data.underdog import fetch_payload as fetch_ud_payload, parse_over_und
 from edge.data.kalshi import fetch_kalshi_ladders, kalshi_prob_rows
 from edge.data import parlayplay as _parlayplay
 from edge.data import prophetx as _prophetx
+from edge.data import rebet as _rebet
+
+
+def _rebet_parse_fn(payload, key, cfg):
+    """Rebet has no shared whole-board payload (like ProphetX): sport_id/league_id
+    come from the league's own cfg["rebet"]. A league with no rebet config there
+    (falsy, e.g. MLB/tennis at recon time) is skipped silently -> []."""
+    rcfg = cfg.get("rebet")
+    if not rcfg:
+        return []
+    return _rebet.fetch_rebet_props(rcfg["sport_id"], rcfg["league_id"])
+
 
 # Registry apps with local_only False. Each: one shared-payload GET (fetched ONCE,
 # like Underdog) + a parse_fn(payload, league_key, cfg) -> props. Fail-soft: a dead
@@ -54,6 +66,13 @@ CLOUD_APP_FETCHERS = [
     # itself fail-soft. Unsupported leagues return [].
     {"name": "prophetx", "payload_fn": lambda: True,   # truthy sentinel: no shared payload
      "parse_fn": lambda payload, key, cfg: _prophetx.fetch_prophetx_board(key)},
+    # Rebet also has NO single whole-board GET (each category is its own per-league
+    # CDN request, sport_id/league_id supplied by the league's own cfg["rebet"]) —
+    # same truthy-sentinel shape as ProphetX. A league with no rebet config
+    # (cfg["rebet"] falsy, e.g. MLB/tennis at recon time) is skipped silently,
+    # same convention as pinnacle_league/fd.
+    {"name": "rebet", "payload_fn": lambda: True,   # truthy sentinel: no shared payload
+     "parse_fn": _rebet_parse_fn},
 ]
 
 # Self-defending CI wall: a local_only app (needs the user's logged-in browser,

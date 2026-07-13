@@ -16,18 +16,18 @@ Entry schema:
 
 The registry key IS the canonical platform string used in props ('fliff' etc.)."""
 
-# Rebet, HotStreak, and Fliff are deliberately ABSENT, not overlooked (recon
-# 2026-07-12, docs/recon/2026-07-12-app-recon.md). All three are NO-GO -- a
-# harder bar than the GO-local-only apps (OnyxOdds/Sleeper/Boom, also recon'd
+# Rebet flipped GO on a later 2026-07-12 recon (feat/rebet-adapter): the earlier
+# verdict below only probed the native-app-only api.rebet.app host (blanket 403);
+# a follow-up live-slate capture found Rebet's actual odds ride a public, unauthed
+# CloudFront CDN (d18egz9kdmewpc.cloudfront.net/sportsbook/v3/events) -- see
+# edge/data/rebet.py. It is registered as a cloud target below.
+#
+# HotStreak and Fliff are still deliberately ABSENT, not overlooked (recon
+# 2026-07-12, docs/recon/2026-07-12-app-recon.md). Both are NO-GO -- a harder
+# bar than the GO-local-only apps (OnyxOdds/Sleeper/Boom, also recon'd
 # 2026-07-12 but not yet registered here): those just need a user-captured
-# logged-in browser session (the DK/Camoufox pattern); these three hit a
+# logged-in browser session (the DK/Camoufox pattern); these two hit a
 # structural wall recon deliberately did NOT try to clear:
-#   - Rebet: native-app-only (no web client; the old play.rebet.app webapp is
-#     dead). api.rebet.app returns a blanket 403 (WAF/gateway) on every
-#     path/UA tried -- a gate before routing, not a per-resource auth check.
-#     Reopens only via the user's own on-device capture of the signed mobile
-#     API (proxying/decompiling the app -- out of scope here), or a paid
-#     aggregator (OpticOdds/Betstamp resell Rebet odds).
 #   - HotStreak: every non-marketing host (app./api./hs3.hotstreak.gg) sits
 #     behind a Cloudflare WAF/bot-check (hard block or a "Just a moment..."
 #     JS challenge). Clearing it needs bot-detection bypass, which recon
@@ -43,11 +43,15 @@ The registry key IS the canonical platform string used in props ('fliff' etc.)."
 #     Radar location_token) -- mobile traffic interception, not just a
 #     browser session -- or a paid aggregator (OpticOdds/SportsGameOdds).
 # Re-add an entry here the day a public or user-session path to two-sided
-# prices opens up for any of the three.
+# prices opens up for either of the two.
 
 APPS = {
     "parlayplay": {"kind": "sportsbook", "role": "target", "enabled": True,
                    "local_only": False},
+    # Rebet: public CloudFront CDN, no auth (recon 2026-07-12, feat/rebet-adapter).
+    # A bet TARGET like ParlayPlay/ProphetX -- cloud (rides CI), not local_only.
+    "rebet": {"kind": "sportsbook", "role": "target", "enabled": True,
+              "local_only": False},
     # ProphetX is a public P2P exchange (two-sided American + order-book depth) and
     # the EXPECTED anchor-grade source. Role is provisionally "target": the anchor
     # verdict is EARNED, not assumed. Flip to "anchor" ONLY after a human runs

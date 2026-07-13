@@ -61,6 +61,15 @@ STAT_ALIASES = {
     "rebs+asts": "Rebs+Asts", "reb + ast": "Rebs+Asts", "ast + reb": "Rebs+Asts", "rebounds + assists": "Rebs+Asts", "ast + reb o/u": "Rebs+Asts",
     "3-pt made": "3-Pointers Made", "3-pointers made": "3-Pointers Made", "made threes": "3-Pointers Made", "three pointers made o/u": "3-Pointers Made",
     "points o/u": "Points", "rebounds o/u": "Rebounds", "assists o/u": "Assists",
+    # Rebet WNBA market names ("<Last, First> total points (incl. overtime)"): the
+    # adapter (edge/data/rebet.py) substring-matches these bare phrases OUT of the
+    # noisier full market name (player name prefix + "(incl. overtime)" suffix)
+    # before calling canonical_stat, so only the isolated phrase needs an alias
+    # here — "three" is intentionally short (Rebet's 3PT market name just contains
+    # that word) but is only ever looked up on the pre-extracted phrase, never a
+    # raw full label, so it doesn't risk mis-mapping another book's vocabulary.
+    "total points": "Points", "total rebounds": "Rebounds", "total assists": "Assists",
+    "three": "3-Pointers Made",
     # OnyxOdds mainLines marketName vocabulary (local-only browser adapter,
     # edge/data/onyxodds.py). Onyx labels player props "Player <Stat>" with " + "
     # joined combos; canonicalized to the WNBA/NBA cross-book keys above.

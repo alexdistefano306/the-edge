@@ -4,13 +4,16 @@ import pytest
 from edge import apps
 
 
-def test_registry_baseline_is_parlayplay_prophetx_and_onyxodds():
+def test_registry_baseline_is_parlayplay_prophetx_onyxodds_and_rebet():
     # Was test_registry_starts_empty (foundation) -> _is_parlayplay_only (Task 1)
     # -> _and_prophetx (Task 2). Plan-2 Task 5 lands the OnyxOdds adapter, the first
     # local_only app: its live board needs the user's logged-in browser (in-memory
     # bearer token), so local_only=True (the DK/Camoufox pattern). It's a cloud-
-    # unbettable but locally-priced sportsbook bet target. anchor_apps() stays empty
-    # until an app passes the sharpness bar and its role flips to "anchor".
+    # unbettable but locally-priced sportsbook bet target. Rebet flipped from the
+    # NO-GO recon verdict to GO on a later 2026-07-12 live capture (a public,
+    # unauthed CloudFront CDN carries its player props) and lands as a cloud
+    # target, local_only=False, alongside parlayplay/prophetx. anchor_apps() stays
+    # empty until an app passes the sharpness bar and its role flips to "anchor".
     assert apps.APPS == {
         "parlayplay": {"kind": "sportsbook", "role": "target",
                        "enabled": True, "local_only": False},
@@ -18,8 +21,10 @@ def test_registry_baseline_is_parlayplay_prophetx_and_onyxodds():
                      "enabled": True, "local_only": False},
         "onyxodds": {"kind": "sportsbook", "role": "target",
                      "enabled": True, "local_only": True},
+        "rebet": {"kind": "sportsbook", "role": "target",
+                  "enabled": True, "local_only": False},
     }
-    assert set(apps.target_apps()) == {"parlayplay", "prophetx", "onyxodds"}
+    assert set(apps.target_apps()) == {"parlayplay", "prophetx", "onyxodds", "rebet"}
     assert apps.anchor_apps() == {}
 
 
