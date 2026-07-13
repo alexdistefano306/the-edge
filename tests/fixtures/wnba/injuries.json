@@ -1,0 +1,74 @@
+{
+  "_provenance": "REAL trimmed capture of ESPN's WNBA /injuries endpoint (site.api.espn.com, 2026-07-13). All ids/statuses/dates/returnDate values below are unmodified from the live payload for the Atlanta Dream and Connecticut Sun blocks; only the athlete link/logo/roster noise was stripped. Report dates span two days (Atlanta: mixed 07-12/07-13; Connecticut Sun: all 07-13) to exercise the as_of_date look-ahead filter in parse_injuries.",
+  "season": {"year": 2026, "type": 2, "name": "Regular Season", "displayName": "2026"},
+  "injuries": [
+    {
+      "id": "20",
+      "displayName": "Atlanta Dream",
+      "injuries": [
+        {
+          "id": "33777",
+          "status": "Out",
+          "date": "2026-07-13T22:08Z",
+          "shortComment": "Sherrod (coach's decision) has been ruled out for Monday's game against the Sparks.",
+          "athlete": {"displayName": "Jaylyn Sherrod"},
+          "details": {"type": "Coach's Decision", "returnDate": "2026-07-17"}
+        },
+        {
+          "id": "33776",
+          "status": "Out",
+          "date": "2026-07-13T22:05Z",
+          "shortComment": "Nivar (coach's decision) has been ruled out for Monday's game against the Sparks.",
+          "athlete": {"displayName": "Indya Nivar"},
+          "details": {"type": "Coach's Decision", "returnDate": "2026-07-17"}
+        },
+        {
+          "id": "33709",
+          "status": "Day-To-Day",
+          "date": "2026-07-12T20:50Z",
+          "shortComment": "Reese (leg) is listed as questionable for Monday's game against Los Angeles.",
+          "athlete": {"displayName": "Angel Reese"},
+          "details": {"type": "Leg", "returnDate": "2026-07-13"}
+        },
+        {
+          "id": "33708",
+          "status": "Out",
+          "date": "2026-07-12T20:49Z",
+          "shortComment": "Jones (knee) is listed as questionable for Monday's game against the Sparks.",
+          "athlete": {"displayName": "Brionna Jones"},
+          "details": {"type": "Knee", "returnDate": "2026-07-13"}
+        }
+      ]
+    },
+    {
+      "id": "18",
+      "displayName": "Connecticut Sun",
+      "injuries": [
+        {
+          "id": "33771",
+          "status": "Out",
+          "date": "2026-07-13T21:03Z",
+          "shortComment": "Rivers (ankle) is out for Tuesday's game against the Fire.",
+          "athlete": {"displayName": "Saniya Rivers"},
+          "details": {"type": "Ankle", "returnDate": "2026-07-17"}
+        },
+        {
+          "id": "33770",
+          "status": "Out",
+          "date": "2026-07-13T20:57Z",
+          "shortComment": "Morrow (reconditioning) is out for Tuesday's game against the Fire.",
+          "athlete": {"displayName": "Aneesah Morrow"},
+          "details": {"type": "Personal", "returnDate": "2026-07-17"}
+        },
+        {
+          "id": "33769",
+          "status": "Out",
+          "date": "2026-07-13T20:55Z",
+          "shortComment": "Griner (quadriceps) is questionable for Tuesday's game against the Fire.",
+          "athlete": {"displayName": "Brittney Griner"},
+          "details": {"type": "Quadriceps", "returnDate": "2026-07-14"}
+        }
+      ]
+    }
+  ]
+}

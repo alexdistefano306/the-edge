@@ -31,11 +31,15 @@ def test_variance_class_explicit_mlb_league_matches_default():
     assert variance_class("Home Runs", "mlb") == "volatile"
 
 
-def test_variance_class_wnba_defaults_to_medium():
-    # WNBA's bucket is empty this slice (real values land in Task W3) -> every
-    # prop_type falls through to the 'medium' default.
-    assert variance_class("Points", "wnba") == "medium"
+def test_variance_class_wnba_registered_and_default():
+    # Real WNBA classes land in Task W3 (research confidence tiers): points/PRA
+    # highest-confidence -> 'stable'; 3PM streaky -> 'volatile'; rebounds 'medium'.
+    assert variance_class("Points", "wnba") == "stable"
+    assert variance_class("Pts+Rebs+Asts", "wnba") == "stable"
+    assert variance_class("3-Pointers Made", "wnba") == "volatile"
     assert variance_class("Rebounds", "wnba") == "medium"
+    # a WNBA prop with no explicit bucket still falls through to the default.
+    assert variance_class("Some New WNBA Prop", "wnba") == "medium"
 
 
 def test_variance_class_unregistered_league_defaults_to_medium():

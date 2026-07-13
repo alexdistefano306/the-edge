@@ -20,6 +20,9 @@ from collections import namedtuple
 from edge.intake import variance_class
 from edge.projection.pitcher import project_pitcher_ks, pitcher_prob_over
 from edge.projection.hitter import project_hitter_stat, hitter_prob_over
+from edge.projection.wnba import (
+    classify as _wnba_classify, project as _wnba_project,
+    PROJECTABLE as WNBA_PROJECTABLE, STAT_KEY as WNBA_STAT_KEY)
 
 Projector = namedtuple("Projector", ["classify", "project", "projectable", "stat_key"])
 
@@ -75,10 +78,13 @@ def _mlb_project(prop, stats):
 PROJECTORS = {
     "mlb": Projector(classify=_mlb_classify, project=_mlb_project,
                       projectable=MLB_PROJECTABLE, stat_key=MLB_STAT_KEY),
+    "wnba": Projector(classify=_wnba_classify, project=_wnba_project,
+                       projectable=WNBA_PROJECTABLE, stat_key=WNBA_STAT_KEY),
 }
 
 
 def get_projector(league):
     """The Projector for `league`, or None if that league has no numeric
-    projector registered yet (e.g. 'wnba' pending Task W3)."""
+    projector registered yet (e.g. 'tennis' -- enabled for Feed 2 but with no
+    Feed-1 projector, which is exactly the scan loop's per-league gate)."""
     return PROJECTORS.get(str(league).strip().lower())

@@ -1,0 +1,131 @@
+{
+  "_provenance": "Events 401857064/401857065 are a REAL trimmed ESPN scoreboard capture (site.api.espn.com WNBA scoreboard, 2026-07-13, two STATUS_SCHEDULED games) -- team ids/names, spread, overUnder, and the pointSpread.home/away breakdown are unmodified values, just stripped of link/logo noise. Both real games happen to have the HOME team favored, so a THIRD event (id 'recon-away-fav') is a REALISTIC RECONSTRUCTION (not a captured payload) added to exercise the away-team-favorite sign-flip path in fetch_game_lines/parse_game_lines.",
+  "events": [
+    {
+      "id": "401857064",
+      "date": "2026-07-13T23:00Z",
+      "competitions": [
+        {
+          "id": "401857064",
+          "status": {
+            "type": {
+              "id": "1",
+              "name": "STATUS_SCHEDULED",
+              "state": "pre",
+              "completed": false,
+              "description": "Scheduled"
+            }
+          },
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {"id": "20", "abbreviation": "ATL", "displayName": "Atlanta Dream"}
+            },
+            {
+              "homeAway": "away",
+              "team": {"id": "6", "abbreviation": "LA", "displayName": "Los Angeles Sparks"}
+            }
+          ],
+          "odds": [
+            {
+              "provider": {"id": "100", "name": "DraftKings"},
+              "details": "ATL -8.5",
+              "overUnder": 181.5,
+              "spread": -8.5,
+              "homeTeamOdds": {"favorite": true, "underdog": false},
+              "awayTeamOdds": {"favorite": false, "underdog": true},
+              "pointSpread": {
+                "home": {"close": {"line": "-8.5"}},
+                "away": {"close": {"line": "+8.5"}}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401857065",
+      "date": "2026-07-14T01:00Z",
+      "competitions": [
+        {
+          "id": "401857065",
+          "status": {
+            "type": {
+              "id": "1",
+              "name": "STATUS_SCHEDULED",
+              "state": "pre",
+              "completed": false,
+              "description": "Scheduled"
+            }
+          },
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {"id": "8", "abbreviation": "MIN", "displayName": "Minnesota Lynx"}
+            },
+            {
+              "homeAway": "away",
+              "team": {"id": "11", "abbreviation": "PHX", "displayName": "Phoenix Mercury"}
+            }
+          ],
+          "odds": [
+            {
+              "provider": {"id": "100", "name": "DraftKings"},
+              "details": "MIN -12.5",
+              "overUnder": 168.5,
+              "spread": -12.5,
+              "homeTeamOdds": {"favorite": true, "underdog": false},
+              "awayTeamOdds": {"favorite": false, "underdog": true},
+              "pointSpread": {
+                "home": {"close": {"line": "-12.5"}},
+                "away": {"close": {"line": "+12.5"}}
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "recon-away-fav",
+      "date": "2026-07-14T00:00Z",
+      "competitions": [
+        {
+          "id": "recon-away-fav",
+          "status": {
+            "type": {
+              "id": "1",
+              "name": "STATUS_SCHEDULED",
+              "state": "pre",
+              "completed": false,
+              "description": "Scheduled"
+            }
+          },
+          "competitors": [
+            {
+              "homeAway": "home",
+              "team": {"id": "18", "abbreviation": "CON", "displayName": "Connecticut Sun"}
+            },
+            {
+              "homeAway": "away",
+              "team": {"id": "19", "abbreviation": "CHI", "displayName": "Chicago Sky"}
+            }
+          ],
+          "odds": [
+            {
+              "provider": {"id": "100", "name": "DraftKings"},
+              "details": "CHI -6.5",
+              "overUnder": 165.5,
+              "spread": 6.5,
+              "homeTeamOdds": {"favorite": false, "underdog": true},
+              "awayTeamOdds": {"favorite": true, "underdog": false},
+              "pointSpread": {
+                "home": {"close": {"line": "+6.5"}},
+                "away": {"close": {"line": "-6.5"}}
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

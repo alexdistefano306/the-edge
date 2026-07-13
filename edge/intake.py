@@ -1,7 +1,8 @@
 # League-scoped (spec §4.1.4): {league: {prop_type: 'stable'|'medium'|'volatile'}}.
-# MLB carries today's real values unchanged; WNBA is an empty bucket for now (every
-# prop_type falls through to the 'medium' default) — populated with real values in
-# Task W3.
+# MLB carries today's real values unchanged. WNBA classes (Task W3) follow the
+# research confidence tiers (points/PRA highest-confidence; 3PM streaky/volatile),
+# lowercased like the MLB keys (variance_class lowercases on lookup). Judgment
+# calls, not fitted — anything unlisted falls through to the 'medium' default.
 VARIANCE = {
     "mlb": {
         "strikeouts": "stable",
@@ -23,7 +24,17 @@ VARIANCE = {
         "doubles": "volatile",
         "triples": "volatile",
     },
-    "wnba": {},
+    "wnba": {
+        "points": "stable",
+        "pts+rebs+asts": "stable",
+        "pts+rebs": "stable",
+        "pts+asts": "stable",
+        "rebounds": "medium",
+        "assists": "medium",
+        "rebs+asts": "medium",
+        "3-pointers made": "volatile",
+        "fantasy score": "medium",
+    },
 }
 
 

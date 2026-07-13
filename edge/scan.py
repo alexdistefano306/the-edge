@@ -26,6 +26,7 @@ from edge.data.mlb import (
     fetch_team_relief, pitcher_workload, hitter_workload,
 )
 from edge.data.parks import park_factor
+from edge.data.wnba import season_to_date_rates, fetch_game_lines, fetch_injuries
 from edge.sources import merge_boards, dedupe_props
 from edge.live import classify_prop, project_prop
 from edge.board import build_board, board_envelope, PROP_STAT_KEY
@@ -377,27 +378,210 @@ def make_enricher(season=SEASON, cal_weights=None):
     return enrich
 
 
+def _today_et():
+    """Today's date in US Eastern as 'YYYY-MM-DD' (UTC fallback on tz-data
+    issues) — the WNBA enricher's default as-of-date for season-to-date rates /
+    game lines / injuries. Mirrors the identical nested helper inside
+    make_enricher; kept module-level (rather than duplicated as another nested
+    closure) since the WNBA enricher below is the only other caller."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
+    except Exception:
+        return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def make_wnba_enricher(cal_weights=None):
+    """Return enrich(prop) for WNBA — parallel to make_enricher (MLB): resolve
+    the player's season-to-date per-minute rates (`edge.data.wnba.
+    season_to_date_rates`), the player's team's game-line odds (`fetch_game_lines`
+    -> implied_team_total/proj_margin), and the league injury report
+    (`fetch_injuries` -> teammates_out/starter_promotion), assemble the `stats`
+    dict `PROJECTORS['wnba'].project(prop, stats)` expects (see
+    edge/projection/wnba.py's docstring for the exact shape), and merge the
+    projector's own returned `data_gaps` into this enricher's. Every lookup
+    fails soft to a neutral value (never raises) — the same contract as
+    make_enricher: a missing game line leaves implied_team_total/proj_margin
+    None (the projector then runs env_mult/the blowout haircut neutral and logs
+    its own data_gap), a missing/failed rates fetch degrades to
+    `skip_reason: insufficient_history` via the projector's own `games <= 0`
+    guard (no separate pre-check needed here — season_to_date_rates always
+    returns a fully-keyed dict, even for zero games, so a naive truthiness
+    check on it would never fire; the projector's own denominator check is the
+    real gate).
+
+    `cal_weights` exists for signature symmetry with make_enricher; WNBA has no
+    calibrator (Task F3 — load_calibration('wnba') always returns None without
+    a network fetch), so apply_calibration always leaves cal_p=None regardless
+    of what's passed in here.
+
+    JUDGMENT CALLS (the spec leaves the exact algorithm to this wiring task —
+    W3's projector only consumes teammates_out/starter_promotion/
+    starter_mean_min, it doesn't compute them):
+      - teammates_out counts the player's OWN team's injury rows (excluding the
+        player being projected) whose status starts with "out" — Day-To-Day /
+        Questionable / Probable / Doubtful are NOT counted. This is not further
+        filtered to a minutes-based "top-rotation" tier: doing so precisely
+        would need a live season-rate fetch per injured teammate (this data
+        layer has no roster-minutes index), and ESPN's injury report already
+        skews toward rotation-relevant players in practice.
+      - starter_promotion is set True whenever teammates_out > 0 (a rotation
+        opportunity exists); starter_mean_min is left None (no starter-only
+        game log is exposed at this layer). Per wnba_context.expected_minutes,
+        starter_promotion is a no-op on E[min] when starter_mean_min is None —
+        so an imprecise promotion flag is inert, not a guess dressed up as
+        signal.
+      - opp_drtg is always None — no defensive-rating feed exists yet (spec
+        Sec 4.2.2); the projector already runs that multiplier neutral and logs
+        its own data_gap for it.
+    """
+    projector = get_projector("wnba")
+    rates_cache = {}
+    lines_state = {"loaded": False, "by_team": {}}
+    injuries_state = {"loaded": False, "by_team": {}, "ok": True}
+
+    def _rates(player):
+        if player not in rates_cache:
+            try:
+                rates_cache[player] = season_to_date_rates(player, _today_et())
+            except Exception as e:
+                print(f"  wnba season_to_date_rates failed for {player}: {type(e).__name__}")
+                rates_cache[player] = {}
+        return rates_cache[player]
+
+    def _lines():
+        if not lines_state["loaded"]:
+            lines_state["loaded"] = True
+            try:
+                lines_state["by_team"] = fetch_game_lines(_today_et()) or {}
+            except Exception as e:
+                print(f"  wnba fetch_game_lines failed: {type(e).__name__} — env/blowout neutral this run")
+        return lines_state["by_team"]
+
+    def _injuries():
+        if not injuries_state["loaded"]:
+            injuries_state["loaded"] = True
+            try:
+                injuries_state["by_team"] = fetch_injuries(_today_et()) or {}
+            except Exception as e:
+                print(f"  wnba fetch_injuries failed: {type(e).__name__} — teammates_out neutral this run")
+                injuries_state["ok"] = False
+        return injuries_state["by_team"]
+
+    def enrich(prop):
+        prop_type = prop["prop_type"]
+        if prop_type not in projector.projectable:
+            return {"skip_reason": "not_projectable"}
+
+        player = prop["player"]
+        team = prop.get("team")
+        gaps = []
+
+        rates = _rates(player)
+
+        team_line = _lines().get(team) if team else None
+        implied_team_total = (team_line or {}).get("implied_team_total")
+        proj_margin = (team_line or {}).get("proj_margin")
+
+        team_injuries = _injuries().get(team, []) if team else []
+        if not injuries_state["ok"]:
+            gaps.append("injuries")
+        own_name = str(player).strip().lower()
+        teammates_out = sum(
+            1 for row in team_injuries
+            if str(row.get("player", "")).strip().lower() != own_name
+            and str(row.get("status", "")).strip().lower().startswith("out")
+        )
+        starter_promotion = teammates_out > 0
+
+        stats = {
+            "rates": rates,
+            "implied_team_total": implied_team_total,
+            "proj_margin": proj_margin,
+            "opp_drtg": None,
+            "teammates_out": teammates_out,
+            "starter_promotion": starter_promotion,
+            "starter_mean_min": None,
+        }
+
+        projection = projector.project(prop, stats)
+        if projection is None:
+            return {"skip_reason": "insufficient_history"}
+
+        gaps = projection.pop("data_gaps", []) + gaps
+
+        # Calibrated P(over): fail-soft to None (WNBA has no calibrator this
+        # slice — see apply_calibration/load_calibration). Raw prob_over stays
+        # untouched, exactly as MLB.
+        apply_calibration(projection, prop_type, cal_weights)
+
+        games_sampled = next((sub.get("games") for sub in rates.values() if sub), None)
+        inputs = {"model": "wnba_v1", "season": SEASON, "games_sampled": games_sampled,
+                 "team_line_available": team_line is not None,
+                 "teammates_out": teammates_out, "starter_promotion": starter_promotion}
+
+        opponent_context = {"opponent": prop.get("opponent")} if prop.get("opponent") else None
+        conditions = {"implied_team_total": implied_team_total, "proj_margin": proj_margin}
+        matchup = {"teammates_out": teammates_out, "starter_promotion": starter_promotion}
+
+        return {
+            "projection": projection,
+            "inputs": inputs,
+            "recent_form": None,   # no per-game gamelog surfaced to scan yet — the
+                                    # season-to-date aggregate IS the model's input
+                                    # (spec: no recency blend in v1)
+            "splits": None,        # no home/away split fetcher for WNBA this slice
+            "opponent_context": opponent_context,
+            "conditions": conditions,
+            "matchup": matchup,
+            "data_gaps": gaps,
+        }
+
+    return enrich
+
+
 def _enricher_for(league, cal_weights):
-    """The per-league enrich(prop) callable. MLB is the only sport wired into Feed 1
-    in this slice (its StatsAPI enrich chain, unchanged); a league that has a
-    projector registered but no enricher here is skipped by the caller (fail-soft),
-    so registering a projector alone can't silently emit un-enriched props."""
+    """The per-league enrich(prop) callable. A league that has a projector
+    registered but no enricher here is skipped by the caller (fail-soft), so
+    registering a projector alone can't silently emit un-enriched props."""
     if league == "mlb":
         return make_enricher(cal_weights=cal_weights)
+    if league == "wnba":
+        return make_wnba_enricher(cal_weights=cal_weights)
     return None
+
+
+def _envelope_season(seasons):
+    """The `season=` value main() hands to board_envelope, given `{league:
+    season_value}` for the leagues actually processed this run.
+
+    With 0-1 leagues this returns the bare scalar SEASON — today's exact shape,
+    matching the golden MLB fixture (which calls board_envelope directly with
+    an int and never goes through main()) and any real MLB-only run (e.g. WNBA
+    out of season). With 2+ leagues it returns the `{league: season}` dict
+    itself — the minimal fix for the "which league does this number belong to"
+    ambiguity a merged multi-league board introduces: every currently-active
+    league (mlb, wnba) numbers its season by the same calendar year, so a bare
+    int would still be numerically correct today, but it leaves that
+    shared-year coincidence implicit rather than stated. `board_envelope`
+    itself needs NO change either way — it stores `season` verbatim — so this
+    is entirely a scan.py-side decision."""
+    return SEASON if len(seasons) <= 1 else seasons
 
 
 def main(top_n=15, publish=False):
     # Per-league loop, mirroring Feed 2's ev_run_cli `for key, cfg in leagues:`.
     # Only leagues with a numeric projector registered are scanned — gated on
     # get_projector(key), NOT leagues.enabled (tennis is enabled with no projector
-    # and must be skipped). MLB is the only projector today, so this still projects
-    # only MLB; the loop is what lets WNBA (Task W4) slot in without a re-refactor.
+    # and must be skipped). MLB and WNBA both have projectors registered (Task
+    # W4); a league with a projector but no enricher below is still skipped
+    # fail-soft rather than emitting un-enriched props.
     leagues = [(key, cfg) for key, cfg in active_leagues()
                if get_projector(key) is not None]
 
     all_entries = []
     counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
+    seasons = {}
     for key, cfg in leagues:
         cal_weights = load_calibration(key)   # per-league; None => rank on raw prob_over
         enrich = _enricher_for(key, cal_weights)
@@ -406,13 +590,20 @@ def main(top_n=15, publish=False):
             continue
         props = dedupe_props(collect_props(key))
         print(f"[{key}] merged + deduped: {len(props)} props")
+        # build_board ranks + marks in_focus WITHIN this call only (its `scored`/
+        # `ranked` lists are local), so calling it once per league already gives
+        # each active league its own top_n slice (spec §5 N2's per-league focus
+        # quota) — concatenating the results below never lets one league's
+        # ranking signal (cal_p for MLB, raw prob_over for WNBA) compete against
+        # another's for a shared pool. No board.py change needed for this.
         entries = build_board(props, enrich, top_n=top_n)
         all_entries += entries
         counts["merged_deduped"] += len(props)
         counts["projectable"] += sum(1 for e in entries if e["projectable"])
         counts["in_focus"] += sum(1 for e in entries if e["in_focus"])
+        seasons[key] = SEASON
 
-    env = board_envelope(all_entries, source_counts=counts, season=SEASON,
+    env = board_envelope(all_entries, source_counts=counts, season=_envelope_season(seasons),
                          generated_at=datetime.now(timezone.utc).isoformat())
 
     board_path = os.path.join(HERE, "..", "board.json")
