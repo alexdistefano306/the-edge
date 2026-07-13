@@ -119,12 +119,19 @@ def fetch_rebet_props(sport_id, league_id,
                        categories=("PLAYER_POINTS", "PLAYER_REBOUNDS",
                                    "PLAYER_ASSISTS", "PLAYER_3PT"),
                        http=requests):
-    """One GET per category (no auth), parsed + merged into one prop list. Each
-    category is independently fail-soft (a bad category is skipped, logged, and
-    the rest still run) — a genuinely systemic failure (e.g. `http` itself being
-    broken) is left to propagate so the caller's own try/except (edge.ev_run_cli's
-    _pull_into) can mark the source dead."""
-    props = []
+    """One GET per category (no auth), parsed + merged into one prop list.
+
+    Fail-soft is PARTIAL only: a single bad category is skipped and logged while
+    the rest still run (some categories carrying no props is a normal, healthy
+    day). But if EVERY category call fails — the signature of a CDN outage / IP
+    block — this re-raises the last exception so the caller's try/except
+    (edge.ev_run_cli's _pull_into) marks the rebet lane ok:false rather than
+    recording a healthy-empty {ok:True, props:0}. That distinction keeps the
+    feed's per-source staleness honest (ev_run_cli's module docstring): a real
+    outage must never masquerade as "Rebet had no props today". Mirrors
+    ProphetX, where the discovery GET is un-guarded (systemic failure
+    propagates) and only per-event failures are swallowed."""
+    props, ok, last_exc = [], 0, None
     for category in categories:
         try:
             r = http.get(CDN_URL, params={"tab": "MKT", "sport_id": sport_id,
@@ -132,6 +139,10 @@ def fetch_rebet_props(sport_id, league_id,
                          timeout=25)
             r.raise_for_status()
             props += parse_events(r.json())
+            ok += 1
         except Exception as exc:  # noqa: BLE001 - one dead category must not kill the pull
             print(f"[rebet] category {category} failed: {exc}")
+            last_exc = exc
+    if ok == 0 and last_exc is not None:   # every category failed -> CDN down, not empty
+        raise last_exc
     return props

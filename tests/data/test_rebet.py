@@ -5,7 +5,10 @@ string, not its own field; the stat is embedded in a noisy market `name`."""
 import json
 from pathlib import Path
 
-from edge.data.rebet import parse_events, _normalize_player, _parse_american, _line_from_specifiers
+import pytest
+
+from edge.data.rebet import (parse_events, fetch_rebet_props, _normalize_player,
+                             _parse_american, _line_from_specifiers)
 
 FIX = Path(__file__).parents[1] / "fixtures" / "recon"
 
@@ -79,3 +82,55 @@ def test_empty_and_malformed_payloads_yield_no_props():
     assert parse_events({}) == []
     assert parse_events(None) == []
     assert parse_events({"data": {"events": []}}) == []
+
+
+class _Resp:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class _AllFail:
+    """A fake `http` whose every GET raises -- simulates a CDN outage / IP block."""
+    def get(self, *a, **k):
+        raise ConnectionError("CDN unreachable")
+
+
+class _OneCategoryOk:
+    """A fake `http` that raises for the first category and serves the fixture for
+    the rest -- simulates a single dead category on an otherwise-healthy CDN."""
+    def __init__(self, payload):
+        self._payload = payload
+        self.calls = 0
+
+    def get(self, *a, **k):
+        self.calls += 1
+        if self.calls == 1:
+            raise ConnectionError("one dead category")
+        return _Resp(self._payload)
+
+
+def test_fetch_raises_when_every_category_fails():
+    # CDN fully down: all categories raise -> propagate (NOT return []), so
+    # _pull_into marks the rebet lane ok:false instead of healthy-empty.
+    with pytest.raises(ConnectionError):
+        fetch_rebet_props("sr:sport:2", "sr:tournament:486", http=_AllFail())
+
+
+def test_fetch_tolerates_partial_failure_and_returns_good_category_props():
+    # One category dead, the rest healthy -> swallow the bad one, return the good
+    # data. (The fixture is served for every non-failing category; merge_boards-
+    # style dedupe is not applied here, so assert the fixture's players are present
+    # rather than an exact count.)
+    http = _OneCategoryOk(_sample())
+    props = fetch_rebet_props("sr:sport:2", "sr:tournament:486",
+                              categories=("PLAYER_POINTS", "PLAYER_REBOUNDS"), http=http)
+    assert http.calls == 2                       # both categories attempted
+    assert props                                 # good category's props returned
+    assert "Ariel Atkins" in {p["player"] for p in props}
+    assert all(p["platform"] == "rebet" for p in props)
