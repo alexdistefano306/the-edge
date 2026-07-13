@@ -63,9 +63,11 @@ def _patch(monkeypatch, *, leagues, dk=_dk_mlb_ok):
     monkeypatch.setattr(ev_run_cli, "parse_ud", _parse_ud_empty)
     # main() now wires CLOUD_APP_FETCHERS (Plan-2 Task 1/2); stub the registry apps'
     # board fetches so main()-driven tests stay hermetic (no live parlayplay.io GET,
-    # no live prophetx.co per-league discovery/markets pulls).
+    # no live prophetx.co per-league discovery/markets pulls, no live Rebet
+    # CloudFront CDN GET).
     monkeypatch.setattr(ev_run_cli._parlayplay, "fetch_offering", lambda: {"offerings": []})
     monkeypatch.setattr(ev_run_cli._prophetx, "fetch_prophetx_board", lambda key: [])
+    monkeypatch.setattr(ev_run_cli._rebet, "fetch_rebet_props", lambda sport_id, league_id, **k: [])
     # WNBA/NBA now carry kalshi_series; stub the Kalshi fetch to empty ladders so the
     # main()-driven tests never touch api.elections.kalshi.com (byte-identical: no
     # ladders -> no prob_rows -> consensus(..., prob_rows=None)).

@@ -32,6 +32,7 @@ LEAGUES = {
         "label": "MLB", "enabled": True, "season": ((3, 15), (11, 10)),
         "pinnacle_league": 246, "pp_league_id": "2", "ud_sport_id": "MLB", "mlb_team_names": True,
         "kalshi_series": [],  # no MLB stats in kalshi STAT_MAP yet -> nothing to price
+        "rebet": None,  # Rebet WNBA-only at recon time (2026-07-12) -- no sport/league id captured for MLB yet
         "fd": {"event_type": 7511, "competition_ids": None, "tabs": ("pitcher-props",), "market_style": "player-dash-stat"},
         "dk_browser": {"league": "84240", "page": "https://sportsbook.draftkings.com/leagues/baseball/mlb", "subcat_hints": None, "individual": False},
     },
@@ -39,6 +40,7 @@ LEAGUES = {
         "label": "WNBA", "enabled": True, "season": ((5, 1), (10, 20)),
         "pinnacle_league": 578, "pp_league_id": "3", "ud_sport_id": "WNBA", "mlb_team_names": False,
         "kalshi_series": ["KXWNBAPTS", "KXWNBAREB", "KXWNBAAST"],  # PLAUSIBLE — live-check tickers
+        "rebet": {"sport_id": "sr:sport:2", "league_id": "sr:tournament:486"},  # live-verified 2026-07-12
         "fd": {"event_type": 7522, "competition_ids": (11295025,), "tabs": ("player-points", "player-assists", "player-rebounds", "player-combos", "player-threes"), "market_style": "player-dash-stat"},
         "dk_browser": {"league": "94682", "page": "https://sportsbook.draftkings.com/leagues/basketball/wnba", "subcat_hints": ("points o/u", "rebounds o/u", "assists o/u", "threes o/u", "pts + reb + ast o/u", "pts + ast o/u", "ast + reb o/u", "pts + reb o/u"), "individual": False},
     },
@@ -47,28 +49,30 @@ LEAGUES = {
         "pinnacle_league": None,  # verified: Pinnacle tennis carries no O/U player props, only futures
         "pp_league_id": "5", "ud_sport_id": "TENNIS", "mlb_team_names": False,
         "kalshi_series": [],  # no tennis player-prop ladders in kalshi STAT_MAP
+        "rebet": None,  # no Rebet sport/league id captured for tennis at recon time
         "fd": {"event_type": 2, "competition_ids": None, "tabs": ("player-markets",), "market_style": "player-line-in-name", "within_hours": 26},
         "dk_browser": {"league": None, "page": None, "discover_sport": "tennis", "subcat_hints": ("player aces", "player games won"), "individual": True},
     },
     # Fall pre-wiring — ids captured live 2026-07-11 where possible, enabled=False until a
     # live-season re-recon verifies payload shapes (esp. participant types / tab slugs).
-    "nfl": {"label": "NFL", "enabled": False, "season": ((9, 1), (2, 15)), "pinnacle_league": 889, "pp_league_id": "9", "ud_sport_id": "NFL", "mlb_team_names": False, "kalshi_series": ["KXNFLPASSYDS", "KXNFLRUSHYDS"], "fd": {"event_type": 6423, "competition_ids": (12282733,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": "88808", "page": "https://sportsbook.draftkings.com/leagues/football/nfl", "subcat_hints": None, "individual": False}},
-    "nba": {"label": "NBA", "enabled": False, "season": ((10, 1), (6, 30)), "pinnacle_league": 487, "pp_league_id": "7", "ud_sport_id": None, "mlb_team_names": False, "kalshi_series": ["KXNBAPTS", "KXNBAREB", "KXNBAAST"], "fd": {"event_type": 7522, "competition_ids": (10547864,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/basketball/nba", "subcat_hints": None, "individual": False}},
-    "nhl": {"label": "NHL", "enabled": False, "season": ((9, 15), (6, 30)), "pinnacle_league": 1456, "pp_league_id": "8", "ud_sport_id": None, "mlb_team_names": False, "kalshi_series": [], "fd": {"event_type": 7524, "competition_ids": None, "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/hockey/nhl", "subcat_hints": None, "individual": False}},
+    "nfl": {"label": "NFL", "enabled": False, "season": ((9, 1), (2, 15)), "pinnacle_league": 889, "pp_league_id": "9", "ud_sport_id": "NFL", "mlb_team_names": False, "kalshi_series": ["KXNFLPASSYDS", "KXNFLRUSHYDS"], "rebet": None, "fd": {"event_type": 6423, "competition_ids": (12282733,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": "88808", "page": "https://sportsbook.draftkings.com/leagues/football/nfl", "subcat_hints": None, "individual": False}},
+    "nba": {"label": "NBA", "enabled": False, "season": ((10, 1), (6, 30)), "pinnacle_league": 487, "pp_league_id": "7", "ud_sport_id": None, "mlb_team_names": False, "kalshi_series": ["KXNBAPTS", "KXNBAREB", "KXNBAAST"], "rebet": None, "fd": {"event_type": 7522, "competition_ids": (10547864,), "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/basketball/nba", "subcat_hints": None, "individual": False}},
+    "nhl": {"label": "NHL", "enabled": False, "season": ((9, 15), (6, 30)), "pinnacle_league": 1456, "pp_league_id": "8", "ud_sport_id": None, "mlb_team_names": False, "kalshi_series": [], "rebet": None, "fd": {"event_type": 7524, "competition_ids": None, "tabs": None, "market_style": "player-dash-stat"}, "dk_browser": {"league": None, "page": "https://sportsbook.draftkings.com/leagues/hockey/nhl", "subcat_hints": None, "individual": False}},
     # Cross-app-EV sports (spec 2026-07-11): enabled flips ONLY when the league's
     # grading source is wired (soccer: ESPN site.api; lol: Oracle's Elixir/Leaguepedia;
     # cs2: bo3.gg — see docs/research/2026-07-11-projection-predictors.md §build order).
     # None ids are recon-gated (docs/recon/), not unknown-unknowns: PP esports league
-    # ids need the browser-context fetch; UD sport ids need a live-slate payload.
+    # ids need the browser-context fetch; UD sport ids need a live-slate payload;
+    # Rebet carried no esports at 2026-07-12 recon capture time.
     "cs2": {"label": "CS2", "enabled": False, "season": ((1, 1), (12, 31)),
             "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
-            "kalshi_series": [], "fd": None, "dk_browser": None},
+            "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
     "lol": {"label": "LoL", "enabled": False, "season": ((1, 1), (12, 31)),
             "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
-            "kalshi_series": [], "fd": None, "dk_browser": None},
+            "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
     "soccer": {"label": "Soccer", "enabled": False, "season": ((1, 1), (12, 31)),
                "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
-               "kalshi_series": [], "fd": None, "dk_browser": None},
+               "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
 }
 
 

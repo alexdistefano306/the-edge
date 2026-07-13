@@ -12,6 +12,7 @@ import edge.ev_run_local as ev_run_local
 from edge.data import onyxodds as _onyxodds
 from edge.data import parlayplay as _parlayplay
 from edge.data import prophetx as _prophetx
+from edge.data import rebet as _rebet
 from edge.leagues import LEAGUES
 from edge.sources import normalize_prop
 
@@ -80,10 +81,11 @@ def _patch(monkeypatch, *, leagues, dk=_dk_multi_ok, pinnacle=_pinnacle_ok,
     monkeypatch.setattr(ev_run_local, "parse_ud", ud_parse)
     # main() now wires LOCAL_APP_FETCHERS = CLOUD_APP_FETCHERS + onyxodds (Plan-2
     # Task 5). Stub every registry app's board fetch so main()-driven tests stay
-    # hermetic: no live parlayplay.io / prophetx.co GET, and — critically — no
-    # Camoufox launch for OnyxOdds' local browser fetch.
+    # hermetic: no live parlayplay.io / prophetx.co / Rebet CloudFront CDN GET,
+    # and — critically — no Camoufox launch for OnyxOdds' local browser fetch.
     monkeypatch.setattr(_parlayplay, "fetch_offering", lambda: {"offerings": []})
     monkeypatch.setattr(_prophetx, "fetch_prophetx_board", lambda key: [])
+    monkeypatch.setattr(_rebet, "fetch_rebet_props", lambda sport_id, league_id, **k: [])
     monkeypatch.setattr(_onyxodds, "fetch_onyxodds_board", lambda key: {})
 
 
