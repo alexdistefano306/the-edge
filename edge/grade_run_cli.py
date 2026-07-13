@@ -1,11 +1,13 @@
-"""CLI: grade pending MLB picks from box scores.
+"""CLI: grade pending picks from box scores, per league.
 
 Run:  python -m edge.grade_run_cli
 
-Requires AIRTABLE_API_KEY and live network access to statsapi.mlb.com.
+MLB requires AIRTABLE_API_KEY and live network access to statsapi.mlb.com.
+WNBA requires AIRTABLE_API_KEY and live network access to site.api.espn.com.
 If you are behind a TLS-intercepting proxy, set REQUESTS_CA_BUNDLE to your
 proxy's root CA bundle first (see README).
 """
+import edge.calib as calib
 from edge.airtable import open_table, AirtableClient
 from edge.grade_run import grade_pending
 from edge.data.mlb import (
@@ -15,6 +17,7 @@ from edge.data.mlb import (
     fetch_boxscore,
     extract_boxscore_stat,
 )
+from edge.data.wnba import wnba_day_stats
 
 # MLB live-settlement map: Airtable Prop Type -> (box-score group, stat key). The box
 # GROUP is load-bearing — two-way players carry the same key in both lines, so a
@@ -92,21 +95,66 @@ def fetch_actual(fields):
         return None
 
 
+def wnba_gradeable_prop_types():
+    # calib.REALIZED['wnba'] is the single composite-capable stat registry (spec
+    # §4.1.5) -- unlike MLB's group-aware STAT_MAP, WNBA has no batting/pitching
+    # ambiguity to resolve, so the registry doubles as the gradeable-set source.
+    return set(calib.REALIZED.get("wnba", {}))
+
+
+def wnba_fetch_actual(fields):
+    """Resolve a logged WNBA pick to the player's real stat, or None if
+    unavailable.
+
+    pick -> that day's FINAL games (wnba_day_stats merges every final game on
+    Game Date via edge.data.wnba's fetch_scoreboard + fetch_boxscore) -> the
+    flat per-player stat dict -> value via calib.REALIZED['wnba'][prop_type]
+    (composite-capable, e.g. Pts+Rebs+Asts sums correctly). Returns None on any
+    miss -- including a DNP, which parse_boxscore_stats drops rather than
+    zero-fills -- so determine_result grades it Void, never Loss.
+    """
+    prop_type = fields.get("Prop Type")
+    game_date = fields.get("Game Date")
+    extractor = calib.REALIZED.get("wnba", {}).get(prop_type)
+    if extractor is None or not game_date:
+        return None
+    try:
+        day_stats = wnba_day_stats(game_date)
+    except Exception:
+        return None
+    stats = day_stats.get(str(fields.get("Player", "")).lower().strip())
+    if stats is None:
+        return None
+    return extractor(stats)
+
+
+# Per-league fetch dispatch (spec §4.1.5): Airtable Sport value -> (fetch_actual
+# fn, gradeable-prop-types fn). MLB keeps its exact existing group-aware path;
+# WNBA is new. Add a league here (plus its own fetch_actual) to onboard it --
+# main() and grade_pending need no further change.
+DISPATCH = {
+    "MLB": (fetch_actual, gradeable_prop_types),
+    "WNBA": (wnba_fetch_actual, wnba_gradeable_prop_types),
+}
+
+
 def main():
     client = AirtableClient(open_table())
-    rows = client.get_ungraded("MLB")
-    # Surface picks that can NEVER grade with the current mappings (don't hide them
-    # in the silent 'skipped' bucket — that's how the loop went cold before).
-    ungradeable = sorted({
-        r["fields"].get("Prop Type") for r in rows
-        if r["fields"].get("Prop Type") not in gradeable_prop_types()
-    } - {None})
-    if ungradeable:
-        print("WARNING: no box-score mapping for these prop types — they will NEVER "
-              "auto-grade until added to STAT_MAP/COMPOSITE: " + ", ".join(ungradeable))
-    summary = grade_pending(client, fetch_actual)
-    print(f"Graded: {summary['graded']}  "
-          f"Skipped (box score not posted yet): {summary['skipped']}")
+    for sport, (fetch_fn, gradeable_fn) in DISPATCH.items():
+        rows = client.get_ungraded(sport)
+        gradeable = gradeable_fn()
+        # Surface picks that can NEVER grade with the current mappings (don't hide
+        # them in the silent 'skipped' bucket — that's how the loop went cold before).
+        ungradeable = sorted({
+            r["fields"].get("Prop Type") for r in rows
+            if r["fields"].get("Prop Type") not in gradeable
+        } - {None})
+        if ungradeable:
+            print(f"WARNING: no box-score mapping for these {sport} prop types — "
+                  "they will NEVER auto-grade until added: " + ", ".join(ungradeable))
+        summary = grade_pending(client, fetch_fn, sport=sport)
+        print(f"{sport} — Graded: {summary['graded']}  "
+              f"Skipped (box score not posted yet): {summary['skipped']}")
 
 
 if __name__ == "__main__":
