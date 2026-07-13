@@ -25,7 +25,8 @@ def test_unmapped_prop_returns_none():
 
 
 def test_gradeable_covers_every_intake_prop():
-    # No silent dead-zone: every prop type intake accepts must be auto-gradeable.
+    # No silent dead-zone: every MLB prop type intake accepts must be auto-gradeable.
+    # VARIANCE is league-scoped (Task F3); gradeable_prop_types() is MLB-only today.
     from edge.intake import VARIANCE
     gradeable_lower = {p.lower() for p in gradeable_prop_types()}
-    assert set(VARIANCE) <= gradeable_lower
+    assert set(VARIANCE["mlb"]) <= gradeable_lower

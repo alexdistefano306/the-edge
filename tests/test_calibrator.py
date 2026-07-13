@@ -1,6 +1,8 @@
 import math
 
-from edge.calibrator import featurize, train, predict, log_loss, split_holdout, gate
+from edge.calibrator import (
+    featurize, train, predict, log_loss, split_holdout, gate, expected_weight_count,
+)
 
 
 def _row(p, prop="Hits", lean="OVER", outcome="over", date="2026-07-01"):
@@ -68,6 +70,20 @@ def test_gate_respects_champion():
     champ = gate(tr, ho)["weights"]
     again = gate(tr, ho, champion_weights=champ)   # identical challenger can't beat champ by margin
     assert again["ship"] is False
+
+
+def test_expected_weight_count_mlb_default_and_explicit():
+    # today's model: 5 features + 1 bias = 6 -- the length scan.load_calibration
+    # used to hardcode.
+    assert expected_weight_count() == 6
+    assert expected_weight_count("mlb") == 6
+
+
+def test_expected_weight_count_unregistered_league_is_none():
+    # No calibrator model defined yet -> None, not a made-up length. WNBA has no
+    # calibrator this slice.
+    assert expected_weight_count("wnba") is None
+    assert expected_weight_count("lol") is None
 
 
 def test_gate_never_ships_from_empty_train():

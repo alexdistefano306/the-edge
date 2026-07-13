@@ -1,27 +1,40 @@
+# League-scoped (spec §4.1.4): {league: {prop_type: 'stable'|'medium'|'volatile'}}.
+# MLB carries today's real values unchanged; WNBA is an empty bucket for now (every
+# prop_type falls through to the 'medium' default) — populated with real values in
+# Task W3.
 VARIANCE = {
-    "strikeouts": "stable",
-    "pitching outs": "stable",
-    "outs": "stable",
-    "pitches thrown": "stable",
-    "hits": "medium",
-    "hits+runs+rbis": "medium",
-    "walks allowed": "medium",
-    "batter walks": "medium",
-    "hitter strikeouts": "medium",
-    "earned runs allowed": "medium",
-    "hits allowed": "medium",
-    "total bases": "volatile",
-    "home runs": "volatile",
-    "rbis": "volatile",
-    "runs": "volatile",
-    "stolen bases": "volatile",
-    "doubles": "volatile",
-    "triples": "volatile",
+    "mlb": {
+        "strikeouts": "stable",
+        "pitching outs": "stable",
+        "outs": "stable",
+        "pitches thrown": "stable",
+        "hits": "medium",
+        "hits+runs+rbis": "medium",
+        "walks allowed": "medium",
+        "batter walks": "medium",
+        "hitter strikeouts": "medium",
+        "earned runs allowed": "medium",
+        "hits allowed": "medium",
+        "total bases": "volatile",
+        "home runs": "volatile",
+        "rbis": "volatile",
+        "runs": "volatile",
+        "stolen bases": "volatile",
+        "doubles": "volatile",
+        "triples": "volatile",
+    },
+    "wnba": {},
 }
 
 
-def variance_class(prop_type):
-    return VARIANCE.get(str(prop_type).strip().lower(), "medium")
+def variance_class(prop_type, league="mlb"):
+    """Volatility bucket for `prop_type` within `league`. The `league` arg is
+    back-compat-optional: every existing MLB caller (no league arg) gets today's
+    exact MLB behavior via the 'mlb' default. A league with no entry for a
+    prop_type — including an entirely empty bucket like 'wnba' pending Task W3, or
+    an unregistered league — defaults to 'medium'."""
+    bucket = VARIANCE.get(str(league).strip().lower(), {})
+    return bucket.get(str(prop_type).strip().lower(), "medium")
 
 
 def parse_props_input(text):

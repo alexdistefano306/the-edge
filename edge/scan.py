@@ -396,10 +396,10 @@ def main(top_n=15, publish=False):
     leagues = [(key, cfg) for key, cfg in active_leagues()
                if get_projector(key) is not None]
 
-    cal_weights = load_calibration()          # once per run; None => rank on raw prob_over
     all_entries = []
     counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
     for key, cfg in leagues:
+        cal_weights = load_calibration(key)   # per-league; None => rank on raw prob_over
         enrich = _enricher_for(key, cal_weights)
         if enrich is None:
             print(f"[{key}] projector registered but no scan enricher — skipping")
@@ -482,17 +482,31 @@ def _lean_for_cal(prob_over):
     return "lean"
 
 
-def load_calibration():
-    """ml/calibration.json weights, or None (missing env, fetch failure, bad shape).
-    Fetched once per run; NEVER a crash path — any failure prints and returns None."""
-    url = os.environ.get("ML_CALIBRATION_URL")
+def load_calibration(league="mlb"):
+    """`league`'s ml/calibration.json weights, or None (no calibrator model defined
+    for this league, missing env, fetch failure, bad shape). Fetched once per
+    league per run; NEVER a crash path — any failure prints and returns None.
+
+    Per-league (spec §4.1.6): each league resolves its own expected weight-vector
+    length via `calibrator.expected_weight_count`, replacing the old hardcoded
+    `len(w) == 6`. MLB is unchanged byte-for-byte (same env var, same length-6
+    check). A league absent from that registry — WNBA, this slice — returns None
+    immediately with no network fetch attempted, so it always ranks on raw
+    prob_over (apply_calibration(proj, prop_type, None) -> cal_p=None)."""
+    from edge.calibrator import expected_weight_count
+    league = str(league).strip().lower()
+    n = expected_weight_count(league)
+    if n is None:
+        return None
+    url = os.environ.get("ML_CALIBRATION_URL") if league == "mlb" else \
+        os.environ.get(f"ML_CALIBRATION_URL_{league.upper()}")
     if not url:
         return None
     try:
         r = requests.get(url, timeout=30)
         r.raise_for_status()
         w = r.json().get("weights")
-        return w if isinstance(w, list) and len(w) == 6 else None
+        return w if isinstance(w, list) and len(w) == n else None
     except Exception as e:
         print(f"calibration unavailable ({e}); ranking on raw prob_over")
         return None
