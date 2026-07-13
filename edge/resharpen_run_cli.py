@@ -143,8 +143,10 @@ def _kalshi_market(sharp_rows_list, leagues):
     sharpness test. Reuses fetch_kalshi_ladders + kalshi_prob_rows (the SAME code the
     EV feed folds into consensus) so the validation can never drift from the live lane.
     Fail-soft at every layer: no kalshi_series configured, an empty sharp board, a
-    blocked/TLS-intercepted Kalshi API, or zero priceable overlaps all return {} ->
-    'insufficient live data' downstream, never a crash."""
+    blocked/TLS-intercepted Kalshi API, a malformed ladder/row that makes pricing
+    throw, or zero priceable overlaps all return {} -> 'insufficient live data'
+    downstream, never a crash. The whole fetch->price->consensus body is guarded so
+    a single bad rung can't sink the weekly report."""
     from edge.data.kalshi import fetch_kalshi_ladders, kalshi_prob_rows
     series = sorted({s for _, cfg in leagues
                      for s in (cfg.get("kalshi_series") or [])})
@@ -152,18 +154,18 @@ def _kalshi_market(sharp_rows_list, leagues):
         return {}
     try:
         ladders = fetch_kalshi_ladders(series)
-    except Exception as e:                # Kalshi API blocked (datacenter/TLS): honest empty
-        print(f"resharpen[kalshi]: ladders DEAD ({e})")
+        seen, props = set(), []           # dedupe the sharp board to distinct props to price
+        for r in sharp_rows_list:
+            sig = (r["player"], r["prop_type"], float(r["line"]))
+            if sig in seen:
+                continue
+            seen.add(sig)
+            props.append({"player": r["player"], "prop_type": r["prop_type"], "line": r["line"]})
+        krows = kalshi_prob_rows(ladders, props)
+        return consensus([], prob_rows=krows) if krows else {}
+    except Exception as e:                # blocked API / malformed ladder / bad row: honest empty
+        print(f"resharpen[kalshi]: arm DEAD ({e})")
         return {}
-    seen, props = set(), []               # dedupe the sharp board to distinct props to price
-    for r in sharp_rows_list:
-        sig = (r["player"], r["prop_type"], float(r["line"]))
-        if sig in seen:
-            continue
-        seen.add(sig)
-        props.append({"player": r["player"], "prop_type": r["prop_type"], "line": r["line"]})
-    krows = kalshi_prob_rows(ladders, props)
-    return consensus([], prob_rows=krows) if krows else {}
 
 
 def _render_md(today, app_lines, skipped, sharp_ok, kalshi_line):
@@ -217,8 +219,14 @@ def main():
 
     # Kalshi arm (advisory): re-check whether Kalshi still prices sharp over the same
     # board. No role to flip -- Kalshi is a probability source, not a registry app.
-    kalshi_market = _kalshi_market(sharp_rows_list, leagues) if sharp_market else {}
-    kalshi_report = sharpness_report(kalshi_market, sharp_market) if kalshi_market else None
+    # Fully guarded (like the sharp block above): any failure degrades this one line to
+    # "insufficient live data" without sinking the app report already computed.
+    try:
+        kalshi_market = _kalshi_market(sharp_rows_list, leagues) if sharp_market else {}
+        kalshi_report = sharpness_report(kalshi_market, sharp_market) if kalshi_market else None
+    except Exception as e:
+        print(f"resharpen[kalshi]: arm DEAD ({e})")
+        kalshi_report = None
     kalshi_line = kalshi_report_line(kalshi_report)
     print(kalshi_line)
 
