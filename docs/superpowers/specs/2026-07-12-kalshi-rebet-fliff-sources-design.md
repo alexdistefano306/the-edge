@@ -87,15 +87,29 @@ Skip any Kalshi contract whose two-sided spread exceeds a tunable threshold
 the dead Polymarket books. A ladder is usable only if the rungs bracketing the
 line pass the gate. Gate constants live in `edge/data/kalshi.py`, tunable.
 
-### Consensus integration
+### Consensus integration — and Kalshi is NOT assumed sharp
 `consensus()` today devigs two-sided American prices. Kalshi supplies a
 **pre-computed devigged P(over)** instead. Extend `consensus()` (or a thin
-adapter into it) to accept a "direct-probability" sharp contributor keyed by the
-same `(pick_key, line)` as book rows, averaged into the two-sided consensus as an
-additional sharp source. This must be **purely additive**: with no Kalshi rows
-present, `consensus()` output is byte-identical (golden guard). Kalshi is a
-sharp-tier source (like Pinnacle), never a bet target — it is not registered in
-`edge/apps.py`.
+adapter into it) to accept a "direct-probability" contributor keyed by the same
+`(pick_key, line)` as book rows. This must be **purely additive**: with no
+Kalshi rows present, `consensus()` output is byte-identical (golden guard).
+Kalshi is never a bet target — it is not registered in `edge/apps.py`.
+
+**Kalshi must EARN sharp status; it is not sharp by fiat.** Being a regulated
+real-money exchange is a point in its favor over a soft book, but sharpness is
+price efficiency, and a thin market is not efficient (the Polymarket lesson:
+real market, dead liquidity, meaningless price). Many player-prop ladders are
+thin. So Kalshi is treated as a *candidate* sharp source, validated exactly like
+ProphetX was:
+- **Liquidity/spread gate** (per §"Liquidity gate") drops thin/wide markets
+  before they contribute anything.
+- **Sharpness test** (`edge/anchor.py::sharpness_report`, the existing
+  machinery): devig Kalshi's prices against the Pinnacle/FD sharp consensus over
+  overlapping props; Kalshi feeds the sharp consensus tier only where it passes
+  the median-gap bar, else it is held out (or contributes at a lower-trust tier).
+  This runs through the same scheduled re-classification as the apps
+  (`edge/resharpen_run_cli.py`), so Kalshi's status tracks its real liquidity
+  over time rather than being asserted once.
 
 ### Grading / leagues
 Kalshi player props map to existing canonical stats via `edge/sources.py`
@@ -103,46 +117,62 @@ aliases (add Kalshi's stat labels). Only sports already enabled in
 `edge/leagues.py` consume Kalshi; new leagues stay gated on their own grading
 source as before.
 
-## 2. Rebet + Fliff (local, shared WebSocket capture)
+## 2. Rebet + Fliff (REST-first — pre-game snapshot; WS only as fallback)
 
-### Shared mechanism (`edge/data/ws_capture.py`, new)
-Extends the DK/Camoufox precedent (`edge/data/dk_browser.py`). Launch Camoufox
-with the user's logged-in session; `add_init_script` installs a
-`window.WebSocket` hook **before** the SPA loads (this is why post-load
-interception failed during recon — the odds WebSocket opens at page load). The
-hook records odds/diff frames into a page-global; after the board settles, the
-mechanism reads the accumulated frames and returns them. Parameterized per app:
-entry URL, expected WebSocket host(s), and a per-app frame→board reducer.
-`local_only`; the shared fetch/health conventions match the existing local
-runner.
+**Corrected from an earlier WS-only assumption.** Testing a *pre-game*
+(PREMATCH) Rebet event showed the board loads over **public REST** — the
+WebSocket is only for *live* in-play updates (the earlier WS conclusion came
+from testing one live game). So the primary path for both apps is their
+pre-game REST snapshot; the Camoufox WebSocket-intercept is a **fallback** kept
+only for whatever markets prove REST-inaccessible (e.g. if player props for some
+sports turn out to be WS-pushed).
 
-### Rebet (`edge/data/rebet.py`)
-- Entry `https://play.rebet.app/sportsbook`; odds over a page-load WebSocket.
-  Public CDN (`d18egz9kdmewpc.cloudfront.net/sportsbook/v3`) supplies
-  sports/leagues/events **structure** (used for player/team/event context);
-  the WebSocket supplies **prices**. Sportradar-backed (`sr:sport:*`,
-  `sr:match:*` ids).
-- Parse captured frames → normalized player-prop props (`platform="rebet"`,
-  role target, per-pick odds in the Underdog `odds` shape). Register `"rebet"`
-  in `edge/apps.py` (`local_only: True`, `enabled` gated on a live smoke test).
+### Rebet (`edge/data/rebet.py`) — public REST, cloud-capable
+- Odds via the **public** CDN `d18egz9kdmewpc.cloudfront.net/sportsbook/v3`
+  (no auth, `credentials:'omit'` → 200). Structure: `/all-sports`,
+  `/tabs/sports/{sr:sport:N}[/leagues]`; per-event markets:
+  `GET /events/{sr:match:ID}` returns `data.market_data[]`, each market with
+  `outcome[]` carrying `odds` (American) **and** `probabilities` (implied) —
+  Sportradar-backed.
+- **Build-time confirmation (first task):** the tested pre-game event
+  (Summer League) returned only game lines (Winner/Handicap/Total). Fetch an
+  in-season **WNBA/MLB** pre-game event and confirm whether player-prop markets
+  appear in `market_data` (or via a market-group/category call) over REST. If
+  yes → Rebet is a **cloud** adapter (no browser). If player props are WS-only →
+  use the WS-intercept fallback for props only. Resolve this before writing the
+  parser, so we don't generalize from one no-props example again.
+- The `/events?sport_id=...` list needs a filter param not yet cracked; event
+  ids come from `/tabs`/league browse — the build nails the exact events-list
+  query. Parse → normalized props (`platform="rebet"`, role target). Register
+  `"rebet"` in `edge/apps.py` (cloud if REST-confirmed, else `local_only`).
 
 ### Fliff (`edge/data/fliff.py`)
-- Entry `https://sports.getfliff.com/sports` (the real web app — **not**
-  `getfliff.com`, which is the marketing splash, and **not** `fliff.com`, an
-  unrelated film festival). REST at `app.getfliff.com`
-  (`fc_mobile_api_public/private`), odds over the **"Herald"** WebSocket
-  (`herald-1/2.app.getfliff.com`). Client-side `navigator.geolocation` + Radar
-  location gate runs in-browser (no native app needed); the user's session is
-  already location-verified.
-- Parse captured Herald frames → normalized props (`platform="fliff"`, role
-  target). Register `"fliff"` (`local_only: True`, `enabled` gated on smoke test).
+- Real web app `https://sports.getfliff.com/sports` (**not** `getfliff.com` —
+  marketing splash; **not** `fliff.com` — an unrelated film festival). REST at
+  `app.getfliff.com` (`fc_mobile_api_public/private`); a **"Herald"** WebSocket
+  (`herald-1/2.app.getfliff.com`) for live updates. Client-side
+  `navigator.geolocation` + Radar location gate runs in-browser; the user's
+  session is location-verified. Fliff needs the **logged-in session** (unlike
+  Rebet's fully public CDN), so it is `local_only` regardless of transport.
+- **Build-time confirmation:** probe the `fc_mobile_api_public` pre-game
+  endpoints for a REST board+props snapshot first (mirroring the Rebet finding);
+  fall back to the Herald WS-intercept only for markets REST doesn't carry.
+  Parse → normalized props (`platform="fliff"`, role target, `local_only: True`,
+  `enabled` gated on a live smoke test).
+
+### Shared fallback mechanism (`edge/data/ws_capture.py`, new — only if needed)
+If a build-time check shows player props are WS-pushed, add this: Camoufox +
+`add_init_script` hooking `window.WebSocket` **before** the SPA loads (post-load
+hooks miss the page-load socket), capturing odds/diff frames → board. Extends
+the DK/Camoufox precedent. Only built if the REST-first path leaves props
+uncovered.
 
 ### Honest confidence caveat
-Neither Rebet nor Fliff yields a clean fixture in advance — the odds WebSocket
-opens before any hook placeable from outside the adapter's own browser. Their
-parsers are therefore developed against the live frames and verified on the
-user's machine (medium confidence, exactly like Onyx's in-memory-bearer fetch).
-Both are fail-soft: a capture failure marks the lane dead, never crashes a run.
+Rebet's REST board is verified reachable and CI-testable if props are REST-borne.
+Fliff needs the logged-in session (local). Any WS-fallback parser is developed
+against live frames and verified on the user's machine (medium confidence, like
+Onyx's fetch). All paths are fail-soft: a capture failure marks the lane dead,
+never crashes a run.
 
 ## Error handling
 - Kalshi: rate-limit backoff; a blocked/5xx response marks the Kalshi source
@@ -159,16 +189,22 @@ Both are fail-soft: a capture failure marks the lane dead, never crashes a run.
   captured ladder fixture** from recon; a `consensus()` integration test proving
   Kalshi contributes a sharp p_over; and a **golden regression test** that
   `consensus()`/`ev_rows` output is byte-identical with no Kalshi rows present.
-- **Rebet/Fliff:** parser tests against captured frame samples (best-effort;
-  built iteratively). The WebSocket-capture mechanism itself is local-only and
-  not CI-tested; a smoke test on the user's machine confirms each end-to-end.
+- **Rebet:** if props are REST-borne (build-time check), parser tests against a
+  captured `/events/{id}` fixture, CI-testable like ParlayPlay. Any WS-fallback
+  parser is tested against captured frame samples (best-effort, local-only).
+- **Fliff:** parser tests against a captured REST/WS sample; local-only, smoke-
+  tested on the user's machine end-to-end.
 - Full suite + existing golden guard stay green.
 
 ## Phasing (reversible-by-default, PR per component)
 1. **Kalshi** — `kalshi_ladder.py` + `kalshi.py` + consensus integration +
-   aliases + tests. Cloud, fixture exists, cleanest — ships first.
-2. **Shared `ws_capture.py`** + **Rebet** adapter (first consumer).
-3. **Fliff** adapter (reuses `ws_capture.py`).
+   sharpness/liquidity gating + aliases + tests. Cloud, fixture exists — ships
+   first.
+2. **Rebet** — first task confirms player-props-over-REST against an in-season
+   game; then `edge/data/rebet.py` (cloud if REST-confirmed). Builds
+   `edge/data/ws_capture.py` only if the check shows props are WS-only.
+3. **Fliff** — REST-first probe, then adapter (local-only); reuses
+   `ws_capture.py` if it exists.
 Each is an independently-droppable PR.
 
 ## Out of scope
