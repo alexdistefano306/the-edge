@@ -48,6 +48,17 @@ def test_entry_lean_thresholds():
     assert flat["projection"]["lean"] == "lean"
 
 
+def test_entry_carries_league_from_prop():
+    # league is threaded from the prop (populated by scan's per-league loop) onto
+    # every board entry — projectable and skipped alike.
+    proj = build_board_entry({**PROP, "league": "mlb"}, ENRICHED)
+    assert proj["league"] == "mlb"
+    skipped = build_board_entry({**PROP, "league": "mlb"}, {"skip_reason": "not_projectable"})
+    assert skipped["league"] == "mlb"
+    # absent league (e.g. a prop from a path that never set it) is carried as None
+    assert build_board_entry(PROP, ENRICHED)["league"] is None
+
+
 def test_entry_skip_reason_when_not_projectable():
     e = build_board_entry(PROP, {"skip_reason": "player_id_unresolved"})
     assert e["projectable"] is False

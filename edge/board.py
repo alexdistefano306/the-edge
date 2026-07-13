@@ -9,9 +9,11 @@ import re
 
 from edge.prerank import prerank_score, VARIANCE_WEIGHT
 from edge.odds import UD_BASE, PP_BASE, dfs_breakeven, compute_edge
+from edge.projection.registry import PROJECTORS
 
-# prop_type -> the per-game gamelog stat key it maps to
-PROP_STAT_KEY = {"Strikeouts": "strikeOuts", "Hits": "hits", "Total Bases": "totalBases"}
+# prop_type -> the per-game gamelog stat key it maps to (sourced from the MLB
+# entry of the per-league projector registry — see edge.projection.registry)
+PROP_STAT_KEY = PROJECTORS["mlb"].stat_key
 
 # Rank with prob_over clamped to 0.5 +/- this. The model's most extreme outputs are
 # disproportionately its biggest errors (winner's curse); capping what extremity can buy
@@ -94,6 +96,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
     others carry only a skip_reason. Reserves slots for later-phase data."""
     base = {
         "id": slug(prop),
+        "league": prop.get("league"),
         "player": prop["player"],
         "player_id": prop.get("player_id"),
         "team": prop.get("team"),

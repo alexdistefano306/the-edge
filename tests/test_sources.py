@@ -94,6 +94,38 @@ def test_esports_and_soccer_aliases():
     assert canonical_stat("assists") == "Assists"   # unchanged WNBA mapping
 
 
+def test_normalize_prop_carries_league():
+    # league defaults to None (Feed 2 tags rows downstream) but is populated by
+    # Feed 1's per-league scan loop before the dedupe/merge keys read it.
+    assert normalize_prop("A", "Hits", 1.5, "PrizePicks")["league"] is None
+    assert normalize_prop("A", "Hits", 1.5, "PrizePicks", league="mlb")["league"] == "mlb"
+
+
+def test_merge_keeps_same_prop_across_leagues():
+    # Same player/prop/line/platform in two different leagues is NOT a dup — the
+    # league leads the dedupe key so sports never collide.
+    a = [normalize_prop("Cross Sport", "Points", 1.5, "PrizePicks", league="mlb")]
+    b = [normalize_prop("Cross Sport", "Points", 1.5, "PrizePicks", league="wnba")]
+    assert len(merge_boards(a, b)) == 2
+
+
+def test_dedupe_keeps_same_prop_across_leagues():
+    props = [normalize_prop("Cross Sport", "Points", 1.5, "PrizePicks", league="mlb"),
+             normalize_prop("Cross Sport", "Points", 1.5, "Underdog", league="wnba")]
+    out = dedupe_props(props)
+    assert len(out) == 2
+    assert {e["league"] for e in out} == {"mlb", "wnba"}
+
+
+def test_dedupe_collapses_same_league_across_books():
+    # Same league + player/prop/line on two books still collapses to one bet.
+    props = [normalize_prop("Same League", "Hits", 1.5, "PrizePicks", league="mlb"),
+             normalize_prop("Same League", "Hits", 1.5, "Underdog", league="mlb")]
+    out = dedupe_props(props)
+    assert len(out) == 1
+    assert set(out[0]["platforms"]) == {"PrizePicks", "Underdog"}
+
+
 def test_dedupe_keeps_each_books_odds():
     ud_odds = {"over": {"american": -112, "multiplier": 1.0},
                "under": {"american": -108, "multiplier": 1.0}}

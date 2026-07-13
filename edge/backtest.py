@@ -1,9 +1,14 @@
 """Retro-backtest of the MODEL's archived closing leans (grading is vs closing
 snapshots, not pick-time — recorded as a caveat in the artifact). Reads history,
-changes nothing: the point is a calibration verdict before live picks settle."""
-from edge.clv import pick_key, stamp_to_et_date
+changes nothing: the point is a calibration verdict before live picks settle.
 
-STAT_KEY = {"Strikeouts": "strikeOuts", "Hits": "hits", "Total Bases": "totalBases"}
+Realized-value resolution is sourced from the shared league-scoped stat registry
+`edge.calib.REALIZED` (F4) — no local prop->stat dict. The model only leans on the
+projectable props (Strikeouts/Hits/Total Bases), all present in REALIZED['mlb'], so
+grading is unchanged; a prop that is unmapped for the league, or whose box-score stat
+is absent, resolves to None and drops the row (never a zero-filled under)."""
+from edge.calib import REALIZED
+from edge.clv import pick_key, stamp_to_et_date
 
 
 def closing_by_date(path_snapshots):
@@ -26,18 +31,22 @@ def closing_by_date(path_snapshots):
     return out
 
 
-def grade_row(row, day_stats):
-    """A closing row + that date's name-keyed stats -> graded outcome, or None
-    when unmatchable (no prob_over, unknown prop type, player not in any boxscore)."""
+def grade_row(row, day_stats, league="mlb"):
+    """A closing row + that date's name-keyed stats -> graded outcome, or None when
+    unmatchable (no prob_over, prop type unmapped for the league, player not in any
+    boxscore, or a required stat key absent — dropped, not zero-filled). `league` is
+    back-compat-optional: MLB callers get today's behavior via the 'mlb' default."""
     if row.get("prob_over") is None:
         return None
-    stat_key = STAT_KEY.get(row["prop_type"])
-    if stat_key is None:
+    extractor = REALIZED.get(league, {}).get(row["prop_type"])
+    if extractor is None:
         return None
     stats = day_stats.get(str(row["player"]).lower().strip())
     if stats is None:
         return None
-    value = stats.get(stat_key, 0)
+    value = extractor(stats)
+    if value is None:                    # missing stat -> drop, don't zero-fill
+        return None
     line = row["line"]
     outcome = "push" if value == line else ("over" if value > line else "under")
     return {"prob_over": row["prob_over"], "lean": row.get("lean"), "outcome": outcome}
@@ -62,7 +71,7 @@ def backtest_report(closing, stats_by_date):
         day_stats = stats_by_date[date]
         for row in closing[date].values():
             sample += 1
-            if row.get("prob_over") is None or STAT_KEY.get(row["prop_type"]) is None:
+            if row.get("prob_over") is None or row["prop_type"] not in REALIZED["mlb"]:
                 skipped += 1
                 continue
             g = grade_row(row, day_stats)

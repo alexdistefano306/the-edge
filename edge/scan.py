@@ -29,6 +29,8 @@ from edge.data.parks import park_factor
 from edge.sources import merge_boards, dedupe_props
 from edge.live import classify_prop, project_prop
 from edge.board import build_board, board_envelope, PROP_STAT_KEY
+from edge.leagues import active_leagues
+from edge.projection.registry import get_projector
 from edge.projection.context import (
     opp_k_factor, opp_pitcher_factor, shrink,
     LEAGUE_K_PCT, LEAGUE_HITS_PER_PA, LEAGUE_TB_PER_PA, PSEUDO_PA, PSEUDO_BF,
@@ -52,13 +54,18 @@ PROJECTABLE = {"Strikeouts", "Hits", "Total Bases"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def collect_props():
-    """Pull and merge both boards. A board that fails is skipped loudly, not silently."""
+def collect_props(league="mlb"):
+    """Pull and merge both boards for one league. A board that fails is skipped
+    loudly, not silently. Every sourced prop is tagged with `league` BEFORE the
+    merge so the (league, player, prop_type, line, platform) dedupe key is
+    populated — normalize_prop creates the field, this loop fills its value."""
     boards = []
     for name, fn in (("PrizePicks", lambda: prizepicks.fetch_board(standard_only=True)),
                      ("Underdog", underdog.fetch_board)):
         try:
             b = fn()
+            for p in b:
+                p["league"] = league
             print(f"{name}: {len(b)} props")
             boards.append(b)
         except Exception as e:
@@ -370,17 +377,42 @@ def make_enricher(season=SEASON, cal_weights=None):
     return enrich
 
 
-def main(top_n=15, publish=False):
-    boards = collect_props()
-    props = dedupe_props(boards)
-    print(f"merged + deduped: {len(props)} props")
+def _enricher_for(league, cal_weights):
+    """The per-league enrich(prop) callable. MLB is the only sport wired into Feed 1
+    in this slice (its StatsAPI enrich chain, unchanged); a league that has a
+    projector registered but no enricher here is skipped by the caller (fail-soft),
+    so registering a projector alone can't silently emit un-enriched props."""
+    if league == "mlb":
+        return make_enricher(cal_weights=cal_weights)
+    return None
 
-    cal_weights = load_calibration()          # once per run; None => rank on raw prob_over
-    entries = build_board(props, make_enricher(cal_weights=cal_weights), top_n=top_n)
-    counts = {"merged_deduped": len(props),
-              "projectable": sum(1 for e in entries if e["projectable"]),
-              "in_focus": sum(1 for e in entries if e["in_focus"])}
-    env = board_envelope(entries, source_counts=counts, season=SEASON,
+
+def main(top_n=15, publish=False):
+    # Per-league loop, mirroring Feed 2's ev_run_cli `for key, cfg in leagues:`.
+    # Only leagues with a numeric projector registered are scanned — gated on
+    # get_projector(key), NOT leagues.enabled (tennis is enabled with no projector
+    # and must be skipped). MLB is the only projector today, so this still projects
+    # only MLB; the loop is what lets WNBA (Task W4) slot in without a re-refactor.
+    leagues = [(key, cfg) for key, cfg in active_leagues()
+               if get_projector(key) is not None]
+
+    all_entries = []
+    counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
+    for key, cfg in leagues:
+        cal_weights = load_calibration(key)   # per-league; None => rank on raw prob_over
+        enrich = _enricher_for(key, cal_weights)
+        if enrich is None:
+            print(f"[{key}] projector registered but no scan enricher — skipping")
+            continue
+        props = dedupe_props(collect_props(key))
+        print(f"[{key}] merged + deduped: {len(props)} props")
+        entries = build_board(props, enrich, top_n=top_n)
+        all_entries += entries
+        counts["merged_deduped"] += len(props)
+        counts["projectable"] += sum(1 for e in entries if e["projectable"])
+        counts["in_focus"] += sum(1 for e in entries if e["in_focus"])
+
+    env = board_envelope(all_entries, source_counts=counts, season=SEASON,
                          generated_at=datetime.now(timezone.utc).isoformat())
 
     board_path = os.path.join(HERE, "..", "board.json")
@@ -388,13 +420,13 @@ def main(top_n=15, publish=False):
         json.dump(env, fh, indent=2, default=str)
 
     # back-compat: derive focus_set.json (reasoning_view/meta, line withheld) from focus entries
-    focus = [_to_reasoning_packet(e) for e in entries if e["in_focus"]]
+    focus = [_to_reasoning_packet(e) for e in all_entries if e["in_focus"]]
     focus_path = os.path.join(HERE, "..", "focus_set.json")
     with open(focus_path, "w", encoding="utf-8") as fh:
         json.dump(focus, fh, indent=2, default=str)
 
-    print(f"\nboard: {len(entries)} props ({counts['projectable']} rated, {counts['in_focus']} in focus) -> board.json")
-    for e in entries:
+    print(f"\nboard: {len(all_entries)} props ({counts['projectable']} rated, {counts['in_focus']} in focus) -> board.json")
+    for e in all_entries:
         if e["in_focus"]:
             p = e["projection"]
             print(f"  {e['player']:24s} {e['prop_type']:14s} P(over)={p['prob_over']:.2f} {p['lean']}")
@@ -450,17 +482,31 @@ def _lean_for_cal(prob_over):
     return "lean"
 
 
-def load_calibration():
-    """ml/calibration.json weights, or None (missing env, fetch failure, bad shape).
-    Fetched once per run; NEVER a crash path — any failure prints and returns None."""
-    url = os.environ.get("ML_CALIBRATION_URL")
+def load_calibration(league="mlb"):
+    """`league`'s ml/calibration.json weights, or None (no calibrator model defined
+    for this league, missing env, fetch failure, bad shape). Fetched once per
+    league per run; NEVER a crash path — any failure prints and returns None.
+
+    Per-league (spec §4.1.6): each league resolves its own expected weight-vector
+    length via `calibrator.expected_weight_count`, replacing the old hardcoded
+    `len(w) == 6`. MLB is unchanged byte-for-byte (same env var, same length-6
+    check). A league absent from that registry — WNBA, this slice — returns None
+    immediately with no network fetch attempted, so it always ranks on raw
+    prob_over (apply_calibration(proj, prop_type, None) -> cal_p=None)."""
+    from edge.calibrator import expected_weight_count
+    league = str(league).strip().lower()
+    n = expected_weight_count(league)
+    if n is None:
+        return None
+    url = os.environ.get("ML_CALIBRATION_URL") if league == "mlb" else \
+        os.environ.get(f"ML_CALIBRATION_URL_{league.upper()}")
     if not url:
         return None
     try:
         r = requests.get(url, timeout=30)
         r.raise_for_status()
         w = r.json().get("weights")
-        return w if isinstance(w, list) and len(w) == 6 else None
+        return w if isinstance(w, list) and len(w) == n else None
     except Exception as e:
         print(f"calibration unavailable ({e}); ranking on raw prob_over")
         return None
@@ -486,6 +532,7 @@ def _to_reasoning_packet(entry):
     the reveal step only."""
     return {
         "reasoning_view": {
+            "league": entry.get("league"),
             "player": entry["player"], "team": entry["team"], "opponent": entry["opponent"],
             "prop_type": entry["prop_type"],
             "projection": _blind_projection(entry["projection"]),

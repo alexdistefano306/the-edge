@@ -68,6 +68,13 @@ def test_hitter_platoon_neutral_when_hand_or_split_missing():
     assert hitter_platoon({"vl": {"pa": 120, "hits_per_pa": 0.3}}, None, "hits_per_pa", 0.25) == (1.0, None)
 
 
+def test_reasoning_packet_carries_league():
+    entry = _entry()
+    entry["league"] = "mlb"
+    pkt = _to_reasoning_packet(entry)
+    assert pkt["reasoning_view"]["league"] == "mlb"
+
+
 def test_reasoning_packet_carries_matchup():
     entry = _entry()          # the existing fixture helper in this file
     entry["matchup"] = {"lineup": {"slot": 2, "posted": True}}

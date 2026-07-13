@@ -23,3 +23,20 @@ def test_variance_class_known_and_default():
     assert variance_class("Strikeouts") == "stable"
     assert variance_class("Home Runs") == "volatile"
     assert variance_class("Some New Prop") == "medium"
+
+
+def test_variance_class_explicit_mlb_league_matches_default():
+    # league='mlb' is the implicit default every existing caller relies on.
+    assert variance_class("Hits", "mlb") == variance_class("Hits") == "medium"
+    assert variance_class("Home Runs", "mlb") == "volatile"
+
+
+def test_variance_class_wnba_defaults_to_medium():
+    # WNBA's bucket is empty this slice (real values land in Task W3) -> every
+    # prop_type falls through to the 'medium' default.
+    assert variance_class("Points", "wnba") == "medium"
+    assert variance_class("Rebounds", "wnba") == "medium"
+
+
+def test_variance_class_unregistered_league_defaults_to_medium():
+    assert variance_class("Kills", "lol") == "medium"

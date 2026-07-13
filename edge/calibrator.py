@@ -13,6 +13,18 @@ import math
 
 EPS = 1e-4
 
+# Per-league calibrator shape (spec §4.1.6): weight-vector length (features + bias
+# term) each league's calibrator model expects. A league absent here has no
+# calibrator model defined yet — `scan.load_calibration` treats that as "no
+# calibrator for this league" and never even attempts a fetch (WNBA, this slice).
+N_WEIGHTS = {"mlb": 6}
+
+
+def expected_weight_count(league="mlb"):
+    """Weight-vector length for `league`'s calibrator, or None if that league has
+    no calibrator model defined."""
+    return N_WEIGHTS.get(str(league).strip().lower())
+
 
 def _clamp(p, lo=EPS, hi=1 - EPS):
     return min(max(p, lo), hi)
