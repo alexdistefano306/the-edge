@@ -60,14 +60,18 @@ def _devig_one_sided(over_american, under_american, overround):
     return None
 
 
-def consensus(book_rows, keep_by_book=False):
+def consensus(book_rows, keep_by_book=False, prob_rows=None):
     """Normalized book offers -> {(pick_key, line): {p_over, books[, one_sided]}}.
     Two-sided rows average their devigged P(over) as before. A (key, line) that NO
     book prices two-sided falls back to averaging one-sided estimates (each book's
     own overround stripped off) and carries one_sided=True for reduced-trust display.
     keep_by_book=True additionally records each contributing book's own devigged
     estimate under 'by_book' — required by the app tiers' self-exclusion
-    (edge.anchor.exclude_book), never emitted on the sharp path."""
+    (edge.anchor.exclude_book), never emitted on the sharp path.
+    prob_rows is an optional list of direct-probability contributors
+    [{book,player,prop_type,line,p_over}] — pre-devigged sources like Kalshi —
+    appended to each (key, line)'s two-sided pool and averaged in like any sharp
+    book. prob_rows=None -> byte-identical to the two-argument default path."""
     overrounds = _book_overrounds(book_rows)
     two_sided, one_sided = {}, {}
     for r in book_rows:
@@ -80,6 +84,9 @@ def consensus(book_rows, keep_by_book=False):
                                overrounds.get(r["book"], DEFAULT_OVERROUND))
         if est is not None:
             one_sided.setdefault(key, []).append((r["book"], est))
+    for pr in (prob_rows or []):
+        key = (pick_key(pr["player"], pr["prop_type"]), float(pr["line"]))
+        two_sided.setdefault(key, []).append((pr["book"], float(pr["p_over"])))
     out = {}
     for k, v in two_sided.items():
         out[k] = {"p_over": sum(p for _, p in v) / len(v),
