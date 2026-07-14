@@ -27,14 +27,15 @@ def test_build_skill_rebuild_is_reproducible(tmp_path):
         assert za.read(ARCNAME) == zb.read(ARCNAME)
 
 
-def test_build_skill_frontmatter_is_v3_4_0_and_lists_wnba(tmp_path):
+def test_build_skill_frontmatter_is_v3_5_0_and_lists_wnba_and_lol(tmp_path):
     bundle = tmp_path / "the-edge.skill"
     build(source=SOURCE_MD, bundle=bundle)
     text = verify(bundle=bundle)
 
     frontmatter = text.split("---", 2)[1]
-    assert re.search(r'^version:\s*"3\.4\.0"', frontmatter, re.MULTILINE)
+    assert re.search(r'^version:\s*"3\.5\.0"', frontmatter, re.MULTILINE)
     assert "WNBA" in frontmatter
+    assert "LoL" in frontmatter
 
 
 def test_verify_rejects_extra_entries(tmp_path):
