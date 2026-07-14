@@ -1,0 +1,16 @@
+{
+  "cargoquery": [
+    {"title": {
+      "Tournament": "LCK Summer 2026", "Team1": "Team Alpha", "Team2": "Team Beta",
+      "Winner": "Team Alpha", "DateTime_UTC": "2026-07-11 00:30:00",
+      "Gamelength_Number": "32.1", "Team1Kills": "14", "Team2Kills": "9",
+      "Patch": "14.13", "GameId": "G1", "MatchId": "M1"
+    }},
+    {"title": {
+      "Tournament": "LCK Summer 2026", "Team1": "Team Alpha", "Team2": "Team Beta",
+      "Winner": "Team Alpha", "DateTime_UTC": "2026-07-11 01:45:00",
+      "Gamelength_Number": "30.5", "Team1Kills": "18", "Team2Kills": "11",
+      "Patch": "14.13", "GameId": "G2", "MatchId": "M1"
+    }}
+  ]
+}

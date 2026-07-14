@@ -20,6 +20,9 @@ ev_board.json
 training.sqlite
 calibration.json
 scorecard.json
+# edge/data/lol.py's local disk cache (fetch->normalize->cache, fail-soft
+# fallback on live-fetch failure) -- never track, it's a runtime artifact.
+/cache/
 # Feed 3 local artifacts, anchored to repo root so they don't shadow
 # dashboard/app/api/live/ (an unanchored `live/` matches that route dir too).
 /live_board.json

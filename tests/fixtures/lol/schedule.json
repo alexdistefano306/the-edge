@@ -1,0 +1,24 @@
+{
+  "data": {
+    "schedule": {
+      "events": [
+        {
+          "startTime": "2026-07-14T20:00:00Z",
+          "match": {
+            "id": "100001",
+            "teams": [{"name": "Team Alpha"}, {"name": "Team Beta"}],
+            "strategy": {"type": "bestOf", "count": 3}
+          }
+        },
+        {
+          "startTime": "2026-07-14T22:00:00Z",
+          "match": {
+            "id": "100002",
+            "teams": [{"name": "Minor Team A"}, {"name": "Minor Team B"}],
+            "strategy": {"type": "playAll", "count": 2}
+          }
+        }
+      ]
+    }
+  }
+}

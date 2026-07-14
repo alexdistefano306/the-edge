@@ -1,0 +1,60 @@
+{
+  "cargoquery": [
+    {"title": {
+      "Name": "Faker2", "Team": "Team Alpha", "TeamVs": "Team Beta",
+      "Champion": "Azir", "Kills": "5", "Deaths": "1", "Assists": "6",
+      "CS": "320", "TeamKills": "14", "Role": "Mid", "IngameRole": "Mid",
+      "Side": "Blue", "GameId": "G1", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 00:30:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "Ruler2", "Team": "Team Alpha", "TeamVs": "Team Beta",
+      "Champion": "Aphelios", "Kills": "6", "Deaths": "2", "Assists": "4",
+      "CS": "310", "TeamKills": "14", "Role": "Bot", "IngameRole": "Bot",
+      "Side": "Blue", "GameId": "G1", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 00:30:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "ShowMaker2", "Team": "Team Beta", "TeamVs": "Team Alpha",
+      "Champion": "Sylas", "Kills": "2", "Deaths": "4", "Assists": "5",
+      "CS": "290", "TeamKills": "9", "Role": "Mid", "IngameRole": "Mid",
+      "Side": "Red", "GameId": "G1", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 00:30:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "Deft2", "Team": "Team Beta", "TeamVs": "Team Alpha",
+      "Champion": "Jinx", "Kills": "1", "Deaths": "3", "Assists": "3",
+      "CS": "280", "TeamKills": "9", "Role": "Bot", "IngameRole": "Bot",
+      "Side": "Red", "GameId": "G1", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 00:30:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "Faker2", "Team": "Team Alpha", "TeamVs": "Team Beta",
+      "Champion": "Orianna", "Kills": "7", "Deaths": "0", "Assists": "8",
+      "CS": "340", "TeamKills": "18", "Role": "Mid", "IngameRole": "Mid",
+      "Side": "Red", "GameId": "G2", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 01:45:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "Ruler2", "Team": "Team Alpha", "TeamVs": "Team Beta",
+      "Champion": "Jinx", "Kills": "8", "Deaths": "1", "Assists": "5",
+      "CS": "330", "TeamKills": "18", "Role": "Bot", "IngameRole": "Bot",
+      "Side": "Red", "GameId": "G2", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 01:45:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "ShowMaker2", "Team": "Team Beta", "TeamVs": "Team Alpha",
+      "Champion": "Ahri", "Kills": "3", "Deaths": "5", "Assists": "4",
+      "CS": "300", "TeamKills": "11", "Role": "Mid", "IngameRole": "Mid",
+      "Side": "Blue", "GameId": "G2", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 01:45:00", "Tournament": "LCK Summer 2026"
+    }},
+    {"title": {
+      "Name": "Deft2", "Team": "Team Beta", "TeamVs": "Team Alpha",
+      "Champion": "Kaisa", "Kills": "2", "Deaths": "4", "Assists": "2",
+      "CS": "295", "TeamKills": "11", "Role": "Bot", "IngameRole": "Bot",
+      "Side": "Blue", "GameId": "G2", "MatchId": "M1",
+      "DateTime_UTC": "2026-07-11 01:45:00", "Tournament": "LCK Summer 2026"
+    }}
+  ]
+}
