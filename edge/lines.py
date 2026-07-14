@@ -55,6 +55,22 @@ DISPERSION = {
         "Kills (Map 1)": 1.10,
         "Kills (Maps 1-2)": 1.10,
     },
+    # CS2 kills are mildly OVER-dispersed round-conditioned (research addendum
+    # CS2 section: expect dispersion RICHER than MLB Total Bases 1.376, band
+    # c~1.35-1.4) -- 1.40 is the documented v1 prior, calibratable via
+    # edge/calib.py once realized CS2 props accrue. "Kills (Map 1)" is the
+    # single-map prop's c; "Kills (Maps 1-2)" is the PER-MAP c the analytic-NB
+    # two-map combine widens by the correlation rho into c_sum (see
+    # edge/projection/cs2_context.combine_dispersion). "Headshots (Maps 1-2)" is
+    # a documented PLACEHOLDER for the calib pipeline ONLY -- the projector does
+    # NOT read it; headshot c_HS is computed analytically per-row (law of total
+    # variance, over-dispersed) in cs2_context.compound_hs. Present so the
+    # calibrator doesn't fall an over-dispersed stat to DEFAULT_DISPERSION 1.0.
+    "cs2": {
+        "Kills (Map 1)": 1.40,
+        "Kills (Maps 1-2)": 1.40,
+        "Headshots (Maps 1-2)": 1.40,
+    },
     # Tennis prior (no stat feed yet; conservative until a calibration gate opens).
     "tennis": {
         "Total Games": 1.15,

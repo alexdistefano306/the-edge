@@ -44,6 +44,16 @@ VARIANCE = {
         "kills (map 1)": "medium",
         "assists (maps 1-2)": "medium",
     },
+    # CS2 (research 2026-07-12 addendum, CS2 section): the two-map Kills
+    # aggregate is the most stable; single-map Kills carries more round-count
+    # variance; Headshots is a COMPOUND over-dispersed stat (kills thinned by a
+    # noisy hs_share) -> volatile. Lowercased like the other buckets; unlisted
+    # -> medium.
+    "cs2": {
+        "kills (maps 1-2)": "stable",
+        "kills (map 1)": "medium",
+        "headshots (maps 1-2)": "volatile",
+    },
 }
 
 
