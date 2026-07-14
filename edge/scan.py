@@ -19,6 +19,7 @@ import requests
 
 from edge.data import prizepicks, underdog
 from edge.data import lol as lol_data
+from edge.data import cs2 as cs2_data
 from edge.data.mlb import (
     fetch_player_id, fetch_pitcher_gamelog, fetch_hitter_gamelog,
     aggregate_pitcher_gamelog, aggregate_hitter_gamelog,
@@ -571,6 +572,21 @@ def _lol_since(days=90):
     return (today - timedelta(days=days)).isoformat()
 
 
+def _cs2_since(days=90):
+    """`edge.data.cs2.matches`'s lookback start date, 'YYYY-MM-DD' (ET today
+    minus `days`) -- mirrors `_lol_since` exactly. 90 days is generous; the
+    projector's own shrinkage strengths (K_KPR 150-250 rounds, HS_STRENGTH 300
+    kills -- edge.projection.cs2_context) do the real recency-vs-prior
+    balancing, so a wider historical pull only offers more candidate maps to
+    shrink from, never fewer."""
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        today = datetime.now(timezone.utc).date()
+    return (today - timedelta(days=days)).isoformat()
+
+
 def _mode_team(player_rows):
     """The most common `team` value across a player's historical rows -- used
     when a sourced prop doesn't carry a `team` field (recon-era boards may
@@ -776,6 +792,165 @@ def make_lol_enricher(cal_weights=None):
     return enrich
 
 
+def _resolve_cs2_best_of(player_rows):
+    """CS2's `bo_type` (best-of format), the MODE across the player's own
+    historical maps -- bo3.gg's per-match summary carries `bo_type` directly
+    (unlike LoL's Cargo/OE rows, which have no such field, forcing LoL to join
+    a separate schedule fetch). Falls back to 3 (the "maps-1-2 default": a
+    "Maps 1-2" market implies at least a Bo3) when no historical row carries a
+    bo_type. Currently INERT: `series_p` is always None this slice (below), so
+    the projector's own `_resolve_w_map` never reaches its best_of branch --
+    exactly the same wiring-readiness-only posture as LoL's best_of."""
+    bo_counts = Counter(r["bo_type"] for r in player_rows if r.get("bo_type"))
+    return bo_counts.most_common(1)[0][0] if bo_counts else 3
+
+
+def make_cs2_enricher(cal_weights=None):
+    """Return enrich(prop) for CS2 -- parallel to make_lol_enricher: pulls the
+    cached historical per-player-per-map rows (`edge.data.cs2.matches`,
+    LOCAL-ONLY/cached, same posture as `edge/data/lol.py`/`edge/data/
+    dk_browser.py`), computes this player's POOLED (never per-map-averaged)
+    KPR = Sum(kills)/Sum(rounds) and hs_share = Sum(headshots)/Sum(kills) over
+    the recent window, and assembles the `stats` dict `PROJECTORS['cs2'].
+    project(prop, stats)` expects (see edge/projection/cs2.py's docstring for
+    the exact shape). This module holds the SUBMODULE reference (`from
+    edge.data import cs2 as cs2_data`), not a bare-name import, so a hermetic
+    test's `monkeypatch.setattr(edge.data.cs2, "matches", ...)` is exactly what
+    `cs2_data.matches(...)` resolves at call time -- no live network in tests.
+
+    Pooled (not per-map-mean) rates, unlike LoL's kill-share: KPR and hs_share
+    are per-ROUND / per-KILL rates, not per-map shares, so summing the raw
+    counts across maps before dividing is the correct rate (a weighted-by-
+    exposure average), whereas LoL's kill-SHARE is deliberately a mean of
+    per-map ratios (spec's "use kill-SHARE... never raw kills" discipline). The
+    projector's own `shrink_kpr`/`shrink_hs` (edge.projection.cs2_context) do
+    the small-sample regression toward the role prior using the SAME pooled
+    sample sizes (`player_rounds`, `player_kills_sample`) handed in here -- this
+    enricher hands raw observed rate + raw sample size, never pre-shrinks.
+
+    ROLE -- bo3.gg's players_stats payload carries no role field (research-
+    confirmed; unlike LoL's Cargo/OE role column), so `role` is ALWAYS None
+    here. The projector's own NEUTRAL_KPR/NEUTRAL_HS fallback then applies
+    (edge.projection.cs2_context), and this enricher flags its own explicit
+    data_gap for it (folded together with whatever generic gap the projector
+    itself also appends for a None role) -- CS2 KEEPS every row rather than
+    dropping it (unlike LoL's unknown-role skip): the projector is designed to
+    always be projectable off role/neutral priors.
+
+    v1 LIMITATION -- `series_p` is ALWAYS None: no series-moneyline source is
+    wired into scan yet, identical to LoL's v1 gap. With `series_p=None` and no
+    real per-map price, the projector's own `_resolve_w_map` always falls back
+    to its neutral 0.5 per-map/round win probability (a flat round environment)
+    and appends its own data_gap; this enricher ALSO flags its own explicit gap
+    for the same limitation, mirroring the role gap above.
+
+    Fail-soft: a player with NO historical maps at all skips outright
+    (`skip_reason: "insufficient_history"`) rather than handing the projector
+    an all-None observation set and letting it manufacture a fully-neutral,
+    zero-grounding projection -- the enricher-level "never emit a garbage prop"
+    guard the task calls for. Any other failure (a bad row, a matches() fetch
+    exception) is caught by the outer try/except and skips the same way,
+    exactly like MLB/WNBA/LoL.
+
+    JUDGMENT CALLS:
+      - `best_of` resolves from the data layer (the MODE of `bo_type` across
+        the player's own historical bo3.gg maps) rather than a live schedule
+        fetch -- `edge/data/cs2.py` (C3) exposes no schedule accessor the way
+        LoL's `fetch_schedule()` does, only the historical/grading `matches()`
+        pull. See `_resolve_cs2_best_of` -- currently inert either way, since
+        `series_p` is always None this slice.
+      - `team` resolves from the prop's own `team` field, falling back to the
+        MODE of `team` across the player's historical rows (`_mode_team`,
+        shared with the LoL enricher) when the sourced prop omits it.
+    """
+    projector = get_projector("cs2")
+    hist_state = {"loaded": False, "rows": []}
+
+    def _rows():
+        if not hist_state["loaded"]:
+            hist_state["loaded"] = True
+            try:
+                hist_state["rows"] = cs2_data.matches(_cs2_since()) or []
+            except Exception as e:
+                print(f"  cs2 matches() failed: {type(e).__name__} — no player history this run")
+                hist_state["rows"] = []
+        return hist_state["rows"]
+
+    def enrich(prop):
+        prop_type = prop["prop_type"]
+        if prop_type not in projector.projectable:
+            return {"skip_reason": "not_projectable"}
+
+        try:
+            player_key = str(prop["player"]).strip().lower()
+            rows = _rows()
+            player_rows = [r for r in rows
+                           if str(r.get("player") or "").strip().lower() == player_key]
+            if not player_rows:
+                return {"skip_reason": "insufficient_history"}
+
+            gaps = ["role unavailable (bo3.gg has no role field): neutral KPR/HS prior",
+                    "no series moneyline: neutral round environment (W_map 0.5)"]
+
+            total_kills = sum(r["kills"] for r in player_rows if r.get("kills") is not None)
+            total_rounds = sum(r["rounds_count"] for r in player_rows if r.get("rounds_count"))
+            total_hs = sum(r["headshots"] for r in player_rows if r.get("headshots") is not None)
+
+            player_kpr_obs = (total_kills / total_rounds) if total_rounds else None
+            player_hs_obs = (total_hs / total_kills) if total_kills else None
+
+            team = prop.get("team") or _mode_team(player_rows) or None
+            best_of = _resolve_cs2_best_of(player_rows)
+            n_maps = len(player_rows)
+
+            stats = {
+                "role": None,
+                "player_kpr_obs": player_kpr_obs,
+                "player_rounds": total_rounds,
+                "player_hs_obs": player_hs_obs,
+                "player_kills_sample": total_kills,
+                "series_p": None,   # v1: no series-moneyline source wired into scan
+                "best_of": best_of,
+                "p_win_map": None,
+            }
+
+            projection = projector.project(prop, stats)
+            if projection is None:
+                return {"skip_reason": "insufficient_history"}
+
+            gaps = gaps + projection.pop("data_gaps", [])
+
+            # Calibrated P(over): fail-soft to None (CS2 has no calibrator this
+            # slice). Raw prob_over stays untouched, exactly as MLB/WNBA/LoL.
+            apply_calibration(projection, prop_type, cal_weights)
+
+            inputs = {
+                "model": "cs2_v1", "n_maps": n_maps, "player_rounds": total_rounds,
+                "best_of": best_of,
+                "kpr_obs": round(player_kpr_obs, 4) if player_kpr_obs is not None else None,
+                "hs_obs": round(player_hs_obs, 4) if player_hs_obs is not None else None,
+            }
+            opponent_context = {"opponent": prop.get("opponent")} if prop.get("opponent") else None
+            conditions = {"team": team}
+            matchup = {"n_maps": n_maps, "best_of": best_of}
+
+            return {
+                "projection": projection,
+                "inputs": inputs,
+                "recent_form": None,   # no per-game recency blend surfaced yet (v1)
+                "splits": None,        # no side/map-veto split fetcher yet
+                "opponent_context": opponent_context,
+                "conditions": conditions,
+                "matchup": matchup,
+                "data_gaps": gaps,
+            }
+        except Exception as e:
+            print(f"  cs2 enrich failed for {prop['player']} {prop_type}: {type(e).__name__}")
+            return {"skip_reason": "insufficient_history"}
+
+    return enrich
+
+
 def _enricher_for(league, cal_weights):
     """The per-league enrich(prop) callable. A league that has a projector
     registered but no enricher here is skipped by the caller (fail-soft), so
@@ -786,6 +961,8 @@ def _enricher_for(league, cal_weights):
         return make_wnba_enricher(cal_weights=cal_weights)
     if league == "lol":
         return make_lol_enricher(cal_weights=cal_weights)
+    if league == "cs2":
+        return make_cs2_enricher(cal_weights=cal_weights)
     return None
 
 

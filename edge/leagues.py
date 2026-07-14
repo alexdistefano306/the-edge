@@ -64,8 +64,11 @@ LEAGUES = {
     # None ids are recon-gated (docs/recon/), not unknown-unknowns: PP esports league
     # ids need the browser-context fetch; UD sport ids need a live-slate payload;
     # Rebet carried no esports at 2026-07-12 recon capture time.
+    # ud_sport_id="CS" confirmed live 2026-07-14 from UD capture (Feed-1 sourcing,
+    # spec §7); enabled stays False (Feed 2 off, §3a P2); pp_league_id None
+    # (UD-only).
     "cs2": {"label": "CS2", "enabled": False, "season": ((1, 1), (12, 31)),
-            "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
+            "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": "CS", "mlb_team_names": False,
             "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
     # ud_sport_id="LOL" confirmed live 2026-07-14 recon (Feed-1 sourcing path,
     # spec §4.4) -- enabled stays False (Feed 2 stays off, §3a P2) and
