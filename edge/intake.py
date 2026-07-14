@@ -35,6 +35,15 @@ VARIANCE = {
         "3-pointers made": "volatile",
         "fantasy score": "medium",
     },
+    # LoL (spec 2026-07-14 §4.5 confidence tiers): Kills is the modeled core, and
+    # the Maps-1-2 aggregate of two maps is the most stable; single-map Kills
+    # carries more variance; Assists is thinner/lower-confidence. Lowercased like
+    # the other buckets (variance_class lowercases on lookup); unlisted -> medium.
+    "lol": {
+        "kills (maps 1-2)": "stable",
+        "kills (map 1)": "medium",
+        "assists (maps 1-2)": "medium",
+    },
 }
 
 

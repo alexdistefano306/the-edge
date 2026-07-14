@@ -128,9 +128,13 @@ def test_feed1_selection_includes_projector_league_even_when_disabled(monkeypatc
     assert "tennis" not in selected
 
 
-def test_feed1_selection_without_dummy_is_exactly_mlb_wnba(monkeypatch):
-    """Sanity: with no extra projector registered, Feed-1 selection on a summer
-    date is exactly the leagues that have a projector AND are in season —
-    unchanged from the pre-fix active_leagues-filtered behavior for MLB/WNBA."""
+def test_feed1_selection_is_projector_present_in_season_leagues():
+    """Sanity: Feed-1 selection is exactly the leagues that have a registered
+    projector AND are in season, in LEAGUES' declared order. As of the LoL slice
+    that is mlb, wnba, AND lol — lol now has a real numeric projector and is
+    in-season on this date, so it is selected for Feed 1 even though its Feed-2
+    `enabled` flag stays False (spec §3a P2). (Enabled-but-projector-less leagues
+    like tennis stay excluded — see the sibling test above.)"""
     selected = [key for key, _ in scan._feed1_leagues(today=date(2026, 7, 14))]
-    assert selected == ["mlb", "wnba"]
+    assert selected == ["mlb", "wnba", "lol"]
+    assert LEAGUES["lol"]["enabled"] is False   # selected for Feed 1, off for Feed 2
