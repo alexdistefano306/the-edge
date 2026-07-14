@@ -127,3 +127,74 @@ def test_ensure_wnba_enums_idempotent_second_call_is_noop():
     from edge.app_enums import ensure_wnba_enums
     added = ensure_wnba_enums("k", "base", "tbl1", http=_Http())
     assert added == {"Sport": [], "Prop Type": [], "Key Factors": []}
+
+
+def test_ensure_lol_enums_adds_across_three_fields_preserving_existing():
+    calls = {"patch": []}
+
+    class _Resp:
+        def __init__(self, code, body=None): self.status_code, self._b = code, body or {}
+        def json(self): return self._b
+
+    schema = {"tables": [{"id": "tbl1", "fields": [
+        {"id": "f1", "name": "Sport", "type": "singleSelect",
+         "options": {"choices": [{"name": "NBA"}, {"name": "NHL"}, {"name": "MLB"},
+                                  {"name": "WNBA"}]}},
+        {"id": "f2", "name": "Prop Type", "type": "singleSelect",
+         "options": {"choices": [{"name": "Points"}, {"name": "Strikeouts"}]}},
+        {"id": "f3", "name": "Key Factors", "type": "multipleSelects",
+         "options": {"choices": [{"name": "platoon"}, {"name": "teammate-out"}]}},
+    ]}]}
+
+    class _Http:
+        def get(self, url, headers=None, timeout=30): return _Resp(200, schema)
+        def patch(self, url, headers=None, json=None, timeout=30):
+            calls["patch"].append((url, json)); return _Resp(200)
+
+    from edge.app_enums import ensure_lol_enums, LOL_KEY_FACTORS
+    from edge.projection.lol import PROJECTABLE
+
+    added = ensure_lol_enums("k", "base", "tbl1", http=_Http())
+
+    assert added["Sport"] == ["LoL"]
+    assert set(added["Prop Type"]) == set(PROJECTABLE)
+    assert set(added["Key Factors"]) == set(LOL_KEY_FACTORS)
+    assert len(calls["patch"]) == 3  # one PATCH per field, never a live call in this test
+
+    # Every existing choice (other leagues, other prop types, other tags) survives verbatim.
+    sport_patch = next(j for u, j in calls["patch"] if u.endswith("/f1"))
+    sport_names = [c["name"] for c in sport_patch["options"]["choices"]]
+    assert sport_names[:4] == ["NBA", "NHL", "MLB", "WNBA"]
+    assert sport_names[-1] == "LoL"
+
+    factors_patch = next(j for u, j in calls["patch"] if u.endswith("/f3"))
+    factor_names = [c["name"] for c in factors_patch["options"]["choices"]]
+    assert factor_names[:2] == ["platoon", "teammate-out"]  # untouched, not renamed
+    assert set(factor_names[2:]) == set(LOL_KEY_FACTORS)
+
+
+def test_ensure_lol_enums_idempotent_second_call_is_noop():
+    class _Resp:
+        def __init__(self, code, body=None): self.status_code, self._b = code, body or {}
+        def json(self): return self._b
+
+    from edge.projection.lol import PROJECTABLE
+    schema = {"tables": [{"id": "tbl1", "fields": [
+        {"id": "f1", "name": "Sport", "type": "singleSelect",
+         "options": {"choices": [{"name": "NBA"}, {"name": "NHL"}, {"name": "MLB"},
+                                  {"name": "WNBA"}, {"name": "LoL"}]}},
+        {"id": "f2", "name": "Prop Type", "type": "singleSelect",
+         "options": {"choices": [{"name": p} for p in PROJECTABLE]}},
+        {"id": "f3", "name": "Key Factors", "type": "multipleSelects",
+         "options": {"choices": [{"name": "platoon"}, {"name": "kill-share"},
+                                  {"name": "kill-environment"}, {"name": "series-format"}]}},
+    ]}]}
+
+    class _Http:
+        def get(self, url, headers=None, timeout=30): return _Resp(200, schema)
+        def patch(self, url, headers=None, json=None, timeout=30):
+            raise AssertionError("must not PATCH when nothing is missing")
+
+    from edge.app_enums import ensure_lol_enums
+    added = ensure_lol_enums("k", "base", "tbl1", http=_Http())
+    assert added == {"Sport": [], "Prop Type": [], "Key Factors": []}

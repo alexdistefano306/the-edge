@@ -71,3 +71,64 @@ prop is settlement-graded"):
 
 This is a one-time confirm, not a recurring step — repeat only if PrizePicks changes
 its stated formula.
+
+---
+
+## v3.5 addendum — LoL enums + re-upload
+
+The same one-time flow above applies again for skill v3.5 (LoL reasoning layer). Do
+these in order after this PR merges; steps 1-4 above (WNBA) do NOT need to be
+repeated if already done.
+
+### 1. Confirm the LoL Airtable enums
+
+The Picks table needs three ADDITIVE option sets before the skill can log a LoL
+pick. Check first — they may already be there:
+
+- **Sport** (singleSelect) has a `LoL` choice.
+- **Prop Type** (singleSelect) has all three LoL strings: `Kills (Maps 1-2)`,
+  `Kills (Map 1)`, `Assists (Maps 1-2)`.
+- **Key Factors** (multipleSelects) has `kill-share`, `kill-environment`,
+  `series-format` alongside the existing MLB/WNBA tags (untouched — never renamed).
+
+**If any are missing**, add them with the by-hand helper (requires a real
+`AIRTABLE_API_KEY` with `schema.bases:write`; this makes a live Airtable write —
+run it yourself, nothing in CI/automation calls it):
+
+```
+python -c "
+import os
+from edge.airtable import BASE_ID, TABLE_ID
+from edge.app_enums import ensure_lol_enums
+print(ensure_lol_enums(os.environ['AIRTABLE_API_KEY'], BASE_ID, TABLE_ID))"
+```
+
+It's additive and idempotent — re-running it is safe and reports `[]` for any field
+that's already up to date. If the PAT lacks `schema.bases:write`, add the three
+option sets by hand via the Airtable UI instead (do not remove or rename any
+existing choice).
+
+### 2. Rebuild and re-upload the skill bundle
+
+```
+python scripts/build_skill.py
+python scripts/build_skill.py --check
+```
+
+Then, in **Claude Desktop**: open the skill UI and drag the rebuilt `the-edge.skill`
+in to re-upload / replace the installed skill.
+
+### 3. Pre-flight: confirm the live skill is v3.5
+
+In Claude Desktop, run `/the-edge` and confirm the banner reads **v3.5**. If it
+still shows v3.4 or earlier, the upload didn't take — repeat step 2 and re-check.
+
+### 4. Known v1 LoL limitation (not a re-upload gate, just be aware)
+
+The LoL projection model runs a NEUTRAL kill environment by default — no
+series-moneyline source is wired into Feed-1 scan yet, so `series_p` is always
+`None` and the model cannot differentiate favorite from underdog on its own. This
+is expected behavior, not a bug; the skill's `### LoL` reasoning notes lean on
+self-sourced matchup/favorite context to cover the gap until a series-price feed
+lands. No action needed here beyond knowing why an early LoL pick's model
+projection may look favorite-blind.
