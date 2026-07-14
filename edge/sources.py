@@ -95,6 +95,7 @@ STAT_ALIASES = {
     # kills_on_maps_1_2 surface as "Kills on Maps 1-2" display names; recon
     # (docs/recon/) verifies raw labels per app before any league enables).
     "maps 1-2 kills": "Kills (Maps 1-2)", "kills on maps 1-2": "Kills (Maps 1-2)",
+    "kills on map 1": "Kills (Map 1)",  # Underdog's live kills_on_map_1 stat (2026-07-14 recon)
     "maps 1-2 headshots": "Headshots (Maps 1-2)", "headshots on maps 1-2": "Headshots (Maps 1-2)",
     "maps 1-2 assists": "Assists (Maps 1-2)", "assists on maps 1-2": "Assists (Maps 1-2)",
     "maps 1-2 deaths": "Deaths (Maps 1-2)", "deaths on maps 1-2": "Deaths (Maps 1-2)",

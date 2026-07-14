@@ -12,11 +12,13 @@ Requires live network. Behind a TLS proxy? Set REQUESTS_CA_BUNDLE (see README).
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 
 import requests
 
 from edge.data import prizepicks, underdog
+from edge.data import lol as lol_data
 from edge.data.mlb import (
     fetch_player_id, fetch_pitcher_gamelog, fetch_hitter_gamelog,
     aggregate_pitcher_gamelog, aggregate_hitter_gamelog,
@@ -32,6 +34,7 @@ from edge.live import classify_prop, project_prop
 from edge.board import build_board, board_envelope, PROP_STAT_KEY
 from edge.leagues import LEAGUES, in_season
 from edge.projection.registry import get_projector
+from edge.projection import lol_context as lol_ctx
 from edge.projection.context import (
     opp_k_factor, opp_pitcher_factor, shrink,
     LEAGUE_K_PCT, LEAGUE_HITS_PER_PA, LEAGUE_TB_PER_PA, PSEUDO_PA, PSEUDO_BF,
@@ -554,6 +557,225 @@ def make_wnba_enricher(cal_weights=None):
     return enrich
 
 
+def _lol_since(days=90):
+    """`edge.data.lol.matches`'s lookback start date, 'YYYY-MM-DD' (ET today
+    minus `days`). 90 days comfortably covers a full split/tournament stretch;
+    the projector's own team/share shrinkage windows are much shorter (~10-15
+    maps, spec §4.3), so a wider historical pull only offers MORE candidate
+    maps to shrink from, never fewer."""
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        today = datetime.now(timezone.utc).date()
+    return (today - timedelta(days=days)).isoformat()
+
+
+def _mode_team(player_rows):
+    """The most common `team` value across a player's historical rows -- used
+    when a sourced prop doesn't carry a `team` field (recon-era boards may
+    omit it for a new/renamed org)."""
+    counts = Counter(str(r["team"]) for r in player_rows if r.get("team"))
+    return counts.most_common(1)[0][0] if counts else None
+
+
+def make_lol_enricher(cal_weights=None):
+    """Return enrich(prop) for LoL -- parallel to make_wnba_enricher: pulls the
+    cached historical per-player-per-map rows (`edge.data.lol.matches`,
+    LOCAL-ONLY/cached, same posture as `edge/data/dk_browser.py`), derives this
+    player's role / kill-share / assist-share and this player's TEAM's per-map
+    KPW/KPL from those rows, resolves `best_of` via the lolesports format gate
+    (`edge.data.lol.fetch_schedule`), and assembles the `stats` dict
+    `PROJECTORS['lol'].project(prop, stats)` expects (see edge/projection/
+    lol.py's docstring for the exact shape). This module holds the SUBMODULE
+    reference (`from edge.data import lol as lol_data`), not a `from ... import
+    matches` bare-name binding, so a hermetic test's
+    `monkeypatch.setattr(edge.data.lol, "matches", ...)` (or `fetch_schedule`)
+    is exactly what `lol_data.matches(...)` resolves at call time — no live
+    network in tests.
+
+    v1 LIMITATION -- `series_p` is ALWAYS None: no series-moneyline source is
+    wired into scan yet (spec §4.4's Feed-1 wiring note only covers the UD
+    board + format gate, not an odds feed for the SERIES price). With
+    `series_p=None` and no real per-map price, the projector's own
+    `_resolve_p_win_map` always falls back to its neutral 0.5 per-map win
+    probability (a flat, favorite-blind kill environment) and appends its own
+    "no series_p / per-map price" data_gap -- merged straight through below.
+    Favorite/underdog differentiation needs a future series-moneyline feed;
+    the projector already consumes `series_p`/`p_win_map` the moment one is
+    supplied, so this is a scan-wiring gap, not a modeling one.
+
+    JUDGMENT CALLS (the spec leaves the exact algorithm to this wiring task):
+      - Role is the MODE of `lol_context.normalize_role` across the player's
+        historical rows (not just the most recent row) -- sturdier against an
+        occasional miscoded/blank role field on one map. A player with NO row
+        normalizing to a known role is skipped (`skip_reason: "unknown_role"`)
+        -- the projector has no share prior to select without one.
+      - Kill-share / assist-share are the MEAN of each map's own
+        kills/team_kills (resp. assists/(team_kills*lol_context.AK), the A/K
+        team-assists approximation the task spec names) across the player's
+        available historical maps -- never a pooled sum/sum ratio, matching
+        the spec's "use kill-SHARE... never raw kills" discipline applied
+        per-map before averaging.
+      - team_KPW/team_KPL are the mean team_kills across the player's TEAM's
+        own historical maps, deduped to ONE row per (team, game_id): Cargo/OE
+        rows are per-PLAYER, so naively scanning every player-row would
+        recount the same team-map once per rostered player and inflate
+        `team_maps` (and silently double/quintuple-weight the mean).
+      - best_of: `edge.data.lol.fetch_schedule()`'s return is keyed by
+        lolesports match_id with NO team-name index, and Underdog's sourced
+        props (`edge.sources.normalize_prop`) carry no match/game id to join
+        against that key -- a real v1 data-layer gap, documented rather than
+        papered over. It's resolvable only when EXACTLY ONE match is
+        currently scheduled (that sole entry is unambiguously "this" match);
+        2+ (or zero) scheduled matches leave `best_of=None` + a gap, never a
+        guess. Since `series_p` is always None this slice (above), this is
+        currently wiring-readiness only -- it activates the moment a real
+        series/per-map price is sourced.
+      - `team_kills_est` (the OPTIONAL state-dependent bot/jungle kill-share
+        input) is left None: the spec applies it "only when a per-map
+        team-kills estimate is available" and computing one robustly is out
+        of this task's explicit scope -- absent it, the projector uses the
+        flat 2026 role priors (still fully projectable, just without the
+        bot/jungle high-kill-game tweak).
+    """
+    projector = get_projector("lol")
+    hist_state = {"loaded": False, "rows": []}
+    sched_state = {"loaded": False, "by_match": {}}
+
+    def _rows():
+        if not hist_state["loaded"]:
+            hist_state["loaded"] = True
+            try:
+                hist_state["rows"] = lol_data.matches(_lol_since()) or []
+            except Exception as e:
+                print(f"  lol matches() failed: {type(e).__name__} — no player history this run")
+                hist_state["rows"] = []
+        return hist_state["rows"]
+
+    def _schedule():
+        if not sched_state["loaded"]:
+            sched_state["loaded"] = True
+            try:
+                sched_state["by_match"] = lol_data.fetch_schedule() or {}
+            except Exception as e:
+                print(f"  lol fetch_schedule() failed: {type(e).__name__} — best_of unresolved this run")
+                sched_state["by_match"] = {}
+        return sched_state["by_match"]
+
+    def _resolve_best_of(gaps):
+        schedule = _schedule()
+        if len(schedule) == 1:
+            only = next(iter(schedule.values()))
+            return only.get("best_of") if only.get("is_bestof") else None
+        if not schedule:
+            gaps.append("lol schedule unavailable: best_of unresolved")
+        else:
+            gaps.append("lol schedule has multiple concurrent matches: best_of "
+                        "unresolved (sourced props carry no match id to join)")
+        return None
+
+    def enrich(prop):
+        prop_type = prop["prop_type"]
+        if prop_type not in projector.projectable:
+            return {"skip_reason": "not_projectable"}
+
+        try:
+            player_key = str(prop["player"]).strip().lower()
+            rows = _rows()
+            player_rows = [r for r in rows
+                           if str(r.get("player") or "").strip().lower() == player_key]
+            if not player_rows:
+                return {"skip_reason": "insufficient_history"}
+
+            role_counts = Counter(
+                r for r in (lol_ctx.normalize_role(pr.get("role")) for pr in player_rows) if r
+            )
+            if not role_counts:
+                return {"skip_reason": "unknown_role"}
+            role = role_counts.most_common(1)[0][0]
+
+            gaps = []
+
+            kshares = [r["kills"] / r["team_kills"] for r in player_rows
+                      if r.get("team_kills") and r.get("kills") is not None]
+            ashares = [r["assists"] / (r["team_kills"] * lol_ctx.AK) for r in player_rows
+                      if r.get("team_kills") and r.get("assists") is not None]
+            player_kshare_obs = (sum(kshares) / len(kshares)) if kshares else None
+            player_ashare_obs = (sum(ashares) / len(ashares)) if ashares else None
+            family = projector.classify(prop_type)
+            n_maps = len(kshares) if family == "kills" else len(ashares)
+
+            team_key = str(prop.get("team") or _mode_team(player_rows) or "").strip().lower()
+            team_maps_seen = {}
+            if team_key:
+                for r in rows:
+                    if str(r.get("team") or "").strip().lower() != team_key:
+                        continue
+                    gid = r.get("game_id")
+                    if gid is None or gid in team_maps_seen or r.get("team_kills") is None:
+                        continue
+                    is_win = str(r.get("winner") or "").strip().lower() == team_key
+                    team_maps_seen[gid] = (r["team_kills"], is_win)
+            won = [tk for tk, is_win in team_maps_seen.values() if is_win]
+            lost = [tk for tk, is_win in team_maps_seen.values() if not is_win]
+            team_kpw = (sum(won) / len(won)) if won else None
+            team_kpl = (sum(lost) / len(lost)) if lost else None
+            team_maps = len(team_maps_seen)
+
+            best_of = _resolve_best_of(gaps)
+
+            stats = {
+                "role": role,
+                "player_kshare_obs": player_kshare_obs,
+                "player_ashare_obs": player_ashare_obs,
+                "n_maps": n_maps,
+                "team_KPW": team_kpw,
+                "team_KPL": team_kpl,
+                "team_maps": team_maps,
+                "series_p": None,   # v1: no series-moneyline source wired into scan
+                "best_of": best_of,
+                "p_win_map": None,
+                "team_kills_est": None,
+            }
+
+            projection = projector.project(prop, stats)
+            if projection is None:
+                return {"skip_reason": "insufficient_history"}
+
+            gaps = gaps + projection.pop("data_gaps", [])
+
+            # Calibrated P(over): fail-soft to None (LoL has no calibrator this
+            # slice). Raw prob_over stays untouched, exactly as MLB/WNBA.
+            apply_calibration(projection, prop_type, cal_weights)
+
+            inputs = {
+                "model": "lol_v1", "role": role, "n_maps": n_maps, "team_maps": team_maps,
+                "best_of": best_of,
+                "kill_share": round(player_kshare_obs, 4) if player_kshare_obs is not None else None,
+                "assist_share": round(player_ashare_obs, 4) if player_ashare_obs is not None else None,
+            }
+            opponent_context = {"opponent": prop.get("opponent")} if prop.get("opponent") else None
+            conditions = {"team_KPW": team_kpw, "team_KPL": team_kpl}
+            matchup = {"team_maps": team_maps, "best_of": best_of}
+
+            return {
+                "projection": projection,
+                "inputs": inputs,
+                "recent_form": None,   # no per-game recency blend surfaced yet (v1)
+                "splits": None,        # no home/away (Blue/Red side) split fetcher yet
+                "opponent_context": opponent_context,
+                "conditions": conditions,
+                "matchup": matchup,
+                "data_gaps": gaps,
+            }
+        except Exception as e:
+            print(f"  lol enrich failed for {prop['player']} {prop_type}: {type(e).__name__}")
+            return {"skip_reason": "insufficient_history"}
+
+    return enrich
+
+
 def _enricher_for(league, cal_weights):
     """The per-league enrich(prop) callable. A league that has a projector
     registered but no enricher here is skipped by the caller (fail-soft), so
@@ -562,6 +784,8 @@ def _enricher_for(league, cal_weights):
         return make_enricher(cal_weights=cal_weights)
     if league == "wnba":
         return make_wnba_enricher(cal_weights=cal_weights)
+    if league == "lol":
+        return make_lol_enricher(cal_weights=cal_weights)
     return None
 
 

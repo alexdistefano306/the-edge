@@ -67,8 +67,11 @@ LEAGUES = {
     "cs2": {"label": "CS2", "enabled": False, "season": ((1, 1), (12, 31)),
             "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
             "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
+    # ud_sport_id="LOL" confirmed live 2026-07-14 recon (Feed-1 sourcing path,
+    # spec §4.4) -- enabled stays False (Feed 2 stays off, §3a P2) and
+    # pp_league_id stays None (UD-only; no PrizePicks LoL league id captured).
     "lol": {"label": "LoL", "enabled": False, "season": ((1, 1), (12, 31)),
-            "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
+            "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": "LOL", "mlb_team_names": False,
             "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
     "soccer": {"label": "Soccer", "enabled": False, "season": ((1, 1), (12, 31)),
                "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
