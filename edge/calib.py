@@ -130,6 +130,18 @@ REALIZED = {
         "Kills (Maps 1-2)": _lol("kills_maps_1_2"),
         "Assists (Maps 1-2)": _lol("assists_maps_1_2"),
     },
+    # CS2 reuses the LoL extractor pattern: the match/map resolution + maps-1-2
+    # summation already happened UPSTREAM in edge.data.cs2.realized_for_date
+    # (board props carry no bo3 match id to join on), so these extractors just
+    # read the one already-aggregated key. None on a missing key (never
+    # zero-fill a forfeit/unplayed-map-2 gap -- see the STRICT maps-1-2 sum in
+    # edge/data/cs2.py). Keyed separately from 'lol' so the two leagues' shared
+    # 'Kills (Maps 1-2)' string calibrates independently (calib.fit_all).
+    "cs2": {
+        "Kills (Map 1)": _lol("kills_map_1"),
+        "Kills (Maps 1-2)": _lol("kills_maps_1_2"),
+        "Headshots (Maps 1-2)": _lol("headshots_maps_1_2"),
+    },
 }
 
 
