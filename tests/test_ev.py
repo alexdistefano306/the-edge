@@ -179,6 +179,19 @@ def test_ev_rows_line_gap_translates_big_over_edge():
     assert r["market_edge"] > 0.15                   # huge edge vs the .5493 PP breakeven
 
 
+def test_ev_rows_line_gap_prices_with_league_threaded():
+    # A league-tagged WNBA line-gap: ev threads the row's league into
+    # translate_p_over, so the 'wnba' Points c (1.35) is used. Pricing must be
+    # byte-identical to the untagged path (which resolves the same c) -> Feed 2
+    # unperturbed, now league-scoped.
+    market = consensus(WNBA_BOOKS)
+    tagged = {**_pp("A'ja Wilson", "Points", 20.5), "league": "wnba"}
+    r_tag = ev_rows([tagged], market)[0][0]
+    r_untag = ev_rows([_pp("A'ja Wilson", "Points", 20.5)], market)[0][0]
+    assert r_tag["line_gap"] is True and r_tag["translation"] == "one-point-normal"
+    assert abs(r_tag["consensus_p"] - r_untag["consensus_p"]) < 1e-12
+
+
 def test_ev_rows_never_translates_from_one_sided_consensus():
     # One-sided entries are too soft to also extrapolate across a gap -> informational.
     rows_in = [_two_sided("pinnacle", f"P{i}", prop="Points") for i in range(5)]

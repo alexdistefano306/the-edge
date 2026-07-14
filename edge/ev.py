@@ -263,7 +263,8 @@ def _line_gap_row(base, p, lines):
     points = [(ln, e["p_over"]) for ln, e in lines.items() if not e.get("one_sided")]
     if not points:
         return None
-    trans = translate_p_over(points, float(p["line"]), p["prop_type"])
+    trans = translate_p_over(points, float(p["line"]), p["prop_type"],
+                             league=p.get("league"))
     if trans is None:
         return None
     tp, method = trans

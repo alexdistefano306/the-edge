@@ -191,41 +191,60 @@ def test_fit_dispersion_excludes_tail_prices():
     assert fit_dispersion(rows, "Points")["n"] == 200
 
 
-def test_fit_all_groups_by_prop_type():
+def test_fit_all_groups_by_league_and_prop_type():
     rows = (_synthetic_rows("Points", 16.0, 1.35, 200, 1)
             + _synthetic_rows("Rebounds", 7.0, 1.1, 200, 2))
-    out = fit_all(rows)
-    assert set(out) == {"Points", "Rebounds"}
-    assert abs(out["Rebounds"]["c"] - 1.1) < 0.2
+    out = fit_all(rows)   # both row-sets carry league='wnba'
+    assert set(out) == {("wnba", "Points"), ("wnba", "Rebounds")}
+    assert abs(out[("wnba", "Rebounds")]["c"] - 1.1) < 0.2
+
+
+def test_fit_all_scopes_same_prop_across_leagues_separately():
+    # THE core cross-contamination fix: LoL and CS2 BOTH use the canonical
+    # 'Kills (Maps 1-2)' string. Grouping by prop_type alone would POOL both
+    # leagues' realized variance into one fitted c; grouping by (league, prop_type)
+    # yields TWO independent fits, each recovering its own league's c.
+    lol_rows = _synthetic_rows("Kills (Maps 1-2)", 8.0, 1.10, 200, 11)
+    for r in lol_rows:
+        r["league"] = "lol"
+    cs2_rows = _synthetic_rows("Kills (Maps 1-2)", 15.0, 1.60, 200, 12)
+    for r in cs2_rows:
+        r["league"] = "cs2"
+    out = fit_all(lol_rows + cs2_rows)
+    assert set(out) == {("lol", "Kills (Maps 1-2)"), ("cs2", "Kills (Maps 1-2)")}
+    assert abs(out[("lol", "Kills (Maps 1-2)")]["c"] - 1.10) < 0.2
+    assert abs(out[("cs2", "Kills (Maps 1-2)")]["c"] - 1.60) < 0.25
 
 
 def test_cross_line_log_loss_scores_translated_pairs():
     # Same player+prop at two lines on one date -> one A->B translation scored
-    # against the realized indicator at B.
+    # against the realized indicator at B. Output keyed by (league, prop).
     graded = [
         {"date": "2026-07-11", "league": "wnba", "player": "a", "prop_type": "Points",
          "line": 16.5, "p_over": 0.50, "actual": 20.0},
         {"date": "2026-07-11", "league": "wnba", "player": "a", "prop_type": "Points",
          "line": 19.5, "p_over": 0.31, "actual": 20.0},
     ]
-    out = cross_line_log_loss(graded, {"Points": 1.35})
-    assert out["Points"]["n"] == 2            # A->B and B->A both scored
-    assert 0.0 < out["Points"]["log_loss"] < 5.0
+    out = cross_line_log_loss(graded, {"wnba": {"Points": 1.35}})
+    assert out[("wnba", "Points")]["n"] == 2            # A->B and B->A both scored
+    assert 0.0 < out[("wnba", "Points")]["log_loss"] < 5.0
 
 
 def test_cross_line_log_loss_skips_singletons():
     graded = [{"date": "2026-07-11", "league": "wnba", "player": "a",
                "prop_type": "Points", "line": 16.5, "p_over": 0.50, "actual": 20.0}]
-    assert cross_line_log_loss(graded, {"Points": 1.35}) == {}
+    assert cross_line_log_loss(graded, {"wnba": {"Points": 1.35}}) == {}
 
 
 def test_render_report_contains_paste_ready_dict_and_gates():
-    fits = {"Points": {"c": 1.21, "n": 400, "ci90": (1.1, 1.33), "iterations": 3},
-            "Rebounds": {"c": 1.05, "n": 80, "ci90": (0.9, 1.2),
-                         "iterations": 2, "provisional": True}}
-    md = render_report(fits, {"Points": {"n": 50, "log_loss": 0.61}},
-                       {"Points": {"n": 50, "log_loss": 0.58}},
+    fits = {("wnba", "Points"): {"c": 1.21, "n": 400, "ci90": (1.1, 1.33),
+                                 "iterations": 3},
+            ("wnba", "Rebounds"): {"c": 1.05, "n": 80, "ci90": (0.9, 1.2),
+                                   "iterations": 2, "provisional": True}}
+    md = render_report(fits, {("wnba", "Points"): {"n": 50, "log_loss": 0.61}},
+                       {("wnba", "Points"): {"n": 50, "log_loss": 0.58}},
                        {"player_missing": 3}, ("2026-07-01", "2026-07-14"))
-    assert '"Points": 1.21,' in md            # paste-ready DISPERSION line
-    assert "provisional" in md.lower()        # gated values clearly marked
-    assert "0.58" in md and "0.61" in md      # old-vs-new validation visible
+    assert '"wnba": {' in md                   # league-scoped paste-ready literal
+    assert '"Points": 1.21,' in md             # trusted prop's fitted c
+    assert "provisional" in md.lower()         # gated values clearly marked
+    assert "0.58" in md and "0.61" in md       # old-vs-new validation visible
