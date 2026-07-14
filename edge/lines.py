@@ -35,6 +35,18 @@ DISPERSION = {
     "Hits+Runs+RBIs": 1.412,
     "Hits": 1.102,
     "Singles": 0.83,
+    # LoL Kills conservative near-Poisson priors (spec 2026-07-14 §4.3/§5 HARD
+    # GATE): map kills ship near-Poisson, NOT the research's heteroscedastic
+    # vm(mu) formula (unreplicated, gated until an independent held-out split).
+    # "Kills (Map 1)" is the single-map prop's c; "Kills (Maps 1-2)" is the
+    # PER-MAP c the analytic-NB two-map combine widens by the correlation rho
+    # into c_sum (see edge/projection/lol_context.combine_dispersion) -- a
+    # separate key so the two prop types calibrate independently. Prop-type-keyed
+    # + disjoint from every other league's vocabulary, so this adds no MLB/WNBA
+    # row. (CS2's future "Kills" will collide in this flat namespace -- a league-
+    # scoped DISPERSION is the deferred real fix, spec §8.)
+    "Kills (Map 1)": 1.10,
+    "Kills (Maps 1-2)": 1.10,
 }
 
 

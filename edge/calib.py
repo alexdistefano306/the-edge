@@ -90,6 +90,19 @@ def _wnba(*keys):
     return fn
 
 
+def _lol(key):
+    """LoL extractor over edge.data.lol.realized_for_date's per-player dict.
+    Unlike _wnba/_need, the GameId/MatchId series resolution + maps-1-2
+    summation already happened UPSTREAM in the data layer (board props carry
+    no GameId to join on -- see edge/data/lol.py's realized_for_date and spec
+    §4.2/MAJOR 8): this extractor just reads the one already-aggregated key.
+    None when the key is absent (never zero-fill a DNP/gap)."""
+    def fn(stats):
+        v = stats.get(key)
+        return None if v is None else float(v)
+    return fn
+
+
 # Realized-value extractors per league/prop. Only prop types the translation
 # layer actually prices are listed — calibrating a prop nobody translates is noise.
 REALIZED = {
@@ -110,6 +123,11 @@ REALIZED = {
         "Pts+Rebs": _wnba("points", "rebounds"),
         "Pts+Asts": _wnba("points", "assists"),
         "Rebs+Asts": _wnba("rebounds", "assists"),
+    },
+    "lol": {
+        "Kills (Map 1)": _lol("kills_map_1"),
+        "Kills (Maps 1-2)": _lol("kills_maps_1_2"),
+        "Assists (Maps 1-2)": _lol("assists_maps_1_2"),
     },
 }
 

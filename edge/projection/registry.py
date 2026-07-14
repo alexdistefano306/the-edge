@@ -23,6 +23,9 @@ from edge.projection.hitter import project_hitter_stat, hitter_prob_over
 from edge.projection.wnba import (
     classify as _wnba_classify, project as _wnba_project,
     PROJECTABLE as WNBA_PROJECTABLE, STAT_KEY as WNBA_STAT_KEY)
+from edge.projection.lol import (
+    classify as _lol_classify, project as _lol_project,
+    PROJECTABLE as LOL_PROJECTABLE, STAT_KEY as LOL_STAT_KEY)
 
 Projector = namedtuple("Projector", ["classify", "project", "projectable", "stat_key"])
 
@@ -80,6 +83,8 @@ PROJECTORS = {
                       projectable=MLB_PROJECTABLE, stat_key=MLB_STAT_KEY),
     "wnba": Projector(classify=_wnba_classify, project=_wnba_project,
                        projectable=WNBA_PROJECTABLE, stat_key=WNBA_STAT_KEY),
+    "lol": Projector(classify=_lol_classify, project=_lol_project,
+                      projectable=LOL_PROJECTABLE, stat_key=LOL_STAT_KEY),
 }
 
 

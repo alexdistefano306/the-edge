@@ -21,3 +21,12 @@ def test_wnba_projector_registered():
     assert proj is not None
     assert "Points" in proj.projectable
     assert get_projector("tennis") is None
+
+
+def test_lol_projector_registered():
+    proj = get_projector("lol")
+    assert proj is not None
+    assert set(proj.projectable) == {
+        "Kills (Maps 1-2)", "Kills (Map 1)", "Assists (Maps 1-2)"}
+    assert proj.stat_key["Kills (Map 1)"] == "kills"
+    assert proj.classify("Assists (Maps 1-2)") == "assists"
