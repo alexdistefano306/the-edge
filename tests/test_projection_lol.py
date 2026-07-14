@@ -12,7 +12,7 @@ import pytest
 
 from edge.devig_series import map_win_prob_from_series
 from edge.intake import variance_class
-from edge.lines import DEFAULT_DISPERSION, DISPERSION
+from edge.lines import dispersion_c
 from edge.projection import binom, count, lol
 from edge.projection import lol_context as ctx
 from edge.projection.registry import get_projector
@@ -63,7 +63,7 @@ def test_kills_map1_mu_matches_hand_computation():
 def test_kills_map1_prices_through_near_poisson_dispersion():
     res = get_projector("lol").project({"prop_type": "Kills (Map 1)", "line": 4.5},
                                        _stats())
-    c = DISPERSION.get("Kills (Map 1)", DEFAULT_DISPERSION)
+    c = dispersion_c("Kills (Map 1)", "lol")
     # conservative near-Poisson prior, NOT the gated heteroscedastic vm(mu).
     assert 1.0 <= c <= 1.15
     assert res["prob_over"] == count.prob_over(4.5, res["mu"], c)
@@ -82,7 +82,7 @@ def test_kills_maps12_uses_csum_combine_and_csum_exceeds_per_map_c():
     res = get_projector("lol").project({"prop_type": "Kills (Maps 1-2)", "line": line},
                                        _stats())
     mu_map = _TKE_NEUTRAL * ctx.ROLE_PRIORS_KILL["mid"]
-    c_map = DISPERSION.get("Kills (Maps 1-2)", DEFAULT_DISPERSION)
+    c_map = dispersion_c("Kills (Maps 1-2)", "lol")
     c_sum = ctx.combine_dispersion(mu_map, mu_map, c_map, ctx.RHO)
     # correlated sum widens the tail: c_sum = c_map*sqrt(1+rho) > c_map for rho>0.
     assert ctx.RHO > 0.0

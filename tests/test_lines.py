@@ -1,6 +1,7 @@
 import math
 
-from edge.lines import _poisson, phi, phi_inv, translate_p_over
+from edge.lines import (DEFAULT_DISPERSION, _poisson, dispersion_c, phi,
+                        phi_inv, translate_p_over)
 
 PP_BREAKEVEN = 0.549280   # 1/PP_BASE, the DFS bar the translated edge clears
 
@@ -140,3 +141,57 @@ def test_count_survival_matches_poisson_path_at_c_one():
     from edge.lines import _count_survival, _poisson_survival
     for k, mu in ((0, 0.7), (1, 1.5), (3, 2.8)):
         assert _count_survival(k, mu, 1.0) == _poisson_survival(k, mu)
+
+
+# --- league-scoped dispersion accessor (foundation fix) ---
+
+def test_dispersion_c_defaults_to_mlb_for_backcompat():
+    # No league arg -> the 'mlb' bucket, byte-identical to the old flat lookup for
+    # every existing MLB caller (mirrors intake.variance_class's league='mlb' default).
+    assert dispersion_c("Total Bases") == 1.376
+    assert dispersion_c("Hits+Runs+RBIs") == 1.412
+    assert dispersion_c("Hits") == 1.102
+    assert dispersion_c("Singles") == 0.83
+
+
+def test_dispersion_c_scopes_by_league_no_cross_league_collision():
+    # The core fix: LoL and CS2 share the SAME canonical 'Kills (Maps 1-2)' string.
+    # 'lol' resolves to its fitted c; 'cs2' has no bucket -> DEFAULT, so CS2 can
+    # NEVER silently read LoL's dispersion.
+    assert dispersion_c("Kills (Maps 1-2)", "lol") == 1.10
+    assert dispersion_c("Kills (Map 1)", "lol") == 1.10
+    assert dispersion_c("Kills (Maps 1-2)", "cs2") == DEFAULT_DISPERSION
+    assert dispersion_c("Kills (Map 1)", "cs2") == DEFAULT_DISPERSION
+
+
+def test_dispersion_c_wnba_and_tennis_buckets():
+    assert dispersion_c("Points", "wnba") == 1.35
+    assert dispersion_c("Pts+Rebs+Asts", "wnba") == 1.45
+    assert dispersion_c("Total Games", "tennis") == 1.15
+
+
+def test_dispersion_c_unknown_prop_or_league_falls_to_default():
+    assert dispersion_c("No Such Prop", "mlb") == DEFAULT_DISPERSION
+    assert dispersion_c("Points", "no_such_league") == DEFAULT_DISPERSION
+
+
+def test_dispersion_c_normalizes_league_like_variance_class():
+    # League is normalized (strip + lowercase) exactly as intake.variance_class does.
+    assert dispersion_c("Points", "WNBA") == 1.35
+    assert dispersion_c("Kills (Map 1)", " LoL ") == 1.10
+
+
+def test_translate_p_over_no_league_reproduces_flat_lookup():
+    # Positional prop_type, NO league (the pre-scope call shape) must still resolve
+    # WNBA's Points c and price identically to an explicit league='wnba'.
+    p_none, _ = translate_p_over([(25.5, 0.52)], 20.5, "Points")
+    p_lg, _ = translate_p_over([(25.5, 0.52)], 20.5, "Points", league="wnba")
+    assert abs(p_none - p_lg) < 1e-12
+
+
+def test_translate_p_over_threads_league_into_dispersion():
+    # A LoL Kills line-gap prices through c=1.10; a would-be CS2 collision falls to
+    # DEFAULT (1.0) and yields a DIFFERENT price -> the lookup is truly league-scoped.
+    lol, _ = translate_p_over([(4.5, 0.55)], 3.5, "Kills (Map 1)", league="lol")
+    cs2, _ = translate_p_over([(4.5, 0.55)], 3.5, "Kills (Map 1)", league="cs2")
+    assert lol != cs2

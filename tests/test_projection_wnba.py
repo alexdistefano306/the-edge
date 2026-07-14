@@ -7,7 +7,7 @@ import math
 import pytest
 
 from edge.intake import variance_class
-from edge.lines import DISPERSION
+from edge.lines import dispersion_c
 from edge.projection import count, wnba
 from edge.projection import wnba_context as ctx
 from edge.projection.registry import get_projector
@@ -111,7 +111,7 @@ def test_points_mu_matches_hand_computation():
 def test_points_uses_negative_binomial_not_poisson():
     stats = _stats()
     res = get_projector("wnba").project({"prop_type": "Points", "line": 17.5}, stats)
-    c = DISPERSION["Points"]
+    c = dispersion_c("Points", "wnba")
     assert c > 1.0
     assert res["prob_over"] == count.prob_over(17.5, res["mu"], c)
     # NB tail must actually diverge from the pure-Poisson price at the same mu.

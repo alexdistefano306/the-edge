@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 import edge.lines as lines_mod
-from edge.lines import DEFAULT_DISPERSION, DISPERSION, phi_inv, translate_p_over
+from edge.lines import (DEFAULT_DISPERSION, DISPERSION, dispersion_c, phi_inv,
+                        translate_p_over)
 
 _ET = ZoneInfo("America/New_York")
 # publish-ev-blob.mjs stamps with toISOString().replace(/[:.]/g, "-").
@@ -195,12 +196,29 @@ def _c_hat(rows, c):
     return math.sqrt(sum(ratios) / len(ratios)) if ratios else None
 
 
-def fit_dispersion(graded, prop_type, c0=None):
+def _seed_c(prop_type, league):
+    """Starting c for the estimator. An explicit `league` -> its league-scoped
+    prior (dispersion_c). `league is None` (a back-compat prop-type-only fit) ->
+    search every bucket, reproducing the old flat prior lookup."""
+    if league is not None:
+        return dispersion_c(prop_type, league)
+    for bucket in DISPERSION.values():
+        if prop_type in bucket:
+            return bucket[prop_type]
+    return DEFAULT_DISPERSION
+
+
+def fit_dispersion(graded, prop_type, league=None, c0=None):
+    """Fit c for (prop_type[, league]). `league` is back-compat-optional: None fits
+    every row of prop_type regardless of league (the pre-scope behavior); an
+    explicit league fits only that league's rows, so LoL and CS2 'Kills (Maps 1-2)'
+    calibrate SEPARATELY."""
     rows = [r for r in graded if r["prop_type"] == prop_type
+            and (league is None or r.get("league", "mlb") == league)
             and P_BAND[0] <= r["p_over"] <= P_BAND[1]]
     if len(rows) < MIN_FIT:
         return None
-    c = c0 or DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+    c = c0 or _seed_c(prop_type, league)
     iterations = 0
     for iterations in range(1, 21):
         nxt = _c_hat(rows, c)
@@ -227,20 +245,25 @@ def fit_dispersion(graded, prop_type, c0=None):
 
 
 def fit_all(graded):
+    """Fit c per (league, prop_type). Keying by league as well as prop_type is the
+    cross-contamination fix: two leagues that share a canonical prop string (LoL and
+    CS2 'Kills (Maps 1-2)') get INDEPENDENT fits, never one pooled c."""
     out = {}
-    for prop in sorted({r["prop_type"] for r in graded}):
-        fit = fit_dispersion(graded, prop)
+    for league, prop in sorted({(r.get("league", "mlb"), r["prop_type"])
+                                for r in graded}):
+        fit = fit_dispersion(graded, prop, league)
         if fit is not None:
-            out[prop] = fit
+            out[(league, prop)] = fit
     return out
 
 
 def cross_line_log_loss(graded, dispersion):
-    """Score A->B translations against realized indicators, per prop type. Fitting
-    c on the same rows that judge it would be circular, so this scores the fitted
-    table against a DIFFERENT operation: for every (date, league, player, prop)
-    with two or more distinct closing lines, translate the price from line A to
-    line B with translate_p_over — exactly the production line-gap operation, with
+    """Score A->B translations against realized indicators, keyed by (league,
+    prop_type). Fitting c on the same rows that judge it would be circular, so this
+    scores the fitted table against a DIFFERENT operation: for every (date, league,
+    player, prop) with two or more distinct closing lines, translate the price from
+    line A to line B with translate_p_over (the league threaded so each league reads
+    its own scoped dispersion) — exactly the production line-gap operation, with
     no DFS involvement — and score the predicted P(X > B) against the realized
     indicator at B. The dispersion table is swapped in by monkeypatching
     lines_mod.DISPERSION for the call; translate_p_over reads it at call time via
@@ -255,50 +278,59 @@ def cross_line_log_loss(graded, dispersion):
     saved = lines_mod.DISPERSION
     lines_mod.DISPERSION = dispersion
     try:
-        for (_, _, _, prop), rows in by_group.items():
+        for (_, league, _, prop), rows in by_group.items():
             if len({r["line"] for r in rows}) < 2:
                 continue
             for target in rows:
                 points = [(r["line"], r["p_over"]) for r in rows
                           if r["line"] != target["line"]]
-                got = translate_p_over(points, target["line"], prop_type=prop)
+                got = translate_p_over(points, target["line"], prop_type=prop,
+                                       league=league)
                 if got is None:
                     continue
                 p, _method = got
                 p = min(max(p, 1e-6), 1.0 - 1e-6)
                 hit = 1.0 if target["actual"] > target["line"] else 0.0
                 ll = -(hit * math.log(p) + (1.0 - hit) * math.log(1.0 - p))
-                agg = out.setdefault(prop, {"n": 0, "log_loss": 0.0})
+                agg = out.setdefault((league, prop), {"n": 0, "log_loss": 0.0})
                 agg["n"] += 1
                 agg["log_loss"] += ll
     finally:
         lines_mod.DISPERSION = saved
-    for prop, agg in out.items():
+    for _key, agg in out.items():
         agg["log_loss"] = round(agg["log_loss"] / agg["n"], 4)
     return out
 
 
 def render_report(fits, val_old, val_new, misses, window):
     """Paste-ready markdown: fitted table (trusted vs provisional), cross-line
-    validation (prior c vs fitted c, lower log-loss wins), and a DISPERSION dict
-    literal restricted to TRUSTED rows only — provisional fits are reported but
-    never offered for paste-in."""
+    validation (prior c vs fitted c, lower log-loss wins), and a league-scoped
+    DISPERSION dict literal restricted to TRUSTED rows only — provisional fits are
+    reported but never offered for paste-in. fits/val_* are keyed by (league,
+    prop_type)."""
     lines = [f"# Dispersion calibration — {window[0]} .. {window[1]}", "",
-             "| prop | fitted c | 90% CI | n | status |", "|---|---|---|---|---|"]
-    for prop, f in sorted(fits.items()):
+             "| league | prop | fitted c | 90% CI | n | status |",
+             "|---|---|---|---|---|---|"]
+    for (league, prop), f in sorted(fits.items()):
         status = "PROVISIONAL (n < 150)" if f.get("provisional") else "trusted"
-        lines.append(f"| {prop} | {f['c']} | {f['ci90'][0]}–{f['ci90'][1]} "
+        lines.append(f"| {league} | {prop} | {f['c']} | {f['ci90'][0]}–{f['ci90'][1]} "
                      f"| {f['n']} | {status} |")
     lines += ["", "## Cross-line validation (mean log-loss, lower is better)", "",
-              "| prop | prior c | fitted c | n |", "|---|---|---|---|"]
-    for prop in sorted(set(val_old) | set(val_new)):
-        o, nw = val_old.get(prop), val_new.get(prop)
-        lines.append(f"| {prop} | {o['log_loss'] if o else '—'} "
+              "| league | prop | prior c | fitted c | n |", "|---|---|---|---|---|"]
+    for (league, prop) in sorted(set(val_old) | set(val_new)):
+        o, nw = val_old.get((league, prop)), val_new.get((league, prop))
+        lines.append(f"| {league} | {prop} | {o['log_loss'] if o else '—'} "
                      f"| {nw['log_loss'] if nw else '—'} | {nw['n'] if nw else 0} |")
     lines += ["", "## Paste-ready DISPERSION (trusted rows only)", "", "```python",
               "DISPERSION = {"]
-    for prop, f in sorted(fits.items()):
+    trusted = {}
+    for (league, prop), f in sorted(fits.items()):
         if not f.get("provisional"):
-            lines.append(f'    "{prop}": {f["c"]},')
+            trusted.setdefault(league, []).append((prop, f["c"]))
+    for league in sorted(trusted):
+        lines.append(f'    "{league}": {{')
+        for prop, c in trusted[league]:
+            lines.append(f'        "{prop}": {c},')
+        lines.append("    },")
     lines += ["}", "```", "", f"Join misses: {misses}", ""]
     return "\n".join(lines)

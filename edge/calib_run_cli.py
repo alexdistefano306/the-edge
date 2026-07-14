@@ -98,6 +98,15 @@ def stats_for(league, date):
     return {}
 
 
+def _nest_by_league(keyed):
+    """{(league, prop_type): value} -> {league: {prop_type: value}} for a
+    JSON-serializable report (tuple keys aren't JSON-encodable)."""
+    out = {}
+    for (league, prop), value in keyed.items():
+        out.setdefault(league, {})[prop] = value
+    return out
+
+
 def main(argv=None):
     _trust_os_store()
     ap = argparse.ArgumentParser(prog="calib_run_cli")
@@ -133,16 +142,20 @@ def main(argv=None):
     fits = fit_all(graded)
 
     # CONTROLLER: an unraised iterations==20 is the estimator's non-convergence
-    # tell — a c that never settled must never reach a paste-ready block.
-    for prop in sorted(fits):
-        if fits[prop].get("iterations") == 20:
-            print(f"calib: dropped non-converged fit {prop} (iterations==20)")
-    fits = {p: f for p, f in fits.items() if f.get("iterations") != 20}
+    # tell — a c that never settled must never reach a paste-ready block. fits is
+    # keyed by (league, prop_type).
+    for key in sorted(fits):
+        if fits[key].get("iterations") == 20:
+            print(f"calib: dropped non-converged fit {key[0]}/{key[1]} (iterations==20)")
+    fits = {k: f for k, f in fits.items() if f.get("iterations") != 20}
 
     # Cross-line validation: prior priors vs the fitted values merged over them
-    # (converged, trusted-or-provisional — the only fits left after the drop).
+    # (converged, trusted-or-provisional — the only fits left after the drop). The
+    # merge is league-nested: a fitted c lands in its own league's bucket only.
     val_old = cross_line_log_loss(graded, lines.DISPERSION)
-    new_disp = {**lines.DISPERSION, **{p: f["c"] for p, f in fits.items()}}
+    new_disp = {lg: dict(props) for lg, props in lines.DISPERSION.items()}
+    for (league, prop), f in fits.items():
+        new_disp.setdefault(league, {})[prop] = f["c"]
     val_new = cross_line_log_loss(graded, new_disp)
 
     report = render_report(fits, val_old, val_new, misses, window)
@@ -156,8 +169,9 @@ def main(argv=None):
         "window": {"start": window[0], "end": window[1]},
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "n_graded": len(graded),
-        "fits": fits,
-        "validation": {"prior": val_old, "fitted": val_new},
+        "fits": _nest_by_league(fits),
+        "validation": {"prior": _nest_by_league(val_old),
+                       "fitted": _nest_by_league(val_new)},
         "misses": misses,
     }, indent=1), encoding="utf-8")
 

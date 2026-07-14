@@ -9,13 +9,13 @@ distribution the spec mandates for it:
   TeamKillEnv         = p_win_map*team_KPW + (1-p_win_map)*team_KPL   (REPLACE, MAJOR 6)
 
 Distributions (spec §4.3):
-  * Kills (Map 1)     -> count.prob_over near-Poisson `c` from lines.DISPERSION
-                         ["Kills (Map 1)"] (conservative gate §5 -- NOT the
+  * Kills (Map 1)     -> count.prob_over near-Poisson `c` from lines.dispersion_c
+                         ("Kills (Map 1)", "lol") (conservative gate §5 -- NOT the
                          heteroscedastic vm(mu)).
   * Kills (Maps 1-2)  -> ANALYTIC NB: two iid maps combined into (mu_sum, c_sum)
                          via lol_context.combine_dispersion (per-map `c` from
-                         DISPERSION["Kills (Maps 1-2)"], correlation rho), then
-                         count.prob_over.
+                         dispersion_c("Kills (Maps 1-2)", "lol"), correlation rho),
+                         then count.prob_over.
   * Assists (Maps 1-2)-> the UNDER-dispersed Binomial survival (edge.projection
                          .binom): n = round(2*TeamKillEnv*(A/K)) team assists,
                          p = the player's shrunk assist share. var/mean = 1-p < 1
@@ -31,7 +31,7 @@ the prop is not projectable or the role is unknown (no share prior selectable).
 """
 from edge.devig_series import map_win_prob_from_series
 from edge.intake import variance_class
-from edge.lines import DEFAULT_DISPERSION, DISPERSION
+from edge.lines import dispersion_c
 from edge.projection import binom, count
 from edge.projection import lol_context as ctx
 
@@ -158,12 +158,12 @@ def project(prop, stats):
                                 ctx.K_KSHARE[role], "kill-share", data_gaps)
         mu_map = team_kill_env * kshare
         if prop_type == _KILLS_MAP1:
-            c = DISPERSION.get(_KILLS_MAP1, DEFAULT_DISPERSION)
+            c = dispersion_c(_KILLS_MAP1, "lol")
             return {"mu": mu_map, "prob_over": count.prob_over(line, mu_map, c),
                     "variance_class": vc, "data_gaps": data_gaps}
         # Kills (Maps 1-2): two iid maps (mu1 == mu2 == mu_map when per-map win
         # probs aren't separately known -- spec §4.3), combined analytically.
-        c_map = DISPERSION.get(_KILLS_MAPS12, DEFAULT_DISPERSION)
+        c_map = dispersion_c(_KILLS_MAPS12, "lol")
         mu_sum = mu_map + mu_map
         c_sum = ctx.combine_dispersion(mu_map, mu_map, c_map, ctx.RHO)
         return {"mu": mu_sum, "prob_over": count.prob_over(line, mu_sum, c_sum),

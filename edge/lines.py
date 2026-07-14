@@ -13,41 +13,82 @@ import math
 SIGMA_FLOOR = 0.5   # noisy two-line consensus can imply an implausibly tight sd
 DEFAULT_DISPERSION = 1.0   # counting stats default to Poisson-ish sd ~ sqrt(mu)
 
-# Per-prop-type overdispersion c in the one-point Normal sd = c*sqrt(mu). MLB values
-# are FITTED (docs/calibration/dispersion-2026-07-11: trusted n, 90% CI excludes the
-# old prior, cross-line log-loss improves); the rest are conservative priors awaiting
-# their calibration gates (WNBA archives began 2026-07-11; tennis has no stat feed).
-# Singles is sub-Poisson — the count path floors it to Poisson (c <= 1), it tightens
-# only the Normal path. Larger c widens the projected tail.
+# League-scoped overdispersion c in the one-point Normal sd = c*sqrt(mu):
+# {league: {prop_type: c}}. MLB values are FITTED (docs/calibration/
+# dispersion-2026-07-11: trusted n, 90% CI excludes the old prior, cross-line
+# log-loss improves); the rest are conservative priors awaiting their calibration
+# gates (WNBA archives began 2026-07-11; tennis has no stat feed). Singles is
+# sub-Poisson — the count path floors it to Poisson (c <= 1), it tightens only the
+# Normal path. Larger c widens the projected tail.
+#
+# The league dimension mirrors intake.VARIANCE / calib.REALIZED and closes a
+# cross-league collision: LoL and CS2 BOTH use the canonical "Kills (Maps 1-2)" /
+# "Kills (Map 1)" strings, so a flat {prop_type: c} would let CS2 silently read
+# LoL's fitted c (and the weekly calibrator would pool both leagues' realized
+# variance into one c). Read via dispersion_c(prop_type, league) — never index
+# DISPERSION[prop_type] directly.
 DISPERSION = {
-    "Points": 1.35,
-    "Pts+Rebs+Asts": 1.45,
-    # WNBA single-stat conservative priors (Task W3, pending calibration ~2026-07-25):
-    # the projector reads these as its NB dispersion c (Assists/Rebounds NB per spec
-    # §4.2.2; 3PM mild NB). Additive + disjoint from MLB's prop-type vocabulary, so
-    # this does NOT change any MLB row; it only sets WNBA's previously-DEFAULT (1.0)
-    # priors, consistent with §4.2.3. Not scoped by league (Feed-2 coupling deferred).
-    "Rebounds": 1.15,
-    "Assists": 1.25,
-    "3-Pointers Made": 1.20,
-    "Total Games": 1.15,
-    "Total Bases": 1.376,
-    "Hits+Runs+RBIs": 1.412,
-    "Hits": 1.102,
-    "Singles": 0.83,
+    "mlb": {
+        "Total Bases": 1.376,
+        "Hits+Runs+RBIs": 1.412,
+        "Hits": 1.102,
+        "Singles": 0.83,
+    },
+    # WNBA priors (Task W3, pending calibration ~2026-07-25): the projector reads
+    # these as its NB dispersion c (Assists/Rebounds NB per spec §4.2.2; 3PM mild
+    # NB; Points/PRA are the highest-confidence single/combo).
+    "wnba": {
+        "Points": 1.35,
+        "Pts+Rebs+Asts": 1.45,
+        "Rebounds": 1.15,
+        "Assists": 1.25,
+        "3-Pointers Made": 1.20,
+    },
     # LoL Kills conservative near-Poisson priors (spec 2026-07-14 §4.3/§5 HARD
     # GATE): map kills ship near-Poisson, NOT the research's heteroscedastic
     # vm(mu) formula (unreplicated, gated until an independent held-out split).
     # "Kills (Map 1)" is the single-map prop's c; "Kills (Maps 1-2)" is the
     # PER-MAP c the analytic-NB two-map combine widens by the correlation rho
     # into c_sum (see edge/projection/lol_context.combine_dispersion) -- a
-    # separate key so the two prop types calibrate independently. Prop-type-keyed
-    # + disjoint from every other league's vocabulary, so this adds no MLB/WNBA
-    # row. (CS2's future "Kills" will collide in this flat namespace -- a league-
-    # scoped DISPERSION is the deferred real fix, spec §8.)
-    "Kills (Map 1)": 1.10,
-    "Kills (Maps 1-2)": 1.10,
+    # separate key so the two prop types calibrate independently.
+    "lol": {
+        "Kills (Map 1)": 1.10,
+        "Kills (Maps 1-2)": 1.10,
+    },
+    # Tennis prior (no stat feed yet; conservative until a calibration gate opens).
+    "tennis": {
+        "Total Games": 1.15,
+    },
 }
+
+
+def dispersion_c(prop_type, league="mlb"):
+    """Overdispersion c for `prop_type` within `league` (sd = c*sqrt(mu)). The
+    `league` arg is back-compat-optional with the SAME shape as
+    intake.variance_class: every existing MLB caller (no league arg) gets today's
+    exact MLB values via the 'mlb' default. A league with no bucket — including an
+    unregistered league like 'cs2' — or a prop_type absent from its bucket falls to
+    DEFAULT_DISPERSION, so CS2's 'Kills (Maps 1-2)' can never read LoL's fitted c.
+    League is normalized (strip + lowercase); prop_type keys keep their canonical
+    casing ('Total Bases', 'Kills (Map 1)')."""
+    bucket = DISPERSION.get(str(league).strip().lower(), {})
+    return bucket.get(prop_type, DEFAULT_DISPERSION)
+
+
+def _resolve_c(prop_type, league):
+    """Dispersion c for translate_p_over. An explicit `league` -> dispersion_c
+    (league-scoped). `league is None` (a positional/pre-scope call) -> search every
+    bucket for the prop_type, reproducing the old flat {prop_type: c} lookup so
+    existing callers are byte-identical. Reads the module-global DISPERSION at call
+    time, so calib.cross_line_log_loss's monkeypatch still takes effect."""
+    if prop_type is None:
+        return DEFAULT_DISPERSION
+    if league is not None:
+        return dispersion_c(prop_type, league)
+    for bucket in DISPERSION.values():
+        if prop_type in bucket:
+            return bucket[prop_type]
+    return DEFAULT_DISPERSION
 
 
 def phi(x):
@@ -208,20 +249,20 @@ def _count_translate(src_line, src_p, target_line, c):
     return None if p is None else (p, "neg-binomial")
 
 
-def _single_point(line, p, target, prop_type):
+def _single_point(line, p, target, prop_type, league=None):
     """One priced (line, p_over) -> (p_over_at_target, method) | None. Shared by len(pts)==1
     and the two-point fallback. Guards: source price outside [0.05, 0.95] -> None. Line AND
     target both < 2.0 -> count distribution; else Poisson-dispersion Normal."""
     if not (0.05 <= p <= 0.95):
         return None
-    c = DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+    c = _resolve_c(prop_type, league)
     if line < 2.0 and target < 2.0:
         return _count_translate(line, p, target, c)
     q = _one_point_normal(line, p, target, c)
     return None if q is None else (q, "one-point-normal")
 
 
-def translate_p_over(points, target_line, prop_type=None):
+def translate_p_over(points, target_line, prop_type=None, league=None):
     """points = [(line, p_over), ...] from the TWO-SIDED consensus at a player+stat's
     other lines -> (p_over_at_target, method) | None. None means don't translate
     (caller falls back to today's unpriced informational row).
@@ -233,7 +274,11 @@ def translate_p_over(points, target_line, prop_type=None):
       * 1 line (or a rejected two-point fit) otherwise -> one-point Normal.
 
     Guards (return None): target off the board; nearest line too far to extrapolate;
-    source price in the tails where the inversion is unstable."""
+    source price in the tails where the inversion is unstable.
+
+    `league` scopes the dispersion lookup (dispersion_c). It is back-compat-optional:
+    None (a positional/pre-scope call) searches every league bucket for prop_type,
+    reproducing the old flat lookup exactly."""
     target = float(target_line)
     if target <= 0:
         return None
@@ -263,9 +308,9 @@ def translate_p_over(points, target_line, prop_type=None):
             solved = _two_point_normal(used)
             if solved is not None:
                 mu, sigma = solved
-                c = DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+                c = _resolve_c(prop_type, league)
                 sigma_cap = 2.0 * c * math.sqrt(max(nearest_line, 1.0))
                 if SIGMA_FLOOR <= sigma <= sigma_cap:
                     return 1.0 - phi((target - mu) / sigma), "two-point-normal"
 
-    return _single_point(nearest_line, nearest_p, target, prop_type)
+    return _single_point(nearest_line, nearest_p, target, prop_type, league)

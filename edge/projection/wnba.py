@@ -19,7 +19,7 @@ components in v1). Combos + Fantasy Score are jointly simulated on ONE shared
 minutes draw so components co-move through minutes (never convolved as
 independent marginals)."""
 from edge.intake import variance_class
-from edge.lines import DEFAULT_DISPERSION, DISPERSION
+from edge.lines import dispersion_c
 from edge.projection import combo, count
 from edge.projection import wnba_context as ctx
 
@@ -53,8 +53,8 @@ _FANTASY_PROP = "Fantasy Score"
 PROJECTABLE = frozenset(
     set(STAT_KEY) | set(COMBO_FORMULAS) | {_FANTASY_PROP})
 
-# stat key -> canonical prop_type for its dispersion c (single-stat priors live in
-# lines.DISPERSION; stats absent there default to Poisson via DEFAULT_DISPERSION).
+# stat key -> canonical prop_type for its dispersion c (single-stat priors read via
+# lines.dispersion_c(prop, "wnba"); stats absent there default to Poisson).
 _STAT_DISPERSION_PROP = {
     "points": "Points",
     "rebounds": "Rebounds",
@@ -183,7 +183,7 @@ def project(prop, stats):
     if prop_type in STAT_KEY:
         stat_key = STAT_KEY[prop_type]
         mu = adjusted_rate(stat_key) * e_min
-        c = DISPERSION.get(prop_type, DEFAULT_DISPERSION)
+        c = dispersion_c(prop_type, "wnba")
         return {"mu": mu, "prob_over": count.prob_over(line, mu, c),
                 "variance_class": vc, "data_gaps": data_gaps}
 
@@ -191,7 +191,7 @@ def project(prop, stats):
     formula = FANTASY_FORMULA if prop_type == _FANTASY_PROP \
         else COMBO_FORMULAS[prop_type]
     components = {sk: adjusted_rate(sk) for sk in formula}
-    c_by_stat = {sk: DISPERSION.get(_STAT_DISPERSION_PROP.get(sk), DEFAULT_DISPERSION)
+    c_by_stat = {sk: dispersion_c(_STAT_DISPERSION_PROP.get(sk), "wnba")
                  for sk in formula}
 
     def minutes_dist(rng):

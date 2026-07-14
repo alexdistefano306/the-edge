@@ -23,7 +23,7 @@ def test_run_writes_report_and_json(tmp_path, monkeypatch):
     js = list(tmp_path.glob("dispersion-*.json"))
     assert len(md) == 1 and len(js) == 1
     data = json.loads(js[0].read_text(encoding="utf-8"))
-    assert "Points" in data["fits"]
+    assert "Points" in data["fits"]["wnba"]   # fits nested by league
 
 
 def test_run_survives_a_dead_stats_source(tmp_path, monkeypatch, capsys):
@@ -59,14 +59,14 @@ def test_non_converged_fit_is_dropped(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(cli, "fetch_board", lambda path: {"props": []})
     monkeypatch.setattr(cli, "stats_for", lambda league, date: {})
     monkeypatch.setattr(cli, "fit_all", lambda graded: {
-        "Points": {"c": 1.40, "n": 200, "iterations": 6, "ci90": (1.30, 1.50)},
-        "Rebounds": {"c": 9.90, "n": 120, "iterations": 20, "ci90": (1.0, 20.0),
-                     "provisional": True},
+        ("wnba", "Points"): {"c": 1.40, "n": 200, "iterations": 6, "ci90": (1.30, 1.50)},
+        ("wnba", "Rebounds"): {"c": 9.90, "n": 120, "iterations": 20, "ci90": (1.0, 20.0),
+                               "provisional": True},
     })
     monkeypatch.setattr(cli, "OUT_DIR", tmp_path)
     cli.main(["--days", "7"])
     out = capsys.readouterr().out
     data = json.loads(list(tmp_path.glob("dispersion-*.json"))[0].read_text(encoding="utf-8"))
-    assert "Points" in data["fits"] and "Rebounds" not in data["fits"]
+    assert "Points" in data["fits"]["wnba"] and "Rebounds" not in data["fits"]["wnba"]
     assert "Rebounds" in out           # the dropped prop is named
     assert "1 fits" in out             # summary counts survivors only
