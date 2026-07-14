@@ -1,6 +1,7 @@
 """Book-agnostic prop sourcing: normalize props from any DFS board into one shape
 and merge across books. Per-book adapters (prizepicks.py, underdog.py) produce
 lists of these normalized props; merge_boards combines them."""
+import re
 from collections import defaultdict
 
 # Board stat names -> canonical prop type used across the engine (intake variance,
@@ -117,13 +118,25 @@ STAT_ALIASES = {
 }
 
 
+_MAP_RANGE_SEP_RE = re.compile(r"(\d)\s*\+\s*(\d)")
+
+
 def canonical_stat(raw):
     """Normalize a board's stat label to the engine's canonical prop type.
     Unknown labels pass through (title-trimmed) so they're still sourced — the
-    grader will warn loudly if it can't map them."""
+    grader will warn loudly if it can't map them.
+
+    Some books (Underdog's live esports feed, confirmed 2026-07-14) render the
+    two-map range with a "+" instead of a hyphen -- "Kills on Maps 1+2" rather
+    than the "kills on maps 1-2" the aliases above are keyed on. Normalize a
+    digit-"+"-digit map range to a hyphen before the lookup so those still
+    match. This deliberately targets digit-"+"-digit only: a letter-"+"-letter
+    join like "Kills+Assists" is a different, legitimate token and must not be
+    touched."""
     if raw is None:
         return None
-    return STAT_ALIASES.get(str(raw).strip().lower(), str(raw).strip())
+    key = _MAP_RANGE_SEP_RE.sub(r"\1-\2", str(raw).strip().lower())
+    return STAT_ALIASES.get(key, str(raw).strip())
 
 
 def normalize_prop(player, prop_type, line, platform, team=None, opponent=None, odds=None,

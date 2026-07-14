@@ -94,6 +94,36 @@ def test_esports_and_soccer_aliases():
     assert canonical_stat("assists") == "Assists"   # unchanged WNBA mapping
 
 
+def test_esports_maps_separator_plus_sign_normalizes_to_hyphen():
+    # Underdog's LIVE display_stat for two-map esports props uses a "+" in the map
+    # range ("Kills on Maps 1+2"), not the hyphen the aliases above are keyed on
+    # ("kills on maps 1-2"). Confirmed via CS2/LoL recon 2026-07-14 -- every
+    # Maps-1-2 prop was silently dropped (fell through as an unprojectable raw
+    # literal) until canonical_stat normalized the separator before lookup.
+    assert canonical_stat("Kills on Maps 1+2") == "Kills (Maps 1-2)"
+    assert canonical_stat("Headshots on Maps 1+2") == "Headshots (Maps 1-2)"
+    assert canonical_stat("Assists on Maps 1+2") == "Assists (Maps 1-2)"
+
+
+def test_esports_maps_separator_plus_sign_preserves_letter_plus_combo():
+    # The map-range "+" ("1+2") must normalize to a hyphen, but a legitimately
+    # different letter-"+"-letter join ("Kills + Assists") is NOT a separator typo
+    # and must be left alone -- only a digit-"+"-digit pattern is a map range.
+    assert canonical_stat("Kills + Assists on Maps 1+2") == "Kills+Assists (Maps 1-2)"
+    assert (canonical_stat("Kills + Assists on Maps 1+2")
+            == canonical_stat("Kills + Assists on Maps 1-2"))
+
+
+def test_esports_maps_separator_normalization_does_not_affect_unrelated_labels():
+    # Spot check: a label with no map range and no "+" digit pattern (MLB) is
+    # untouched by the new normalization step.
+    assert canonical_stat("Total Bases") == "Total Bases"
+    # Existing hyphen-keyed esports aliases still resolve after the change.
+    assert canonical_stat("MAPS 1-2 Kills") == "Kills (Maps 1-2)"
+    assert canonical_stat("kills on maps 1-2") == "Kills (Maps 1-2)"
+    assert canonical_stat("Kills on Map 1") == "Kills (Map 1)"
+
+
 def test_normalize_prop_carries_league():
     # league defaults to None (Feed 2 tags rows downstream) but is populated by
     # Feed 1's per-league scan loop before the dedupe/merge keys read it.
