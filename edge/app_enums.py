@@ -6,7 +6,8 @@ Task 10): this is NOT run by any adapter PR. It is invoked once, by hand, when a
 combination first becomes bettable — e.g. `ensure_options(..., "Book", ["parlayplay"])` when
 ParlayPlay starts pricing a book-backed line, or `ensure_options(..., "Sport", ["CS2"])` when
 a new league is added. No live Airtable writes happen anywhere else in this module or its
-tests.
+tests — `ensure_wnba_enums` below is the same by-hand contract, not a function any CLI/CI job
+calls automatically.
 
 Key difference from ensure_feed_field: this PATCHes an EXISTING field's option list rather
 than creating a new field. Airtable's Metadata API requires the FULL choices array on update
@@ -14,6 +15,13 @@ than creating a new field. Airtable's Metadata API requires the FULL choices arr
 missing names are appended before the PATCH, never dropped or rewritten.
 """
 import requests
+
+from edge.projection.wnba import PROJECTABLE as WNBA_PROP_TYPES
+
+# Additive Key Factors tags for the WNBA reasoning layer (skill v3.4, spec Sec 4.3).
+# Never rename/remove an existing tag here or elsewhere -- see docs/the-edge-runbook.md
+# "Never rename a Key Factors tag (it orphans history)."
+WNBA_KEY_FACTORS = ("teammate-out", "minutes", "blowout-spread")
 
 
 def ensure_options(api_key, base_id, table_id, field, options, http=requests):
@@ -46,3 +54,34 @@ def ensure_options(api_key, base_id, table_id, field, options, http=requests):
     if resp.status_code >= 300:
         raise RuntimeError(f"field option update failed ({resp.status_code}): {field}")
     return missing
+
+
+def ensure_wnba_enums(api_key, base_id, table_id, http=requests):
+    """Idempotently add the WNBA slice's enum options to the Picks table (spec Sec 4.3 /
+    Sec 4.2.3): Sport gains `WNBA`; Prop Type gains the WNBA verbatim strings (sourced
+    straight from `edge.projection.wnba.PROJECTABLE` so the Airtable vocabulary can never
+    drift from what the model actually emits); Key Factors gains the three ADDITIVE tags
+    (`teammate-out`, `minutes`, `blowout-spread`). Every call goes through `ensure_options`,
+    so existing choices — every other league, prop type, and tag — are read back and
+    preserved verbatim; nothing is ever renamed or dropped.
+
+    Returns `{field_name: [names actually added]}` (empty list per field when already
+    present — safe to re-run any number of times).
+
+    By-hand only: nothing else in this codebase calls this function, so importing or
+    testing this module never touches live Airtable (same DEFERRED contract as
+    `ensure_options`). Run it once, with a real `AIRTABLE_API_KEY`, e.g.:
+
+        python -c "
+    import os
+    from edge.airtable import BASE_ID, TABLE_ID
+    from edge.app_enums import ensure_wnba_enums
+    print(ensure_wnba_enums(os.environ['AIRTABLE_API_KEY'], BASE_ID, TABLE_ID))"
+    """
+    return {
+        "Sport": ensure_options(api_key, base_id, table_id, "Sport", ["WNBA"], http=http),
+        "Prop Type": ensure_options(api_key, base_id, table_id, "Prop Type",
+                                     sorted(WNBA_PROP_TYPES), http=http),
+        "Key Factors": ensure_options(api_key, base_id, table_id, "Key Factors",
+                                       list(WNBA_KEY_FACTORS), http=http),
+    }
