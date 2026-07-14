@@ -785,7 +785,7 @@ Every pick — BET or NO BET — must be logged to Airtable immediately after th
 | Field Name | Field ID | Type | Notes |
 |---|---|---|---|
 | Player | `fldHchtvj4FDkErD2` | singleLineText | Primary field |
-| Sport | `fldu9skSUk7z6OtAH` | singleSelect | NBA / NHL / MLB |
+| Sport | `fldu9skSUk7z6OtAH` | singleSelect | NBA / NHL / MLB / WNBA |
 | Prop Type | `fldOBcDxjkhbRaod6` | singleSelect | **Log VERBATIM from the export** (`Strikeouts` / `Hits` / `Total Bases`) — the dashboard Builder joins on this exact string; no synonyms, plurals, or abbreviations. |
 | Line | `fldi56bycDj3QGyO2` | number | The revealed prop number (e.g. 27.5) |
 | Direction | `fld764kbJydLoYv0f` | singleSelect | Over / Under |
