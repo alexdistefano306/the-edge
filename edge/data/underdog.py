@@ -139,8 +139,12 @@ def fetch_payload():
     return r.json()
 
 
-def fetch_board():
-    return parse_over_unders(fetch_payload())
+def fetch_board(sport_id="MLB", mlb_team_names=True):
+    """Fetch + parse the UD board for one player sport. Defaults (MLB, full team
+    names) keep the pre-multisport MLB call byte-identical; Feed 1's
+    `scan.collect_props` passes each league's own `ud_sport_id`/`mlb_team_names`
+    from the registry (e.g. WNBA/'LOL', mlb_team_names=False)."""
+    return parse_over_unders(fetch_payload(), sport_id=sport_id, mlb_team_names=mlb_team_names)
 
 
 def fetch_live_board():

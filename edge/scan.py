@@ -30,7 +30,7 @@ from edge.data.wnba import season_to_date_rates, fetch_game_lines, fetch_injurie
 from edge.sources import merge_boards, dedupe_props
 from edge.live import classify_prop, project_prop
 from edge.board import build_board, board_envelope, PROP_STAT_KEY
-from edge.leagues import active_leagues
+from edge.leagues import LEAGUES, in_season
 from edge.projection.registry import get_projector
 from edge.projection.context import (
     opp_k_factor, opp_pitcher_factor, shrink,
@@ -55,14 +55,28 @@ PROJECTABLE = {"Strikeouts", "Hits", "Total Bases"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def collect_props(league="mlb"):
-    """Pull and merge both boards for one league. A board that fails is skipped
-    loudly, not silently. Every sourced prop is tagged with `league` BEFORE the
-    merge so the (league, player, prop_type, line, platform) dedupe key is
-    populated — normalize_prop creates the field, this loop fills its value."""
+def collect_props(league, cfg):
+    """Pull and merge both DFS boards for one league, sourcing each book with
+    THIS league's own ids from `cfg` (an `edge.leagues.LEAGUES` row): PrizePicks
+    by `pp_league_id`, Underdog by `ud_sport_id`, both honoring `mlb_team_names`
+    (False off-MLB so the MLB full_name abbreviation table can't mangle e.g. WNBA
+    'ATL'). A book is called ONLY when its id for this league is truthy — LoL has
+    `pp_league_id=None`, so it's Underdog-only. MLB keeps both books with its
+    current ids, so its sourced props are unchanged (byte-identical guard:
+    tests/test_scan_golden_mlb.py). A board that fails is skipped loudly, not
+    silently. Every sourced prop is tagged with `league` BEFORE the merge so the
+    (league, player, prop_type, line, platform) dedupe key is populated —
+    normalize_prop creates the field, this loop fills its value."""
+    fetchers = []
+    if cfg.get("pp_league_id"):
+        fetchers.append(("PrizePicks", lambda: prizepicks.fetch_board(
+            league_id=cfg["pp_league_id"], standard_only=True,
+            mlb_team_names=cfg["mlb_team_names"])))
+    if cfg.get("ud_sport_id"):
+        fetchers.append(("Underdog", lambda: underdog.fetch_board(
+            sport_id=cfg["ud_sport_id"], mlb_team_names=cfg["mlb_team_names"])))
     boards = []
-    for name, fn in (("PrizePicks", lambda: prizepicks.fetch_board(standard_only=True)),
-                     ("Underdog", underdog.fetch_board)):
+    for name, fn in fetchers:
         try:
             b = fn()
             for p in b:
@@ -569,15 +583,29 @@ def _envelope_season(seasons):
     return SEASON if len(seasons) <= 1 else seasons
 
 
+def _feed1_leagues(today=None):
+    """Feed-1's league selection. Unlike Feed 2 (which loops `active_leagues()` —
+    gated on `enabled` AND `in_season`), Feed 1 runs every league that has a
+    registered NUMERIC projector and is in-season, INDEPENDENT of the Feed-2
+    `enabled` flag (spec §3a P2). This lets a league (e.g. LoL) run its Feed-1
+    projection while `leagues.<key>.enabled` stays False, so it never leaks into
+    Feed 2's shipped `ev_board.json` / `ev_run_cli` / `resharpen` (all of which
+    still key off `active_leagues()`, untouched here). Gating on
+    get_projector(key) excludes an enabled-but-projector-less league (tennis);
+    MLB + WNBA (enabled + in-season + projector) are selected exactly as before.
+    Leagues are returned in LEAGUES' declared order, matching `active_leagues()`."""
+    return [(key, cfg) for key, cfg in LEAGUES.items()
+            if get_projector(key) is not None and in_season(cfg, today)]
+
+
 def main(top_n=15, publish=False):
     # Per-league loop, mirroring Feed 2's ev_run_cli `for key, cfg in leagues:`.
-    # Only leagues with a numeric projector registered are scanned — gated on
-    # get_projector(key), NOT leagues.enabled (tennis is enabled with no projector
-    # and must be skipped). MLB and WNBA both have projectors registered (Task
-    # W4); a league with a projector but no enricher below is still skipped
-    # fail-soft rather than emitting un-enriched props.
-    leagues = [(key, cfg) for key, cfg in active_leagues()
-               if get_projector(key) is not None]
+    # Feed-1 selection (see _feed1_leagues) runs leagues with a numeric projector
+    # that are in season, INDEPENDENT of leagues.enabled — so LoL can run here with
+    # a projector while staying enabled=False for Feed 2. tennis (enabled, no
+    # projector) is skipped; a league with a projector but no enricher below is
+    # still skipped fail-soft rather than emitting un-enriched props.
+    leagues = _feed1_leagues()
 
     all_entries = []
     counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
@@ -588,7 +616,7 @@ def main(top_n=15, publish=False):
         if enrich is None:
             print(f"[{key}] projector registered but no scan enricher — skipping")
             continue
-        props = dedupe_props(collect_props(key))
+        props = dedupe_props(collect_props(key, cfg))
         print(f"[{key}] merged + deduped: {len(props)} props")
         # build_board ranks + marks in_focus WITHIN this call only (its `scored`/
         # `ranked` lists are local), so calling it once per league already gives
