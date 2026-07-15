@@ -18,6 +18,7 @@ import requests
 
 from edge.projection.wnba import PROJECTABLE as WNBA_PROP_TYPES
 from edge.projection.lol import PROJECTABLE as LOL_PROP_TYPES
+from edge.projection.cs2 import PROJECTABLE as CS2_PROP_TYPES
 
 # Additive Key Factors tags for the WNBA reasoning layer (skill v3.4, spec Sec 4.3).
 # Never rename/remove an existing tag here or elsewhere -- see docs/the-edge-runbook.md
@@ -28,6 +29,15 @@ WNBA_KEY_FACTORS = ("teammate-out", "minutes", "blowout-spread")
 # 2026-07-14-the-edge-lol-model-design.md Sec 4.5). Never rename/remove an existing
 # tag here or elsewhere -- same "never rename a Key Factors tag" discipline as above.
 LOL_KEY_FACTORS = ("kill-share", "kill-environment", "series-format")
+
+# Additive Key Factors tags for the CS2 reasoning layer (skill v3.6, research
+# docs/research/2026-07-12-projection-predictors-addendum.md CS2 section). Never
+# rename/remove an existing tag here or elsewhere -- same discipline as above. Distinct
+# names from LOL_KEY_FACTORS on purpose even though the underlying situational factors
+# rhyme (win-probability tilt, role/share read, format confirmation) -- CS2's mechanism
+# differs (an individual KPR tilt, not a team-level kill-environment blend), so a shared
+# tag name would blur two different model internals in the Eval tab's slice-by-tag view.
+CS2_KEY_FACTORS = ("kpr-tilt", "hs-role", "bo-format")
 
 
 def ensure_options(api_key, base_id, table_id, field, options, http=requests):
@@ -124,4 +134,46 @@ def ensure_lol_enums(api_key, base_id, table_id, http=requests):
                                      sorted(LOL_PROP_TYPES), http=http),
         "Key Factors": ensure_options(api_key, base_id, table_id, "Key Factors",
                                        list(LOL_KEY_FACTORS), http=http),
+    }
+
+
+def ensure_cs2_enums(api_key, base_id, table_id, http=requests):
+    """Idempotently add the CS2 slice's enum options to the Picks table (skill v3.6,
+    research docs/research/2026-07-12-projection-predictors-addendum.md CS2 section):
+    Sport gains `CS2`; Prop Type gains the three canonical CS2 market strings, sourced
+    straight from `edge.projection.cs2.PROJECTABLE` (`"Kills (Map 1)"`, `"Kills (Maps
+    1-2)"`, `"Headshots (Maps 1-2)"`) so the Airtable vocabulary can never drift from
+    what the model actually emits; Key Factors gains three ADDITIVE tags (`kpr-tilt`,
+    `hs-role`, `bo-format`). Every call goes through `ensure_options`, so existing
+    choices -- every other league, prop type, and tag -- are read back and preserved
+    verbatim; nothing is ever renamed or dropped.
+
+    Note: CS2's "Kills (Map 1)" / "Kills (Maps 1-2)" Prop Type strings are the SAME
+    canonical text LoL's PROJECTABLE emits (edge/lines.py's DISPERSION comment documents
+    this cross-league string collision -- each league still calibrates its own dispersion
+    `c` separately via `dispersion_c(prop_type, league)`). If `ensure_lol_enums` already
+    ran, those two strings are already present on the Prop Type field, so this call's
+    `added["Prop Type"]` will only report `"Headshots (Maps 1-2)"` as new -- expected
+    behavior, not a bug, since Prop Type is one shared vocabulary across every sport.
+
+    Returns `{field_name: [names actually added]}` (empty list per field when already
+    present -- safe to re-run any number of times).
+
+    By-hand only: nothing else in this codebase calls this function, so importing or
+    testing this module never touches live Airtable (same DEFERRED contract as
+    `ensure_options` / `ensure_wnba_enums` / `ensure_lol_enums`). Run it once, with a
+    real `AIRTABLE_API_KEY`, e.g.:
+
+        python -c "
+    import os
+    from edge.airtable import BASE_ID, TABLE_ID
+    from edge.app_enums import ensure_cs2_enums
+    print(ensure_cs2_enums(os.environ['AIRTABLE_API_KEY'], BASE_ID, TABLE_ID))"
+    """
+    return {
+        "Sport": ensure_options(api_key, base_id, table_id, "Sport", ["CS2"], http=http),
+        "Prop Type": ensure_options(api_key, base_id, table_id, "Prop Type",
+                                     sorted(CS2_PROP_TYPES), http=http),
+        "Key Factors": ensure_options(api_key, base_id, table_id, "Key Factors",
+                                       list(CS2_KEY_FACTORS), http=http),
     }

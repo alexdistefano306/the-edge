@@ -26,6 +26,9 @@ from edge.projection.wnba import (
 from edge.projection.lol import (
     classify as _lol_classify, project as _lol_project,
     PROJECTABLE as LOL_PROJECTABLE, STAT_KEY as LOL_STAT_KEY)
+from edge.projection.cs2 import (
+    classify as _cs2_classify, project as _cs2_project,
+    PROJECTABLE as CS2_PROJECTABLE, STAT_KEY as CS2_STAT_KEY)
 
 Projector = namedtuple("Projector", ["classify", "project", "projectable", "stat_key"])
 
@@ -85,6 +88,8 @@ PROJECTORS = {
                        projectable=WNBA_PROJECTABLE, stat_key=WNBA_STAT_KEY),
     "lol": Projector(classify=_lol_classify, project=_lol_project,
                       projectable=LOL_PROJECTABLE, stat_key=LOL_STAT_KEY),
+    "cs2": Projector(classify=_cs2_classify, project=_cs2_project,
+                      projectable=CS2_PROJECTABLE, stat_key=CS2_STAT_KEY),
 }
 
 

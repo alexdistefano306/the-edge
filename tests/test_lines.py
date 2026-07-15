@@ -156,12 +156,13 @@ def test_dispersion_c_defaults_to_mlb_for_backcompat():
 
 def test_dispersion_c_scopes_by_league_no_cross_league_collision():
     # The core fix: LoL and CS2 share the SAME canonical 'Kills (Maps 1-2)' string.
-    # 'lol' resolves to its fitted c; 'cs2' has no bucket -> DEFAULT, so CS2 can
-    # NEVER silently read LoL's dispersion.
+    # Each resolves to its OWN league-scoped c (lol 1.10 near-Poisson, cs2 1.40
+    # over-dispersed), so CS2 can NEVER silently read LoL's dispersion.
     assert dispersion_c("Kills (Maps 1-2)", "lol") == 1.10
     assert dispersion_c("Kills (Map 1)", "lol") == 1.10
-    assert dispersion_c("Kills (Maps 1-2)", "cs2") == DEFAULT_DISPERSION
-    assert dispersion_c("Kills (Map 1)", "cs2") == DEFAULT_DISPERSION
+    assert dispersion_c("Kills (Maps 1-2)", "cs2") == 1.40
+    assert dispersion_c("Kills (Map 1)", "cs2") == 1.40
+    assert dispersion_c("Kills (Maps 1-2)", "cs2") != dispersion_c("Kills (Maps 1-2)", "lol")
 
 
 def test_dispersion_c_wnba_and_tennis_buckets():
