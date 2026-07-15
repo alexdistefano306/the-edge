@@ -104,6 +104,21 @@ def _lol(key):
     return fn
 
 
+def _tennis(key):
+    """Tennis extractor over edge.data.tennis.realized_for_date's per-player
+    dict. Same thin-key-read contract as _lol: the split-cadence resolution
+    (games/sets SAME-DAY from ESPN, aces/DFs/Break-Points-Won LAGGED off the
+    Sackmann mirror -- Break Points Won via the DERIVED opp_bpFaced - opp_bpSaved,
+    spec M6) already happened UPSTREAM in the data layer. None when the key is
+    absent -- critically, a still-lagged serve stat is ABSENT, not zero, so the
+    prop stays ungraded until the mirror backfills (never zero-fill a pending
+    value into a spurious under)."""
+    def fn(stats):
+        v = stats.get(key)
+        return None if v is None else float(v)
+    return fn
+
+
 # Realized-value extractors per league/prop. Only prop types the translation
 # layer actually prices are listed — calibrating a prop nobody translates is noise.
 REALIZED = {
@@ -129,6 +144,20 @@ REALIZED = {
         "Kills (Map 1)": _lol("kills_map_1"),
         "Kills (Maps 1-2)": _lol("kills_maps_1_2"),
         "Assists (Maps 1-2)": _lol("assists_maps_1_2"),
+    },
+    # Split cadence (spec §6): games/sets settle SAME-DAY from ESPN; aces/DFs/
+    # Break-Points-Won are LAG-graded off the Sackmann mirror backfill. The keys
+    # come from edge.data.tennis.realized_for_date; canonical prop strings match
+    # what edge/sources.py emits (Aces, Double Faults, Total Games, Games Won,
+    # Break Points Won, Total Sets, Sets Won).
+    "tennis": {
+        "Total Games": _tennis("total_games"),
+        "Games Won": _tennis("games_won"),
+        "Total Sets": _tennis("total_sets"),
+        "Sets Won": _tennis("sets_won"),
+        "Aces": _tennis("aces"),
+        "Double Faults": _tennis("double_faults"),
+        "Break Points Won": _tennis("break_points_won"),
     },
 }
 
