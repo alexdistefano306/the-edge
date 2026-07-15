@@ -19,6 +19,7 @@ import requests
 from edge.projection.wnba import PROJECTABLE as WNBA_PROP_TYPES
 from edge.projection.lol import PROJECTABLE as LOL_PROP_TYPES
 from edge.projection.cs2 import PROJECTABLE as CS2_PROP_TYPES
+from edge.projection.tennis import PROJECTABLE as TENNIS_PROP_TYPES
 
 # Additive Key Factors tags for the WNBA reasoning layer (skill v3.4, spec Sec 4.3).
 # Never rename/remove an existing tag here or elsewhere -- see docs/the-edge-runbook.md
@@ -38,6 +39,17 @@ LOL_KEY_FACTORS = ("kill-share", "kill-environment", "series-format")
 # differs (an individual KPR tilt, not a team-level kill-environment blend), so a shared
 # tag name would blur two different model internals in the Eval tab's slice-by-tag view.
 CS2_KEY_FACTORS = ("kpr-tilt", "hs-role", "bo-format")
+
+# Additive Key Factors tags for the Tennis reasoning layer (skill v3.7, spec
+# docs/superpowers/specs/2026-07-14-the-edge-tennis-model-design.md Sec 8/9). Never
+# rename/remove an existing tag here or elsewhere -- same discipline as above.
+# `surface-speed` flags a self-sourced surface-transition/ace-multiplier read;
+# `elo-anchor` flags a GATE #7 anchor-availability read (the match either has one
+# or the enricher already skipped the prop -- this tags a reasoning-layer note
+# about the anchored match-win read, not the anchor's mere presence); `retirement-
+# risk` flags a self-sourced withdrawal/injury/void-risk read (GATE #4's line-aware
+# Void rule).
+TENNIS_KEY_FACTORS = ("surface-speed", "elo-anchor", "retirement-risk")
 
 
 def ensure_options(api_key, base_id, table_id, field, options, http=requests):
@@ -176,4 +188,43 @@ def ensure_cs2_enums(api_key, base_id, table_id, http=requests):
                                      sorted(CS2_PROP_TYPES), http=http),
         "Key Factors": ensure_options(api_key, base_id, table_id, "Key Factors",
                                        list(CS2_KEY_FACTORS), http=http),
+    }
+
+
+def ensure_tennis_enums(api_key, base_id, table_id, http=requests):
+    """Idempotently add the Tennis slice's enum options to the Picks table (skill v3.7,
+    docs/superpowers/specs/2026-07-14-the-edge-tennis-model-design.md Sec 8/9): Sport gains
+    `Tennis`; Prop Type gains the seven canonical Tennis market strings, sourced straight
+    from `edge.projection.tennis.PROJECTABLE` (`"Total Games"`, `"Games Won"`, `"Total
+    Sets"`, `"Sets Won"`, `"Aces"`, `"Double Faults"`, `"Break Points Won"`) so the Airtable
+    vocabulary can never drift from what the model actually emits; Key Factors gains three
+    ADDITIVE tags (`surface-speed`, `elo-anchor`, `retirement-risk`). Every call goes through
+    `ensure_options`, so existing choices -- every other league, prop type, and tag -- are
+    read back and preserved verbatim; nothing is ever renamed or dropped.
+
+    Unlike CS2's Prop Type strings, Tennis's seven canonical strings are NOT shared with any
+    other league already provisioned (no cross-league string collision the way CS2/LoL share
+    "Kills (Map 1)" / "Kills (Maps 1-2)") -- every string this call adds is genuinely new to
+    the Prop Type field on a first run.
+
+    Returns `{field_name: [names actually added]}` (empty list per field when already
+    present -- safe to re-run any number of times).
+
+    By-hand only: nothing else in this codebase calls this function, so importing or
+    testing this module never touches live Airtable (same DEFERRED contract as
+    `ensure_options` / `ensure_wnba_enums` / `ensure_lol_enums` / `ensure_cs2_enums`). Run it
+    once, with a real `AIRTABLE_API_KEY`, e.g.:
+
+        python -c "
+    import os
+    from edge.airtable import BASE_ID, TABLE_ID
+    from edge.app_enums import ensure_tennis_enums
+    print(ensure_tennis_enums(os.environ['AIRTABLE_API_KEY'], BASE_ID, TABLE_ID))"
+    """
+    return {
+        "Sport": ensure_options(api_key, base_id, table_id, "Sport", ["Tennis"], http=http),
+        "Prop Type": ensure_options(api_key, base_id, table_id, "Prop Type",
+                                     sorted(TENNIS_PROP_TYPES), http=http),
+        "Key Factors": ensure_options(api_key, base_id, table_id, "Key Factors",
+                                       list(TENNIS_KEY_FACTORS), http=http),
     }
