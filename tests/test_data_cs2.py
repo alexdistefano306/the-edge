@@ -127,6 +127,106 @@ def test_parse_players_stats_drops_row_without_kills():
 
 
 # ---------------------------------------------------------------------------
+# _int -- float-shaped numeric coercion (pre-merge audit FIX A)
+#
+# int(str(v)) raises on a float-shaped value: int("14.0") is a ValueError (int()
+# cannot parse a decimal point from a string), and so is str(14.0) -> "14.0" fed
+# back through int(). The drop-gate in parse_players_stats tests `kills is None`
+# BEFORE _int coerces it, so a present-but-float-shaped kills value (bo3.gg
+# serializing an integer stat as 14.0, or a JSON round-trip through a cache file)
+# passed the gate but then silently coerced to `default` (0) -- a real 14-kill
+# map graded as 0 kills.
+# ---------------------------------------------------------------------------
+
+
+def test_int_coerces_float_shaped_values_to_the_real_int():
+    assert cs2._int(14.0) == 14
+    assert cs2._int("14.0") == 14
+    assert cs2._int(14) == 14
+    assert cs2._int("14") == 14
+
+
+def test_int_default_for_genuinely_absent_or_unparseable_values():
+    assert cs2._int(None) == 0
+    assert cs2._int(None, default=-1) == -1
+    assert cs2._int("") == 0
+    assert cs2._int("x") == 0
+
+
+def test_parse_players_stats_grades_float_shaped_kills_as_14_not_zero():
+    # A NON-None float-shaped kills value must pass the drop-gate AND coerce to
+    # its real integer value, never fall back to the 0 default -- that would
+    # flip a real OVER into a mis-graded UNDER.
+    row = _player_row("frozen", 14.0, 17, 5, 7, 5, spid=1)
+    rows = parse_players_stats([row])
+    assert len(rows) == 1
+    assert rows[0]["kills"] == 14
+
+
+def test_parse_players_stats_grades_string_float_shaped_kills_as_14_not_zero():
+    row = _player_row("frozen", "14.0", 17, 5, 7, 5, spid=1)
+    rows = parse_players_stats([row])
+    assert len(rows) == 1
+    assert rows[0]["kills"] == 14
+
+
+# ---------------------------------------------------------------------------
+# headshots gap vs. a genuine present zero (pre-merge audit FIX B)
+#
+# A GAP (field absent, or JSON-null) must parse to None so the strict maps-1-2
+# sum DROPS it (same discipline kills already gets); a genuinely PRESENT zero
+# (a player really recorded 0 headshots on a played map) must still sum as 0,
+# never be conflated with the gap.
+# ---------------------------------------------------------------------------
+
+
+def test_parse_players_stats_headshots_absent_field_is_none_not_zero_fill():
+    row = _player_row("frozen", 14, 17, 5, 0, 5, spid=1)
+    del row["headshots"]   # genuinely absent field, not even a JSON null
+    rows = parse_players_stats([row])
+    assert rows[0]["headshots"] is None
+
+
+def test_parse_players_stats_headshots_json_null_is_none_not_zero_fill():
+    row = _player_row("frozen", 14, 17, 5, None, 5, spid=1)
+    rows = parse_players_stats([row])
+    assert rows[0]["headshots"] is None
+
+
+def test_parse_players_stats_headshots_present_zero_stays_zero():
+    row = _player_row("frozen", 14, 17, 5, 0, 5, spid=1)
+    rows = parse_players_stats([row])
+    assert rows[0]["headshots"] == 0
+
+
+def test_realized_maps_1_2_headshots_drops_on_genuine_map_2_gap():
+    # map 1 headshots=7 present; map 2 headshots ABSENT (a genuine gap) -- the
+    # strict maps-1-2 sum must DROP (None), never silently read the gap as 0
+    # and sum 7 + 0 = 7.
+    match = _match_detail()
+    game5_row = _player_row("frozen", 14, 17, 5, 7, 5, spid=1)
+    game6_row = _player_row("frozen", 20, 15, 3, 0, 6, spid=1)
+    del game6_row["headshots"]
+    pbg = {5: parse_players_stats([game5_row]), 6: parse_players_stats([game6_row])}
+    rows = join_match_players(parse_match_detail(match), pbg)
+    out = realized_for_date("2026-07-10", rows)
+    assert out["frozen"]["headshots_map_1"] == 7.0
+    assert out["frozen"]["headshots_maps_1_2"] is None
+
+
+def test_realized_maps_1_2_headshots_present_zero_sums_normally():
+    # map 1 headshots=7, map 2 headshots=0 PRESENT (a legitimate real zero) --
+    # 7 + 0 = 7 IS a valid sum here, unlike the gap case above.
+    match = _match_detail()
+    game5_row = _player_row("frozen", 14, 17, 5, 7, 5, spid=1)
+    game6_row = _player_row("frozen", 20, 15, 3, 0, 6, spid=1)
+    pbg = {5: parse_players_stats([game5_row]), 6: parse_players_stats([game6_row])}
+    rows = join_match_players(parse_match_detail(match), pbg)
+    out = realized_for_date("2026-07-10", rows)
+    assert out["frozen"]["headshots_maps_1_2"] == 7.0
+
+
+# ---------------------------------------------------------------------------
 # parse_match_detail -- the CS2 (game_version==2) gate
 # ---------------------------------------------------------------------------
 

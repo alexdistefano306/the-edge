@@ -95,8 +95,14 @@ CS_DISCIPLINE_ID = 1   # Counter-Strike (both CS:GO and CS2); game_version split
 
 
 def _int(v, default=0):
+    """int(str(v)) raises on a float-shaped value (`int("14.0")` and
+    `str(14.0)` -> `int("14.0")` both raise ValueError -- int() cannot parse a
+    decimal point), so a present-but-float-shaped numeric (bo3.gg serializing
+    an integer stat as 14.0, or a JSON round-trip through the disk cache) must
+    coerce via float FIRST. `default` is returned only for a genuinely absent
+    (None), empty, or unparseable value -- never for a present numeric."""
     try:
-        return int(str(v).strip())
+        return int(float(str(v).strip()))
     except (TypeError, ValueError):
         return default
 
@@ -269,6 +275,7 @@ def parse_players_stats(payload):
         name = _player_name(row)
         if not name:
             continue
+        hs_raw = row.get("headshots")
         out.append({
             "player": name,
             "team": row.get("clan_name"),
@@ -276,7 +283,12 @@ def parse_players_stats(payload):
             "kills": _int(row.get("kills")),
             "deaths": _int(row.get("death")),      # SINGULAR bo3 field
             "assists": _int(row.get("assists")),
-            "headshots": _int(row.get("headshots")),
+            # A genuine gap (field absent or JSON-null) stays None so the
+            # strict maps-1-2 sum DROPS it, same discipline kills already
+            # gets -- but a REAL present 0 (a player can genuinely record 0
+            # headshots on a played map) must still sum as 0, not be
+            # conflated with the gap.
+            "headshots": None if hs_raw is None else _int(hs_raw),
             "win": _opt_int(row.get("win")),
             "game_id": row.get("game_id"),
             "steam_profile_id": row.get("steam_profile_id"),

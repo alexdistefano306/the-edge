@@ -892,12 +892,29 @@ def make_cs2_enricher(cal_weights=None):
             gaps = ["role unavailable (bo3.gg has no role field): neutral KPR/HS prior",
                     "no series moneyline: neutral round environment (W_map 0.5)"]
 
-            total_kills = sum(r["kills"] for r in player_rows if r.get("kills") is not None)
-            total_rounds = sum(r["rounds_count"] for r in player_rows if r.get("rounds_count"))
-            total_hs = sum(r["headshots"] for r in player_rows if r.get("headshots") is not None)
+            # KPR = Sum(kills)/Sum(rounds) over a SINGLE consistent row-set: a
+            # map contributes to BOTH sums, or neither. A finished map with
+            # kills present but rounds_count None/0 (a provisional bo3 case the
+            # data layer tolerates) must not add to the numerator alone --
+            # that would inflate player_kpr_obs with no data_gap to flag it
+            # (pre-merge audit FIX C).
+            kpr_rows = [r for r in player_rows
+                        if r.get("kills") is not None and r.get("rounds_count")]
+            total_kills = sum(r["kills"] for r in kpr_rows)
+            total_rounds = sum(r["rounds_count"] for r in kpr_rows)
+
+            # hs_share = Sum(headshots)/Sum(kills) has the identical row-set
+            # hazard: only count a map's headshots+kills when BOTH are present
+            # (a map with a genuine headshots gap -- see edge/data/cs2.py FIX
+            # B -- must not still contribute its kills to this ratio's
+            # denominator).
+            hs_rows = [r for r in player_rows
+                       if r.get("kills") is not None and r.get("headshots") is not None]
+            total_hs = sum(r["headshots"] for r in hs_rows)
+            hs_kills = sum(r["kills"] for r in hs_rows)
 
             player_kpr_obs = (total_kills / total_rounds) if total_rounds else None
-            player_hs_obs = (total_hs / total_kills) if total_kills else None
+            player_hs_obs = (total_hs / hs_kills) if hs_kills else None
 
             team = prop.get("team") or _mode_team(player_rows) or None
             best_of = _resolve_cs2_best_of(player_rows)
@@ -908,7 +925,7 @@ def make_cs2_enricher(cal_weights=None):
                 "player_kpr_obs": player_kpr_obs,
                 "player_rounds": total_rounds,
                 "player_hs_obs": player_hs_obs,
-                "player_kills_sample": total_kills,
+                "player_kills_sample": hs_kills,
                 "series_p": None,   # v1: no series-moneyline source wired into scan
                 "best_of": best_of,
                 "p_win_map": None,

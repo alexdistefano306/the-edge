@@ -132,6 +132,54 @@ def test_cs2_kpr_and_hs_share_pooled_from_history(monkeypatch):
     assert result["inputs"]["best_of"] == 3
 
 
+def test_cs2_kpr_excludes_rows_missing_rounds_from_both_num_and_denom(monkeypatch):
+    """A finished map with kills present but rounds_count None/0 (a provisional
+    bo3 case the data layer tolerates) must be excluded from BOTH the kills
+    numerator and the rounds denominator -- summing its kills alone into
+    total_kills while leaving it out of total_rounds would INFLATE
+    player_kpr_obs (pre-merge audit FIX C)."""
+    def _fake_rows(since):
+        return [
+            _row("gapmap", "Astralis", "NAVI", kills=20, headshots=10,
+                 rounds_count=24, game_id="ga", match_id="ma",
+                 date_str="2026-06-01", game_number=1),
+            _row("gapmap", "Astralis", "NAVI", kills=18, headshots=9,
+                 rounds_count=None, game_id="gb", match_id="ma",
+                 date_str="2026-06-01", game_number=2),
+        ]
+    monkeypatch.setattr(cs2_data, "matches", _fake_rows)
+    enrich = scan._enricher_for("cs2", None)
+    prop = _prop("gapmap", "Kills (Map 1)", 15.5, "Underdog",
+                 team="Astralis", opponent="NAVI")
+    result = enrich(prop)
+    # map B (kills=18, rounds_count=None) excluded from BOTH sums: KPR must be
+    # 20/24, NOT (20+18)/24 = 38/24.
+    assert result["inputs"]["player_rounds"] == 24
+    assert result["inputs"]["kpr_obs"] == round(20 / 24, 4)
+
+
+def test_cs2_kpr_none_and_neutral_gap_when_every_map_missing_rounds(monkeypatch):
+    """If every historical map is missing rounds_count, zero usable rounds
+    remain -> player_kpr_obs must be None (never a division against a bogus
+    denominator), so the projector's own "no player KPR -> neutral prior"
+    data_gap correctly fires."""
+    def _fake_rows(since):
+        return [
+            _row("norounds", "Astralis", "NAVI", kills=20, headshots=10,
+                 rounds_count=None, game_id="gc", match_id="mc",
+                 date_str="2026-06-01", game_number=1),
+        ]
+    monkeypatch.setattr(cs2_data, "matches", _fake_rows)
+    enrich = scan._enricher_for("cs2", None)
+    prop = _prop("norounds", "Kills (Map 1)", 15.5, "Underdog",
+                 team="Astralis", opponent="NAVI")
+    result = enrich(prop)
+    assert result["inputs"]["player_rounds"] == 0
+    assert result["inputs"]["kpr_obs"] is None
+    gaps_lower = [g.lower() for g in result["data_gaps"]]
+    assert any("kpr" in g for g in gaps_lower)
+
+
 def test_cs2_no_history_player_skips(monkeypatch):
     _patch_cs2_fetchers(monkeypatch)
     enrich = scan._enricher_for("cs2", None)
