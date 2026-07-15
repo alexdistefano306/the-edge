@@ -286,10 +286,14 @@ def test_projector_instance_exported():
     assert tennis.PROJECTOR.stat_key == tennis.STAT_KEY
 
 
-def test_tennis_not_registered_yet():
-    # T5 registers it; T3 must NOT (would go registered-but-inert).
+def test_tennis_registered_as_of_t5():
+    # T3 exported PROJECTOR but did NOT register it (would be inert); T5 registers
+    # it (lazily, to break the registry<->tennis import cycle) landed together
+    # with make_tennis_enricher.
     from edge.projection import registry
-    assert "tennis" not in registry.PROJECTORS
+    proj = registry.get_projector("tennis")
+    assert proj is tennis.PROJECTOR
+    assert "tennis" in registry.PROJECTORS   # cached after the get_projector call
 
 
 # ---------------------------------------------------------------------------

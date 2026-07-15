@@ -54,6 +54,21 @@ VARIANCE = {
         "kills (map 1)": "medium",
         "headshots (maps 1-2)": "volatile",
     },
+    # Tennis (spec §9 / Task T5): the same-day-graded games/sets family is the
+    # stable core; the serve-stat family (aces / double faults / break points
+    # won) is volatile. MIRRORS edge.projection.tennis_context.VARIANCE_CLASS
+    # exactly (the projector returns its bucket via ctx.variance_for locally, so
+    # both must agree). Lowercased like the other buckets (variance_class
+    # lowercases on lookup); unlisted -> medium.
+    "tennis": {
+        "total games": "stable",
+        "games won": "stable",
+        "total sets": "stable",
+        "sets won": "stable",
+        "aces": "volatile",
+        "double faults": "volatile",
+        "break points won": "volatile",
+    },
 }
 
 
