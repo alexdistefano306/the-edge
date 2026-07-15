@@ -199,3 +199,30 @@ def match_win_prob(s, best_of):
     exactly to iid sets too. `best_of` must be 1, 3, or 5 (raises
     ValueError otherwise, same as `devig_series.series_win_prob`)."""
     return series_win_prob(s, best_of)
+
+
+def match_win_prob_mixed(s, s_dec, best_of):
+    """P(player A wins the match) when the DECIDING set has a different win
+    probability `s_dec` than a regular set's `s` -- the slam final-set format
+    (deciding set played to 6/win-by-2 like any set, but its 6-6 tiebreak is
+    to 10 points, so `s_dec = set_win_prob(pA, pB, super_tiebreak=True)`).
+    Reduces exactly to `match_win_prob(s, best_of)` when `s_dec == s`.
+
+    Enumerating by which set A clinches (losses before the clinch are among
+    the NON-deciding sets, all iid at `s`; only a full-distance match reaches
+    the deciding set):
+      Bo1: the single set IS the deciding set -> s_dec.
+      Bo3: win-in-2 s^2, win-in-3 2*s*(1-s)*s_dec.
+      Bo5: win-in-3 s^3, win-in-4 3*s^3*(1-s), win-in-5 6*s^2*(1-s)^2*s_dec.
+    Raises ValueError for any other best_of (same contract as
+    `match_win_prob` / `devig_series.series_win_prob`)."""
+    if best_of == 1:
+        return s_dec
+    if best_of == 3:
+        return s * s + 2.0 * s * (1.0 - s) * s_dec
+    if best_of == 5:
+        q = 1.0 - s
+        return s ** 3 + 3.0 * s ** 3 * q + 6.0 * s * s * q * q * s_dec
+    raise ValueError(
+        f"best_of must be 1, 3, or 5 (got {best_of!r}); see match_win_prob"
+    )

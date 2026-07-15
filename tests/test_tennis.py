@@ -290,3 +290,107 @@ def test_tennis_not_registered_yet():
     # T5 registers it; T3 must NOT (would go registered-but-inert).
     from edge.projection import registry
     assert "tennis" not in registry.PROJECTORS
+
+
+# ---------------------------------------------------------------------------
+# Audit fixes (post-T3 adversarial audit): surface-on-prior, super-TB anchor,
+# invalid-player guard, prior-fallback data_gaps, per-rate effective counts.
+# ---------------------------------------------------------------------------
+
+
+def test_surface_mult_applies_to_prior_not_observation():
+    # AUDIT FIX (double-applied surface): the ace observation comes from a
+    # surface-gated window, so the multiplier maps only the PRIOR onto the
+    # surface. shrunk = (obs*n + prior*mult*k) / (n+k) -- NOT (shrunk)*mult.
+    obs, n = 0.05, 30
+    prof = _profile(serve=0.64, ret=0.36, ace=obs, df=0.03, n=n)
+    built = tennis.build_match_sim(prof, prof, "Clay", 3, elo_anchor=0.5,
+                                   seed=3, n=200)
+    mult = ctx.ATP_SURFACE_ACE_MULT["clay"]
+    expected = (obs * n + _ATP_PRIOR["ace"] * mult * ctx.K_ACE) / (n + ctx.K_ACE)
+    assert built.ace_A == pytest.approx(expected, abs=1e-12)
+    # The old (buggy) post-multiply value is measurably different.
+    old = ((obs * n + _ATP_PRIOR["ace"] * ctx.K_ACE) / (n + ctx.K_ACE)) * mult
+    assert abs(built.ace_A - old) > 0.005
+
+
+def test_anchor_recenter_respects_super_tiebreak_final():
+    # AUDIT FIX: the anchor must solve delta against the SAME deciding-set
+    # treatment the sim prices. With the slam flag on, the anchored sim's
+    # closed-form match-win must still hit p_target.
+    prof_a = _profile(serve=0.70, ret=0.38, ace=0.09, df=0.03, n=40)
+    prof_b = _profile(serve=0.60, ret=0.34, ace=0.05, df=0.04, n=40)
+    built = tennis.build_match_sim(prof_a, prof_b, "Hard", 3, elo_anchor=0.85,
+                                   seed=7, n=200, super_tiebreak_final=True)
+    assert built.anchored is True
+    assert built.sim.match_win_prob == pytest.approx(built.p_target, abs=2e-3)
+
+
+def test_project_invalid_player_raises():
+    # AUDIT FIX: a wrong subject marker is an enricher BUG -- silently pricing
+    # side A for a B prop is the worst outcome. Same contract as
+    # tennis_sim.prob_over.
+    prof = _profile(serve=0.64, ret=0.36, ace=0.07, df=0.03)
+    built = tennis.build_match_sim(prof, prof, "Hard", 3, elo_anchor=0.5,
+                                   seed=11, n=200)
+    prop = {"prop_type": "Games Won", "line": 11.5}
+    for bad in ("b", "B ", "Sinner", None, 1):
+        with pytest.raises(ValueError):
+            tennis.project(prop, {"sim": built.sim, "player": bad})
+
+
+def test_build_match_sim_flags_prior_fallback_profiles():
+    # AUDIT FIX: an empty-pool profile (all rates None, n 0) prices at the pure
+    # tour prior -- that MUST be visible in data_gaps, not indistinguishable
+    # from a data-rich price.
+    empty = {"serve_point_win": None, "return_point_win": None,
+             "ace_rate": None, "df_rate": None, "n_matches": 0}
+    rich = _profile(serve=0.66, ret=0.37, ace=0.08, df=0.03, n=40)
+    built = tennis.build_match_sim(empty, rich, "Hard", 3, elo_anchor=0.5,
+                                   seed=13, n=200)
+    assert any("tour prior" in g for g in built.data_gaps)
+    # And a fully-specified pair emits no prior-fallback gap.
+    built_rich = tennis.build_match_sim(rich, rich, "Hard", 3, elo_anchor=0.5,
+                                        seed=13, n=200)
+    assert not any("tour prior" in g for g in built_rich.data_gaps)
+
+
+def test_build_match_sim_uses_per_rate_effective_counts():
+    # AUDIT FIX: rolling_rates' n_matches counts stat-less rows; the shrink
+    # must weight each rate by its own effective count when supplied.
+    prof_sparse = {"serve_point_win": 0.70, "return_point_win": 0.38,
+                   "ace_rate": 0.12, "df_rate": 0.03,
+                   "n_matches": 10, "n_serve": 2, "n_return": 2,
+                   "n_ace": 2, "n_df": 2}
+    opp = _profile(serve=0.64, ret=0.36, ace=0.07, df=0.03, n=40)
+    built = tennis.build_match_sim(prof_sparse, opp, "Hard", 3, elo_anchor=None,
+                                   seed=17, n=200)
+    # ace shrunk with n=2 (heavy pull to prior), not n=10.
+    expected = (0.12 * 2 + _ATP_PRIOR["ace"] * ctx.K_ACE) / (2 + ctx.K_ACE)
+    assert built.ace_A == pytest.approx(expected, abs=1e-12)
+
+
+def test_build_match_sim_surfaces_sim_clamped_as_data_gap(monkeypatch):
+    # AUDIT FIX: when the sim clamps a degenerate ace/DF rate (sim.clamped),
+    # the degradation must surface in the designed data_gaps channel -- T5
+    # reads gaps, not sim internals. Force the flag deterministically (the
+    # physical trigger needs an extreme anchor + max-band DF, which the
+    # model's own clamps make hard to reach -- that unreachability is fine,
+    # the wiring is what's under test).
+    prof = _profile(serve=0.64, ret=0.36, ace=0.07, df=0.03)
+    real = tennis.tennis_sim.simulate_match
+
+    def force_clamped(*args, **kwargs):
+        sim = real(*args, **kwargs)
+        sim.clamped = True
+        return sim
+
+    monkeypatch.setattr(tennis.tennis_sim, "simulate_match", force_clamped)
+    built = tennis.build_match_sim(prof, prof, "Hard", 3, elo_anchor=0.5,
+                                   seed=19, n=100)
+    assert any("clamped" in g for g in built.data_gaps)
+    # And an unclamped sim emits no such gap.
+    monkeypatch.setattr(tennis.tennis_sim, "simulate_match", real)
+    clean = tennis.build_match_sim(prof, prof, "Hard", 3, elo_anchor=0.5,
+                                   seed=19, n=100)
+    assert not any("clamped" in g for g in clean.data_gaps)

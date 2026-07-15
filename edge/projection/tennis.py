@@ -74,6 +74,12 @@ BuiltMatchSim = namedtuple("BuiltMatchSim", [
     "anchored",     # bool -- False emits a data_gap; GATE #7 withholds live (T5)
     "tour", "best_of", "data_gaps",
 ])
+# T5 CONTRACT (GATE #7, audit note): `anchored=False` still returns a fully
+# priceable sim (deliberate -- offline calibration/backtest needs un-anchored
+# sims). The enricher MUST check `built.anchored` and withhold LIVE pricing
+# when False; the data_gap string is advisory, not enforcement. This is the
+# one gate whose enforcement lives in T5 rather than structurally here (the
+# missing-profile GATE #8 path returns sim=None and cannot be skipped).
 
 _DEFAULT_BEST_OF = 3   # ATP v1 default when the format is unknown (most matches)
 
@@ -132,36 +138,62 @@ def build_match_sim(player_profile, opp_profile, surface, best_of, elo_anchor,
         data_gaps.append(f"best_of {best_of!r} unknown: default {_DEFAULT_BEST_OF}")
         best_of = _DEFAULT_BEST_OF
 
-    n_a = int(player_profile.get("n_matches") or 0)
-    n_b = int(opp_profile.get("n_matches") or 0)
+    def _n_for(profile, rate_key):
+        """Effective sample size for one rate: the data layer's per-rate count
+        (n_serve/n_return/n_ace/n_df -- rows that actually carried that stat,
+        audit fix: len(rows) over-weighted sparse-coverage windows) when
+        present, else the legacy n_matches."""
+        per_rate = {"serve_point_win": "n_serve", "return_point_win": "n_return",
+                    "ace_rate": "n_ace", "df_rate": "n_df"}[rate_key]
+        v = profile.get(per_rate)
+        if v is None:
+            v = profile.get("n_matches")
+        return int(v or 0)
+
+    def _shrunk(profile, rate_key, prior, k, label):
+        """Shrink one rate toward `prior`; a missing observation falls back to
+        the prior AND flags a data_gap (audit fix -- a pure-prior price was
+        previously indistinguishable from a data-rich one)."""
+        obs = _profile_rate(profile, rate_key)
+        if obs is None or _n_for(profile, rate_key) == 0:
+            data_gaps.append(f"no {label}: tour prior")
+        return ctx.shrink_rate(obs, _n_for(profile, rate_key), prior, k)
 
     # 1. Efron-Morris shrink each player's serve/return toward the tour prior.
-    serve_a = ctx.shrink_rate(_profile_rate(player_profile, "serve_point_win"),
-                              n_a, priors["serve"], ctx.K_SERVE)
-    return_a = ctx.shrink_rate(_profile_rate(player_profile, "return_point_win"),
-                               n_a, priors["return"], ctx.K_SERVE)
-    serve_b = ctx.shrink_rate(_profile_rate(opp_profile, "serve_point_win"),
-                              n_b, priors["serve"], ctx.K_SERVE)
-    return_b = ctx.shrink_rate(_profile_rate(opp_profile, "return_point_win"),
-                               n_b, priors["return"], ctx.K_SERVE)
+    serve_a = _shrunk(player_profile, "serve_point_win", priors["serve"],
+                      ctx.K_SERVE, "serve rate (A)")
+    return_a = _shrunk(player_profile, "return_point_win", priors["return"],
+                       ctx.K_SERVE, "return rate (A)")
+    serve_b = _shrunk(opp_profile, "serve_point_win", priors["serve"],
+                      ctx.K_SERVE, "serve rate (B)")
+    return_b = _shrunk(opp_profile, "return_point_win", priors["return"],
+                       ctx.K_SERVE, "return rate (B)")
 
     # 2. Barnett-Clarke combine (own serve vs the specific opponent's return).
     pA_serve = ctx.clamp_serve(ctx.barnett_clarke_serve(serve_a, return_b, priors))
     pB_serve = ctx.clamp_serve(ctx.barnett_clarke_serve(serve_b, return_a, priors))
 
-    # 3. Ace/DF: shrink toward the tour prior, then ATP surface-weight the ace.
+    # 3. Ace/DF: shrink toward the SURFACE-MAPPED tour prior (audit fix: the
+    # observation comes from a surface-gated window and already carries the
+    # surface effect, so the multiplier maps only the PRIOR onto the surface --
+    # post-multiplying the shrunk rate double-applied it, ~14% clay bias).
     surf_mult = ctx.surface_ace_mult(surface, tour)
-    ace_A = ctx.clamp_ace(ctx.shrink_rate(_profile_rate(player_profile, "ace_rate"),
-                                          n_a, priors["ace"], ctx.K_ACE) * surf_mult)
-    ace_B = ctx.clamp_ace(ctx.shrink_rate(_profile_rate(opp_profile, "ace_rate"),
-                                          n_b, priors["ace"], ctx.K_ACE) * surf_mult)
-    df_A = ctx.clamp_df(ctx.shrink_rate(_profile_rate(player_profile, "df_rate"),
-                                        n_a, priors["df"], ctx.K_ACE))
-    df_B = ctx.clamp_df(ctx.shrink_rate(_profile_rate(opp_profile, "df_rate"),
-                                        n_b, priors["df"], ctx.K_ACE))
+    ace_prior = priors["ace"] * surf_mult
+    ace_A = ctx.clamp_ace(_shrunk(player_profile, "ace_rate", ace_prior,
+                                  ctx.K_ACE, "ace rate (A)"))
+    ace_B = ctx.clamp_ace(_shrunk(opp_profile, "ace_rate", ace_prior,
+                                  ctx.K_ACE, "ace rate (B)"))
+    df_A = ctx.clamp_df(_shrunk(player_profile, "df_rate", priors["df"],
+                                ctx.K_ACE, "df rate (A)"))
+    df_B = ctx.clamp_df(_shrunk(opp_profile, "df_rate", priors["df"],
+                                ctx.K_ACE, "df rate (B)"))
 
-    # 4. Elo-anchor re-centering (spec §5.1/M2) -- the subtle bit.
-    p_bc = ctx.implied_match_win(pA_serve, pB_serve, best_of)
+    # 4. Elo-anchor re-centering (spec §5.1/M2) -- the subtle bit. The flag is
+    # threaded through so the anchor solves against the SAME deciding-set
+    # treatment the sim prices (audit fix: solving the regular-set form under a
+    # super-TB sim left match_win points off p_target).
+    p_bc = ctx.implied_match_win(pA_serve, pB_serve, best_of,
+                                 super_tiebreak_final)
     if elo_anchor is None:
         anchored = False
         p_target = None
@@ -169,11 +201,17 @@ def build_match_sim(player_profile, opp_profile, surface, best_of, elo_anchor,
     else:
         anchored = True
         pA_serve, pB_serve, p_bc, p_target, _delta = ctx.anchor_recenter(
-            pA_serve, pB_serve, best_of, float(elo_anchor))
+            pA_serve, pB_serve, best_of, float(elo_anchor),
+            super_tiebreak_final=super_tiebreak_final)
 
     sim = tennis_sim.simulate_match(
         pA_serve, pB_serve, best_of, ace_A, df_A, ace_B, df_B,
         seed=seed, n=n, super_tiebreak_final=super_tiebreak_final)
+    if sim.clamped:
+        # Anchoring can push a serve-point-win below the surface-boosted ace
+        # rate; the sim clamps to preserve the decomposition. Surface it in the
+        # designed channel (audit fix) so T5/skill see the degraded ace price.
+        data_gaps.append("ace/df rate clamped vs serve-point-win (sim.clamped)")
 
     return BuiltMatchSim(
         sim=sim, pA_serve=pA_serve, pB_serve=pB_serve,
@@ -227,7 +265,11 @@ def project(prop, stats):
 
     player = stats.get("player", "A")
     if player not in ("A", "B"):
-        player = "A"
+        # A wrong subject marker is an ENRICHER BUG, not a data condition --
+        # silently coercing to 'A' priced the WRONG side of the match (audit
+        # fix). Raise loudly (same contract as tennis_sim.prob_over) so T5's
+        # tests catch the wiring error instead of shipping mispriced props.
+        raise ValueError(f"stats['player'] must be 'A' or 'B' (got {player!r})")
     line = prop["line"]
     family = STAT_KEY[canon]
     data_gaps = list(stats.get("data_gaps") or [])

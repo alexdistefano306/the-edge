@@ -197,3 +197,32 @@ def test_gate1_seed_point_level_hold_reproduces_tour_averages():
     wta_hold_high = game_hold(0.59)
     assert 0.65 <= wta_hold_low <= 0.73  # WTA tour hold ~68-70%
     assert 0.65 <= wta_hold_high <= 0.73
+
+
+# ---------------------------------------------------------------------------
+# match_win_prob_mixed (audit fix: slam deciding set has its own win prob)
+# ---------------------------------------------------------------------------
+
+
+def test_match_win_prob_mixed_reduces_to_standard_when_equal():
+    from edge.projection.tennis_markov import match_win_prob_mixed
+    for s in (0.3, 0.5, 0.6, 0.85):
+        for bo in (1, 3, 5):
+            assert match_win_prob_mixed(s, s, bo) == pytest.approx(
+                match_win_prob(s, bo), abs=1e-12)
+
+
+def test_match_win_prob_mixed_deciding_set_moves_the_needle():
+    from edge.projection.tennis_markov import match_win_prob_mixed
+    # A better deciding-set prob raises the match win; worse lowers it.
+    base = match_win_prob_mixed(0.6, 0.6, 3)
+    assert match_win_prob_mixed(0.6, 0.7, 3) > base
+    assert match_win_prob_mixed(0.6, 0.5, 3) < base
+    # Bo1: the single set IS the deciding set.
+    assert match_win_prob_mixed(0.9, 0.42, 1) == pytest.approx(0.42)
+
+
+def test_match_win_prob_mixed_invalid_best_of_raises():
+    from edge.projection.tennis_markov import match_win_prob_mixed
+    with pytest.raises(ValueError):
+        match_win_prob_mixed(0.6, 0.6, 2)

@@ -251,34 +251,62 @@ def test_sets_won_closed_form_matches_mc():
 # ---------------------------------------------------------------------------
 
 
-def test_super_tiebreak_final_set_contributes_one_game():
-    # best_of=1 with a super-tiebreak final set makes the whole "match" a
-    # single 10-point super-tiebreak: the winner is credited exactly 1 game.
+def test_super_tiebreak_final_set_is_a_full_set():
+    # AUDIT FIX: super_tiebreak_final models the SLAM final-set format -- the
+    # deciding set is a FULL set whose 6-6 tiebreak is to 10 points -- NOT a
+    # bare 1-game match-tiebreak (a doubles convention that understated slam
+    # Total Games by roughly a full set). best_of=1 makes the single set the
+    # deciding set: it must produce full-set game counts (winner >= 6), never
+    # a 1-game "set".
     sim = tennis_sim.simulate_match(
         pA_serve=0.64, pB_serve=0.60, best_of=1,
         ace_rate_A=0.08, df_rate_A=0.03, ace_rate_B=0.05, df_rate_B=0.04,
         seed=21, n=3000, super_tiebreak_final=True,
     )
     for i in range(sim.n):
-        assert sim.games_A[i] + sim.games_B[i] == 1
-        assert max(sim.games_A[i], sim.games_B[i]) == 1
-        assert min(sim.games_A[i], sim.games_B[i]) == 0
-        assert sim.tiebreaks_won_A[i] + sim.tiebreaks_won_B[i] == 1
+        winner_games = max(sim.games_A[i], sim.games_B[i])
+        assert 6 <= winner_games <= 7        # a real set: 6-x or 7-5 / 7-6
+        assert sim.games_A[i] + sim.games_B[i] >= 6
 
 
-def test_super_tiebreak_final_bo3_runs_and_deciding_set_is_short():
+def test_super_tiebreak_final_bo3_deciding_set_games_like_a_regular_set():
+    # 3-set replicates under the slam flag carry three FULL sets of games --
+    # the deciding set is not shortened (the old behavior capped them at
+    # 2 sets + 1 game). A three-full-set Bo3 runs ~28-39 games.
     sim = tennis_sim.simulate_match(
         **_ATP, seed=22, n=4000, super_tiebreak_final=True,
     )
-    # It runs and produces valid records.
     assert len(sim.games_A) == sim.n
-    # For 3-set replicates the deciding set is a super-TB (1 game), so the
-    # total is smaller than three full sets would give.
     three_set_totals = [ga + gb for ga, gb, sa, sb in zip(
         sim.games_A, sim.games_B, sim.sets_A, sim.sets_B) if sa + sb == 3]
     assert three_set_totals  # some matches went the distance
-    # Two full sets (<=13 each) + a 1-game super-TB -> at most 27 games.
-    assert max(three_set_totals) <= 27
+    assert min(three_set_totals) >= 18   # three real sets, not 2 sets + 1 game
+    assert max(three_set_totals) <= 39   # 13 games/set ceiling
+    # And the flag must NOT change how a super-TB'd deciding set counts games
+    # relative to a regular deciding set in aggregate terms: the means should
+    # be close (the only difference is the 6-6 TB target).
+    base = tennis_sim.simulate_match(**_ATP, seed=22, n=4000,
+                                     super_tiebreak_final=False)
+    mean_flag = sum(sim.games_A[i] + sim.games_B[i] for i in range(sim.n)) / sim.n
+    mean_base = sum(base.games_A[i] + base.games_B[i] for i in range(base.n)) / base.n
+    assert abs(mean_flag - mean_base) < 1.0
+
+
+def test_super_tiebreak_closed_form_uses_full_set_semantics():
+    # The closed-form deciding-set win prob must be set_win_prob(...,
+    # super_tiebreak=True) -- a full set with a TB-to-10 -- and the sim's
+    # match_win_prob must equal the mixed polynomial built from it.
+    from edge.projection.tennis_markov import (match_win_prob_mixed,
+                                               set_win_prob)
+    sim = tennis_sim.simulate_match(
+        pA_serve=0.70, pB_serve=0.60, best_of=3,
+        ace_rate_A=0.08, df_rate_A=0.03, ace_rate_B=0.05, df_rate_B=0.04,
+        seed=5, n=200, super_tiebreak_final=True,
+    )
+    s = set_win_prob(0.70, 0.60)
+    s_dec = set_win_prob(0.70, 0.60, super_tiebreak=True)
+    assert sim.match_win_prob == pytest.approx(
+        match_win_prob_mixed(s, s_dec, 3), abs=1e-12)
 
 
 # ---------------------------------------------------------------------------

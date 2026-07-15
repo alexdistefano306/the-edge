@@ -62,7 +62,7 @@ import json
 import os
 import re
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date as _date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 _ET = ZoneInfo("America/New_York")
@@ -281,12 +281,23 @@ def _sub(a, b):
 def rolling_rates(player_rows, surface=None, window=None):
     """Pool RAW COUNTS (not a mean of per-match ratios) over a player's recent
     completed matches -> {serve_point_win, ace_rate, df_rate, first_in, hold,
-    return_point_win, n_matches}. Retirement/walkover rows are EXCLUDED (spec
-    §6.2 -- partial stats bias serve averages low). `surface` (if given) gates
-    to that surface only -- recency windows MUST be surface-gated (clay->grass
-    flips ace rates 2-3x, spec §5.2). `window` (if given) keeps only the most
-    recent N matches by date (descending). Pooling over counts is the correct
-    small-sample estimator; empty pools -> None rates, n_matches 0."""
+    return_point_win, n_matches, n_serve, n_ace, n_df, n_first_in, n_hold,
+    n_return}. Retirement/walkover rows are EXCLUDED (spec §6.2 -- partial
+    stats bias serve averages low). `surface` (if given) gates to that surface
+    only -- recency windows MUST be surface-gated (clay->grass flips ace rates
+    2-3x, spec §5.2). `window` (if given) keeps only the most recent N matches
+    by date (descending). Pooling over counts is the correct small-sample
+    estimator; empty pools -> None rates, counts 0.
+
+    PER-STAT ROW-SETS + EFFECTIVE COUNTS (audit fix): each rate's numerator
+    AND denominator accumulate only over rows where THAT stat is present -- a
+    row with svpt but a blank ace column previously fed the shared denominator
+    while adding nothing to the ace numerator, biasing ace_rate low (an
+    implicit zero-fill). And `n_matches = len(rows)` counted stat-less rows,
+    so the Efron-Morris shrink weighted a 2-stat-row observation as if 10
+    matches backed it. The `n_serve`/`n_ace`/`n_df`/`n_return` effective
+    counts are what `tennis.build_match_sim` now shrinks by; `n_matches`
+    remains the raw window size (diagnostics / back-compat)."""
     rows = [r for r in player_rows
             if not r.get("retirement")
             and (surface is None or (r.get("surface") or "").lower() == surface.lower())]
@@ -294,45 +305,45 @@ def rolling_rates(player_rows, surface=None, window=None):
     if window is not None:
         rows = rows[:window]
 
-    tot = {"svpt": 0, "ace": 0, "df": 0, "1stIn": 0, "won_pts": 0,
-           "svgms": 0, "breaks_suffered": 0, "opp_svpt": 0, "opp_won_pts": 0}
-    have_svpt = have_svgms = have_opp = False
+    serve_num = serve_den = n_serve = 0
+    ace_num = ace_den = n_ace = 0
+    df_num = df_den = n_df = 0
+    fi_num = fi_den = n_fi = 0
+    svgms_tot = breaks_tot = n_hold = 0
+    ret_num = ret_den = n_ret = 0
     for r in rows:
         svpt = r.get("svpt")
-        if svpt is not None and svpt > 0:
-            have_svpt = True
-            tot["svpt"] += svpt
-            for k, col in (("ace", "ace"), ("df", "df"), ("1stIn", "1stIn")):
-                v = r.get(col)
-                if v is not None:
-                    tot[k] += v
+        has_svpt = svpt is not None and svpt > 0
+        if has_svpt:
             won = _add(r.get("1stWon"), r.get("2ndWon"))
             if won is not None:
-                tot["won_pts"] += won
+                serve_num += won; serve_den += svpt; n_serve += 1
+            if r.get("ace") is not None:
+                ace_num += r["ace"]; ace_den += svpt; n_ace += 1
+            if r.get("df") is not None:
+                df_num += r["df"]; df_den += svpt; n_df += 1
+            if r.get("1stIn") is not None:
+                fi_num += r["1stIn"]; fi_den += svpt; n_fi += 1
         svgms = r.get("SvGms")
         bs = _sub(r.get("bpFaced"), r.get("bpSaved"))
         if svgms is not None and svgms > 0 and bs is not None:
-            have_svgms = True
-            tot["svgms"] += svgms
-            tot["breaks_suffered"] += bs
+            svgms_tot += svgms; breaks_tot += bs; n_hold += 1
         opp_svpt = r.get("opp_svpt")
         if opp_svpt is not None and opp_svpt > 0:
-            have_opp = True
-            tot["opp_svpt"] += opp_svpt
             opp_won = _add(r.get("opp_1stWon"), r.get("opp_2ndWon"))
             if opp_won is not None:
-                tot["opp_won_pts"] += opp_won
+                ret_num += opp_won; ret_den += opp_svpt; n_ret += 1
 
     return {
         "n_matches": len(rows),
-        "serve_point_win": (tot["won_pts"] / tot["svpt"]) if have_svpt else None,
-        "ace_rate": (tot["ace"] / tot["svpt"]) if have_svpt else None,
-        "df_rate": (tot["df"] / tot["svpt"]) if have_svpt else None,
-        "first_in": (tot["1stIn"] / tot["svpt"]) if have_svpt else None,
-        "hold": ((tot["svgms"] - tot["breaks_suffered"]) / tot["svgms"])
-                if have_svgms else None,
-        "return_point_win": (1.0 - tot["opp_won_pts"] / tot["opp_svpt"])
-                            if have_opp else None,
+        "n_serve": n_serve, "n_ace": n_ace, "n_df": n_df,
+        "n_first_in": n_fi, "n_hold": n_hold, "n_return": n_ret,
+        "serve_point_win": (serve_num / serve_den) if n_serve else None,
+        "ace_rate": (ace_num / ace_den) if n_ace else None,
+        "df_rate": (df_num / df_den) if n_df else None,
+        "first_in": (fi_num / fi_den) if n_fi else None,
+        "hold": ((svgms_tot - breaks_tot) / svgms_tot) if n_hold else None,
+        "return_point_win": (1.0 - ret_num / ret_den) if n_ret else None,
     }
 
 
@@ -402,16 +413,34 @@ class EloModel:
                               self.rating(player_b, surface))
 
 
+# Within-tournament round ordering (audit fix): Sackmann `date` is the
+# TOURNAMENT date, so every round of one event shares it -- a bare name
+# tiebreak could apply the final before the first round, computing expected
+# scores off ratings that should already reflect the earlier upsets. The
+# `round` column orders them. Unknown labels sort mid (50), after the known
+# early rounds but deterministically.
+_ROUND_ORDER = {"q1": 0, "q2": 1, "q3": 2, "rr": 3, "er": 3,
+                "r128": 10, "r64": 11, "r32": 12, "r16": 13,
+                "qf": 20, "sf": 21, "br": 22, "f": 23}
+
+
+def _round_rank(round_label):
+    return _ROUND_ORDER.get(str(round_label or "").strip().lower(), 50)
+
+
 def build_elo(match_rows, k=32.0, surface_weight=0.5, base=1500.0):
     """Build an `EloModel` from normalized Sackmann match rows, applied in
-    CHRONOLOGICAL order (by `date`, then a stable tiebreak so the result is
-    deterministic). Retirement/walkover rows are SKIPPED (spec §6.2 -- excluded
+    CHRONOLOGICAL order: by `date`, then by ROUND (Q1 < ... < R128 < ... < F --
+    audit fix: `date` is tournament-level, so the round column is the real
+    within-event clock), then a stable name tiebreak so the result is
+    deterministic. Retirement/walkover rows are SKIPPED (spec §6.2 -- excluded
     from the Elo computation as well as the rolling rates). Missing winner/loser
     names skip the row rather than corrupt a rating."""
     elo = EloModel(k=k, surface_weight=surface_weight, base=base)
     ordered = sorted(
         match_rows,
-        key=lambda m: (m.get("date") or "", str(m.get("winner_name") or ""),
+        key=lambda m: (m.get("date") or "", _round_rank(m.get("round")),
+                       str(m.get("winner_name") or ""),
                        str(m.get("loser_name") or "")))
     for m in ordered:
         if m.get("retirement"):
@@ -568,10 +597,29 @@ def parse_scoreboard(payload, tour=None):
 
 _DOUBLES_RE = re.compile(r"\s/\s")   # "Arevalo M / Pavic M" -> a doubles pair
 
+# Letters NFKD can't decompose (no combining mark -- audit fix: Kubot's l-stroke,
+# Djere's d-stroke etc. survived accent-stripping, so those players never
+# name-matched). Applied BEFORE the NFKD pass.
+_TRANSLIT = str.maketrans({
+    "ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ø": "o", "Ø": "O",
+    "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ß": "ss", "þ": "th", "Þ": "TH",
+})
+
 
 def _strip_accents(s):
+    s = str(s).translate(_TRANSLIT)
     return "".join(c for c in unicodedata.normalize("NFKD", s)
                    if not unicodedata.combining(c))
+
+
+def join_key(name):
+    """The canonical dict key for joining a player's realized values across
+    DFS board / ESPN / Sackmann spellings: accent-folded (incl. the
+    non-decomposable letters), lowercased, whitespace-trimmed. EVERY consumer
+    of `realized_for_date` must look players up through this (audit fix:
+    raw-lowercased keys kept accents, so ESPN's 'Iga Świątek' never joined a
+    board row's 'Iga Swiatek' and accented players silently never graded)."""
+    return _strip_accents(str(name or "")).lower().strip()
 
 
 def normalize_name(name):
@@ -579,9 +627,13 @@ def normalize_name(name):
     (First Last), "Alcaraz C." (Last Initial), "C. Alcaraz" (Initial Last), or
     "Alcaraz" (last only) -- into a canonical (last, first_initial) key.
     first_initial is None when the name carries no first name. Accent-folded and
-    lowercased; hyphenated surnames kept intact. Returns None for a doubles pair
-    (contains ' / ') -- a doubles pair is not a single player and is never
-    resolvable."""
+    lowercased; hyphenated surnames kept intact. The surname key is the LAST
+    surname token (audit fix): particle surnames arrive with the particles in
+    different positions per format ('Luca Van Assche' vs 'Van Assche L.'), so
+    keying on the final token ('assche', 'minaur', 'potro', 'zandschulp') makes
+    the formats agree; the slightly looser key is guarded by the caller's
+    uniqueness gate (GATE #8). Returns None for a doubles pair (contains ' / ')
+    -- a doubles pair is not a single player and is never resolvable."""
     if not name or _DOUBLES_RE.search(str(name)):
         return None
     cleaned = _strip_accents(str(name)).lower().replace(".", " ")
@@ -590,13 +642,13 @@ def normalize_name(name):
         return None
     if len(tokens) == 1:
         return (tokens[0], None)
-    # "Alcaraz C." -> last token is a single-letter initial.
+    # "Alcaraz C." / "van Assche L." -> last token is a single-letter initial.
     if len(tokens[-1]) == 1:
-        return (" ".join(tokens[:-1]), tokens[-1])
+        return (tokens[-2], tokens[-1])
     # "C. Alcaraz" -> first token is a single-letter initial.
     if len(tokens[0]) == 1:
-        return (" ".join(tokens[1:]), tokens[0])
-    # "First [Middle] Last" -> last token is the surname, first token's initial.
+        return (tokens[-1], tokens[0])
+    # "First [Middle/particle] Last" -> last token is the surname key.
     return (tokens[-1], tokens[0][0])
 
 
@@ -637,9 +689,15 @@ def resolve_opponent(dfs_name, matches):
         return NOT_RESOLVED
     hits = []
     for m in matches:
+        # Check BOTH sides independently (audit fix: an elif hid within-match
+        # ambiguity -- when both players of ONE match satisfy names_match, e.g.
+        # Karolina vs Kristyna Pliskova with a 'Pliskova K.' board name, the
+        # old code counted one hit and priced, potentially resolving a player
+        # as her own opponent). Two hits from one match now trip the
+        # uniqueness gate exactly like two hits from two matches.
         if names_match(dfs_name, m.get("player_a")):
             hits.append((m, m.get("player_b")))
-        elif names_match(dfs_name, m.get("player_b")):
+        if names_match(dfs_name, m.get("player_b")):
             hits.append((m, m.get("player_a")))
     if len(hits) != 1:
         return NOT_RESOLVED
@@ -707,27 +765,71 @@ def parse_tennis_data_csv(text):
 # ---------------------------------------------------------------------------
 
 
+# Sackmann `tourney_date` is the TOURNAMENT START date; a lag-graded prop's ET
+# date can fall anywhere in the event's span. 20 days covers every tour event
+# (slams run 14-15 days incl. qualifying).
+_TOURNEY_SPAN_DAYS = 20
+
+_GAMES_SETS_KEYS = ("games_won", "total_games", "sets_won", "total_sets",
+                    "retired")
+
+
+def _iso_date(s):
+    try:
+        return _date.fromisoformat(str(s))
+    except (TypeError, ValueError):
+        return None
+
+
 def realized_for_date(date, espn_matches=None, sackmann_player_rows=None, tour=None):
     """Resolve, per player, the realized prop values for ET calendar `date` ->
-    {player_lower: {games_won, total_games, sets_won, total_sets, aces,
-    double_faults, break_points_won}}. This is what feeds `calib`'s
-    `stats_by_date`; `calib.REALIZED['tennis']` extractors just read these keys
-    (mirrors the LoL data-layer pattern -- resolution happens UPSTREAM here, the
-    extractor is a thin key read).
+    {join_key(player): {games_won, total_games, sets_won, total_sets,
+    [retired], aces, double_faults, break_points_won}}. This is what feeds
+    `calib`'s `stats_by_date`; `calib.REALIZED['tennis']` extractors just read
+    these keys (mirrors the LoL data-layer pattern -- resolution happens
+    UPSTREAM here, the extractor is a thin key read). Keys are `join_key`
+    (accent-folded) -- every caller must look players up through `join_key`
+    (audit fix: raw-lowercased keys silently never graded accented players).
 
     SPLIT CADENCE (spec §6): games/sets are resolved SAME-DAY from ESPN
     (`espn_matches`, whose ET date == `date`); aces/double_faults/break_points
     are resolved from the LAGGED Sackmann mirror (`sackmann_player_rows` -- the
-    `explode_player_rows` output -- whose `date` == `date`). Break Points Won is
-    the DERIVED breaks-BY-the-player count `opp_bpFaced - opp_bpSaved` (spec M6),
-    NOT a raw bp column. A games/sets value can be present while the serve stat
-    is still pending: the serve keys are then simply ABSENT (the extractor reads
-    None) -- NEVER zero-filled, so the prop stays ungraded until the mirror
-    backfills. Retirement/walkover Sackmann rows contribute NO serve stats
-    (partial + biased, spec §6.2). `tour` (optional) filters both sources.
+    `explode_player_rows` output). Break Points Won is the DERIVED breaks-BY-
+    the-player count `opp_bpFaced - opp_bpSaved` (spec M6), NOT a raw bp column.
+    A games/sets value can be present while the serve stat is still pending:
+    the serve keys are then simply ABSENT (the extractor reads None) -- NEVER
+    zero-filled, so the prop stays ungraded until the mirror backfills.
+    `tour` (optional) filters both sources.
+
+    GRADING SAFETY (audit fixes):
+      * Only COMPLETED ESPN matches grade -- a scheduled / in-progress /
+        suspended event (completed=False) contributes NOTHING (previously its
+        empty/partial linescore zero-filled games_won=0, silently grading
+        massive spurious unders during any intraday run).
+      * A RETIRED match's partial games/sets ARE emitted but carry
+        `retired: True`, the signal the T5/B1 line-aware Void rule needs
+        (void unless the line was already surpassed, spec §6.1).
+      * A player with TWO+ completed matches on one ET date (rain-backlog
+        doubleheaders) is ABSTAINED entirely for games/sets -- the output is
+        keyed by player, so it cannot say WHICH match a prop belongs to;
+        drop-not-guess (LoL precedent).
+      * The LAGGED mirror join is CORROBORATED, never guessed: Sackmann rows
+        carry only the tournament-level `tourney_date`, so every match a
+        player plays in one event shares one date (previously last-row-wins
+        graded an Aces prop with an arbitrary round's stats, and day-2+ props
+        never joined at all). A row within the tournament window
+        [tourney_date, tourney_date + 20d] joins ONLY when (a) the same-day
+        ESPN record identifies the opponent and exactly one candidate row's
+        opponent names_match it, or (b) the row is the player's ONLY candidate
+        AND its tourney_date equals `date` exactly (a day-1 prop). Anything
+        ambiguous stays ungraded (keys absent -> extractor None).
+      * Retirement/walkover Sackmann rows contribute NO serve stats (partial +
+        biased, spec §6.2).
 
     Pure + network-free (inputs passed in, like `edge/data/lol.py`)."""
     out = {}
+    espn_opp = {}         # join_key -> opponent display name (lag-join witness)
+    completed_seen = {}   # join_key -> completed-match count (doubleheader gate)
 
     for m in espn_matches or []:
         if tour is not None and m.get("tour") not in (None, tour):
@@ -736,31 +838,71 @@ def realized_for_date(date, espn_matches=None, sackmann_player_rows=None, tour=N
             continue
         if m.get("walkover"):
             continue   # no games/sets to grade (voided match, spec §6.1)
-        for who, games, sets_ in (
-                ("player_a", m.get("games_a"), m.get("sets_a")),
-                ("player_b", m.get("games_b"), m.get("sets_b"))):
-            name = str(m.get(who) or "").lower().strip()
-            if not name:
+        if not (m.get("completed") or m.get("retired")):
+            continue   # scheduled / in-progress / suspended: NEVER grade
+        for who, opp_who, games, sets_ in (
+                ("player_a", "player_b", m.get("games_a"), m.get("sets_a")),
+                ("player_b", "player_a", m.get("games_b"), m.get("sets_b"))):
+            key = join_key(m.get(who))
+            if not key:
                 continue
-            rec = out.setdefault(name, {})
+            completed_seen[key] = completed_seen.get(key, 0) + 1
+            rec = out.setdefault(key, {})
             rec["games_won"] = games
             rec["total_games"] = m.get("total_games")
             rec["sets_won"] = sets_
             rec["total_sets"] = m.get("total_sets")
+            if m.get("retired"):
+                rec["retired"] = True   # the B1 Void layer's line-aware signal
+            espn_opp[key] = m.get(opp_who)
 
+    # Doubleheader abstain: 2+ completed matches for one player on one date --
+    # per-player keys cannot say which match a prop belongs to; drop-not-guess.
+    for key, count in completed_seen.items():
+        if count > 1:
+            rec = out.get(key)
+            if rec is not None:
+                for k in _GAMES_SETS_KEYS:
+                    rec.pop(k, None)
+                if not rec:
+                    out.pop(key, None)
+            espn_opp.pop(key, None)   # nor can it corroborate the lag join
+
+    # Lagged serve stats: group candidate rows per player over the tournament
+    # window, then join only on corroboration (see docstring).
+    target = _iso_date(date)
+    candidates = {}
     for r in sackmann_player_rows or []:
         if tour is not None and r.get("tour") not in (None, tour):
             continue
-        if r.get("date") != date or r.get("retirement"):
+        if r.get("retirement"):
             continue
-        name = str(r.get("player") or "").lower().strip()
-        if not name:
+        row_date = _iso_date(r.get("date"))
+        if target is None or row_date is None:
             continue
-        rec = out.setdefault(name, {})
-        rec["aces"] = r.get("ace")
-        rec["double_faults"] = r.get("df")
+        if not (row_date <= target <= row_date + timedelta(days=_TOURNEY_SPAN_DAYS)):
+            continue
+        key = join_key(r.get("player"))
+        if key:
+            candidates.setdefault(key, []).append(r)
+
+    for key, rows in candidates.items():
+        chosen = None
+        witness = espn_opp.get(key)
+        if witness:
+            matching = [r for r in rows if names_match(r.get("opponent"), witness)]
+            if len(matching) == 1:
+                chosen = matching[0]
+        elif len(rows) == 1 and rows[0].get("date") == date:
+            chosen = rows[0]   # unique day-1 row, exact-date join
+        if chosen is None:
+            continue           # ambiguous / uncorroborated: stays ungraded
+        rec = out.setdefault(key, {})
+        rec["aces"] = chosen.get("ace")
+        rec["double_faults"] = chosen.get("df")
         # Break Points Won = breaks BY this player = opp_bpFaced - opp_bpSaved.
-        rec["break_points_won"] = _sub(r.get("opp_bpFaced"), r.get("opp_bpSaved"))
+        rec["break_points_won"] = _sub(chosen.get("opp_bpFaced"),
+                                       chosen.get("opp_bpSaved"))
 
     return out
 

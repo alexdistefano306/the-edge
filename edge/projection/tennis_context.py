@@ -35,7 +35,8 @@ The four pieces the model core needs (spec §5.1):
 import math
 
 from edge.projection.context import shrink   # (obs*n + prior*pseudo)/(n+pseudo)
-from edge.projection.tennis_markov import match_win_prob, set_win_prob
+from edge.projection.tennis_markov import (match_win_prob, match_win_prob_mixed,
+                                           set_win_prob)
 
 _EPS = 1e-9
 
@@ -156,9 +157,17 @@ def surface_ace_mult(surface, tour):
     """ATP ace-rate surface multiplier (spec §5.2): clay ~0.80, grass/carpet
     ~1.25, hard 1.0 (indoor hard == hard, no indoor bonus). Unknown/absent
     surface -> 1.0. WTA is NEUTRAL (=1.0) in v1 -- ATP-only surface-speed report
-    (GATE #6). Applied to the ace rate only; serve-point-win's surface dependence
-    is carried by the surface-gated rolling rates upstream (data layer), so it is
-    NOT scaled again here (avoids double-applying the surface effect)."""
+    (GATE #6).
+
+    APPLIED TO THE TOUR PRIOR ONLY (audit fix): the observed ace rate comes from
+    a surface-gated rolling window (spec §5.2 mandates surface-gated recency),
+    so the observation ALREADY carries the surface effect -- multiplying the
+    whole shrunk rate double-applied it (~14% systematic clay under-pricing for
+    data-rich players, mirror-image on grass). The coherent estimate shrinks the
+    on-surface observation toward `prior * mult` (the tour-wide prior mapped
+    onto this surface), which is what `build_match_sim` now does. Serve-point-
+    win's surface dependence is likewise carried by the gated window and is not
+    scaled at all."""
     if normalize_tour(tour) != "atp":
         return 1.0
     if not surface:
@@ -190,14 +199,27 @@ def _sigmoid(x):
     return z / (1.0 + z)
 
 
-def implied_match_win(pA_serve, pB_serve, best_of):
+def implied_match_win(pA_serve, pB_serve, best_of, super_tiebreak_final=False):
     """Closed-form P(A wins the match) from the two serve-point-wins, via the
     pure engine (set_win_prob -> Bo3/Bo5 match polynomial). The cheap match-win
-    the anchor targets."""
-    return match_win_prob(set_win_prob(pA_serve, pB_serve), best_of)
+    the anchor targets.
+
+    `super_tiebreak_final` MUST match the flag handed to
+    `tennis_sim.simulate_match` (audit fix): a slam deciding set is a full set
+    whose 6-6 TB is to 10 points, so the deciding set's win prob differs from a
+    regular set's and the match polynomial mixes the two
+    (`match_win_prob_mixed`). Solving the anchor against the regular-set form
+    while the sim prices the super-TB form left the anchored match-win points
+    off its target exactly in the lopsided matches the anchor exists for."""
+    s = set_win_prob(pA_serve, pB_serve)
+    if super_tiebreak_final:
+        s_dec = set_win_prob(pA_serve, pB_serve, super_tiebreak=True)
+        return match_win_prob_mixed(s, s_dec, best_of)
+    return match_win_prob(s, best_of)
 
 
-def anchor_recenter(pA_serve, pB_serve, best_of, p_elo, w_e=0.5, w_bc=0.5):
+def anchor_recenter(pA_serve, pB_serve, best_of, p_elo, w_e=0.5, w_bc=0.5,
+                    super_tiebreak_final=False):
     """Re-center the two Barnett-Clarke serve-point-wins onto the Elo anchor
     (spec §5.1 / M2). Returns (pA_new, pB_new, p_bc, p_target, delta):
 
@@ -218,8 +240,10 @@ def anchor_recenter(pA_serve, pB_serve, best_of, p_elo, w_e=0.5, w_bc=0.5):
 
     Point models alone are the worst raw match-outcome predictors (Kovalchik
     2016); this anchoring is what fixes lopsided favorite-vs-qualifier pricing.
+    `super_tiebreak_final` must match the sim's flag so the solved delta hits
+    the target under the SAME deciding-set treatment the sim prices (audit fix).
     """
-    p_bc = implied_match_win(pA_serve, pB_serve, best_of)
+    p_bc = implied_match_win(pA_serve, pB_serve, best_of, super_tiebreak_final)
     logit_target = w_e * _logit(p_elo) + w_bc * _logit(p_bc)
     p_target = _sigmoid(logit_target)
 
@@ -229,7 +253,7 @@ def anchor_recenter(pA_serve, pB_serve, best_of, p_elo, w_e=0.5, w_bc=0.5):
     def match_win_at(delta):
         pa = _sigmoid(la + delta)
         pb = _sigmoid(lb - delta)
-        return implied_match_win(pa, pb, best_of)
+        return implied_match_win(pa, pb, best_of, super_tiebreak_final)
 
     # match_win_at is strictly increasing in delta; [-6, 6] logit units spans
     # essentially (0, 1), so the bracket contains the target for any realistic

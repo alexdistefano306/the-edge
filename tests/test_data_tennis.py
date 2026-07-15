@@ -537,3 +537,186 @@ def test_import_and_parsers_make_zero_network_calls(monkeypatch):
     parse_tennis_data_csv(_TENNIS_DATA)
     realized_for_date("2026-07-10", espn_matches=espn, sackmann_player_rows=explode)
     assert isinstance(build_elo(atp), EloModel)
+
+
+# ---------------------------------------------------------------------------
+# Audit fixes (post-T4 adversarial audit): completed-gate, retired marker,
+# doubleheader abstain, accent-folded join keys, corroborated lag join,
+# within-match resolution ambiguity, particle/translit names, Elo round order,
+# per-rate effective counts.
+# ---------------------------------------------------------------------------
+
+from edge.data.tennis import join_key
+
+
+def _espn(player_a, player_b, linescore, *, date="2026-07-10", tour="atp",
+          completed=True, retired=False, walkover=False):
+    parts = split_linescore(linescore)
+    return {
+        "tour": tour, "player_a": player_a, "player_b": player_b,
+        "games_a": parts["games_a"], "games_b": parts["games_b"],
+        "total_games": parts["total_games"],
+        "sets_a": parts["sets_a"], "sets_b": parts["sets_b"],
+        "total_sets": parts["total_sets"],
+        "completed": completed, "retired": retired, "walkover": walkover,
+        "surface": "Hard", "best_of": 3, "date": date,
+    }
+
+
+def _lag_row(player, opponent, *, date="2026-07-06", ace=5, df=2,
+             opp_bpFaced=8, opp_bpSaved=5, retirement=False, tour="atp"):
+    return {"player": player, "opponent": opponent, "tour": tour, "date": date,
+            "retirement": retirement, "ace": ace, "df": df,
+            "opp_bpFaced": opp_bpFaced, "opp_bpSaved": opp_bpSaved}
+
+
+def test_realized_ignores_scheduled_and_in_progress_matches():
+    # BLOCKER FIX: a scheduled event (no linescore) or an in-progress one must
+    # contribute NOTHING -- previously they zero-filled games_won=0 / graded a
+    # partial mid-match count.
+    scheduled = _espn("A One", "B Two", "", completed=False)
+    live = _espn("C Three", "D Four", "6-4|3-2", completed=False)
+    out = realized_for_date("2026-07-10", espn_matches=[scheduled, live])
+    assert out == {}
+
+
+def test_realized_retired_match_emits_values_with_retired_marker():
+    # The B1 line-aware Void rule needs the partial counts AND the signal.
+    ret = _espn("A One", "B Two", "6-3|2-0", retired=True)
+    out = realized_for_date("2026-07-10", espn_matches=[ret])
+    rec = out[join_key("A One")]
+    assert rec["total_games"] == 11
+    assert rec["retired"] is True
+
+
+def test_realized_doubleheader_same_date_abstains():
+    # MAJOR FIX: two completed matches for one player on one ET date -- the
+    # per-player output can't say which match a prop belongs to; drop-not-guess
+    # (previously last-event-wins overwrote).
+    m1 = _espn("A One", "B Two", "6-4|6-1")
+    m2 = _espn("A One", "C Three", "3-6|4-6")
+    out = realized_for_date("2026-07-10", espn_matches=[m1, m2])
+    a_rec = out.get(join_key("A One"), {})
+    assert "total_games" not in a_rec
+    # The unambiguous opponents still grade off their single match each.
+    assert out[join_key("B Two")]["total_games"] == 17
+    assert out[join_key("C Three")]["total_games"] == 19
+
+
+def test_realized_keys_are_accent_folded():
+    # MAJOR FIX: ESPN accented display names must join a board row ASCII
+    # spelling -- keys are join_key()-folded.
+    m = _espn("Iga Świątek", "B Two", "6-4|6-1")
+    out = realized_for_date("2026-07-10", espn_matches=[m])
+    assert "iga swiatek" in out
+    assert out["iga swiatek"]["games_won"] == 12
+
+
+def test_lag_join_disambiguates_by_espn_opponent():
+    # BLOCKER FIX: Sackmann rows share the tournament-level date, so a player
+    # has colliding R32 and F rows; the same-day ESPN opponent is the witness
+    # that picks the right one (previously last-row-wins graded a wrong round).
+    espn = [_espn("Carlos Alcaraz", "Ben Shelton", "6-4|6-4", date="2026-07-10")]
+    rows = [
+        _lag_row("Carlos Alcaraz", "Quentin Halys", date="2026-07-06", ace=3),
+        _lag_row("Carlos Alcaraz", "Ben Shelton", date="2026-07-06", ace=15),
+    ]
+    out = realized_for_date("2026-07-10", espn_matches=espn,
+                            sackmann_player_rows=rows)
+    assert out[join_key("Carlos Alcaraz")]["aces"] == 15
+
+
+def test_lag_join_abstains_without_witness_when_ambiguous():
+    rows = [
+        _lag_row("Carlos Alcaraz", "Quentin Halys", date="2026-07-06", ace=3),
+        _lag_row("Carlos Alcaraz", "Ben Shelton", date="2026-07-06", ace=15),
+    ]
+    out = realized_for_date("2026-07-10", sackmann_player_rows=rows)
+    assert join_key("Carlos Alcaraz") not in out
+
+
+def test_lag_join_day_two_plus_requires_witness():
+    # A mid-tournament prop (date != tourney_date) joins ONLY via the witness.
+    rows = [_lag_row("Carlos Alcaraz", "Ben Shelton", date="2026-07-06", ace=9)]
+    out_blind = realized_for_date("2026-07-10", sackmann_player_rows=rows)
+    assert join_key("Carlos Alcaraz") not in out_blind
+    espn = [_espn("Carlos Alcaraz", "Ben Shelton", "6-4|6-4", date="2026-07-10")]
+    out = realized_for_date("2026-07-10", espn_matches=espn,
+                            sackmann_player_rows=rows)
+    assert out[join_key("Carlos Alcaraz")]["aces"] == 9
+
+
+def test_lag_join_unique_exact_date_row_still_grades_without_witness():
+    rows = [_lag_row("Casper Ruud", "Holger Rune", date="2026-07-10", ace=4)]
+    out = realized_for_date("2026-07-10", sackmann_player_rows=rows)
+    assert out[join_key("Casper Ruud")]["aces"] == 4
+    assert out[join_key("Casper Ruud")]["break_points_won"] == 3  # 8 - 5
+
+
+def test_resolve_opponent_within_match_ambiguity_not_resolved():
+    # BLOCKER FIX: both players of ONE match matching the board name (sibling
+    # matchups) must be ambiguous -- the old elif resolved it, and could even
+    # return the player as her own opponent.
+    match = _espn("Karolina Pliskova", "Kristyna Pliskova", "6-4|6-4",
+                  tour="wta")
+    assert resolve_opponent("Pliskova K.", [match]) is NOT_RESOLVED
+    assert resolve_opponent("Karolina Pliskova", [match]) is NOT_RESOLVED
+    assert resolve_opponent("Pliskova", [match]) is NOT_RESOLVED
+
+
+def test_normalize_name_particle_surnames_agree_across_formats():
+    # MINOR FIX: particle surnames arrive with the particles in different
+    # positions per format; the last-token surname key makes formats agree.
+    assert names_match("Luca Van Assche", "Van Assche L.")
+    assert names_match("Alex de Minaur", "de Minaur A.")
+    assert names_match("Juan Martin del Potro", "Del Potro J.")
+    assert names_match("Botic van de Zandschulp", "van de Zandschulp B.")
+
+
+def test_normalize_name_translit_non_decomposable_letters():
+    # MINOR FIX: NFKD can't fold stroke letters; the translit table must.
+    assert names_match("Łukasz Kubot", "Lukasz Kubot")
+    assert names_match("Laslo Đere", "Laslo Dere")
+    assert join_key("Iga Świątek") == "iga swiatek"
+
+
+def test_build_elo_orders_rounds_within_a_tournament():
+    # MINOR FIX: tournament-level dates need the round column as the clock --
+    # the final must apply AFTER the earlier rounds regardless of name order.
+    rows = [
+        {"winner_name": "Aaron", "loser_name": "Carl", "surface": "Hard",
+         "date": "2026-07-06", "round": "F", "retirement": False},
+        {"winner_name": "Zed", "loser_name": "Aaron", "surface": "Hard",
+         "date": "2026-07-06", "round": "R32", "retirement": False},
+    ]
+    elo = build_elo(rows)
+    # Hand-compute the correct (round-ordered) sequence: R32 first, then F.
+    expected = EloModel()
+    expected.update("Zed", "Aaron", "Hard")
+    expected.update("Aaron", "Carl", "Hard")
+    assert elo.overall == expected.overall
+
+
+def test_rolling_rates_per_stat_effective_counts_and_no_zero_fill():
+    # MINOR FIX: a row with svpt but a blank ace column must not enter the ace
+    # denominator (implicit zero-fill), and the effective counts must reflect
+    # rows that actually carried each stat.
+    rows = []
+    for i in range(8):   # 8 rows with NO serve stats at all
+        rows.append({"date": "2026-06-%02d" % (10 + i), "surface": "Hard",
+                     "retirement": False, "svpt": None})
+    # 2 rows with full serve stats: 5 aces / 80 pts each
+    for i in range(2):
+        rows.append({"date": "2026-06-%02d" % (20 + i), "surface": "Hard",
+                     "retirement": False, "svpt": 80, "ace": 5, "df": 2,
+                     "1stIn": 50, "1stWon": 40, "2ndWon": 15})
+    # 1 row with svpt present but ace ABSENT (mirror gap) -- must not dilute.
+    rows.append({"date": "2026-06-25", "surface": "Hard", "retirement": False,
+                 "svpt": 100, "ace": None, "df": None,
+                 "1stIn": 60, "1stWon": 45, "2ndWon": 20})
+    rates = rolling_rates(rows)
+    assert rates["n_matches"] == 11
+    assert rates["n_ace"] == 2
+    assert rates["ace_rate"] == pytest.approx(10 / 160)   # NOT 10/260
+    assert rates["n_serve"] == 3   # the ace-less row still carries serve pts
+    assert rates["serve_point_win"] == pytest.approx((55 + 55 + 65) / 260)

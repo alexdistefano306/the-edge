@@ -50,7 +50,7 @@ seeds are independent runs.
 import random
 from collections import defaultdict
 
-from edge.projection.tennis_markov import set_win_prob, tiebreak_win_prob
+from edge.projection.tennis_markov import set_win_prob
 
 _EPS = 1e-9
 
@@ -221,14 +221,20 @@ def simulate_match(pA_serve, pB_serve, best_of, ace_rate_A, df_rate_A,
     seed : REQUIRED (keyword-only). Drives a local `random.Random(seed)`; the
         global RNG is never used, so runs are reproducible and seeds independent.
     n : replicate count (default 20000, the combo.py "~1% MC noise" precedent).
-    super_tiebreak_final : if True, the deciding set (3rd in Bo3, 5th in Bo5) is
-        a 10-point super-tiebreak instead of a full set, contributing exactly 1
-        game to the winner's Games Won (spec S4.2).
+    super_tiebreak_final : if True, the deciding set (3rd in Bo3, 5th in Bo5)
+        is a FULL set whose 6-6 tiebreak is played to 10 points instead of 7 --
+        the slam final-set format (all four majors since 2022), matching
+        `tennis_markov.set_win_prob(super_tiebreak=True)`. The deciding set's
+        games count exactly like any set (a 7-6 deciding set = 7 games).
+        NOTE (audit fix): this flag does NOT replace the deciding set with a
+        bare 10-point match-tiebreak -- that is a doubles/mixed convention no
+        singles DFS prop needs, and modeling it here understated slam Total
+        Games by roughly a full set.
 
     The games counter applies "TB counts as a game": a 7-6 set credits the
-    winner 7 games (the tiebreak is the 13th game) and the loser 6; a super-
-    tiebreak final set contributes 1 game. So modeled Total Games / Games Won
-    match settlement (spec S4.2 / S6.1).
+    winner 7 games (the tiebreak is the 13th game) and the loser 6 -- in every
+    set, including a super-tiebreak deciding set. So modeled Total Games /
+    Games Won match settlement (spec S4.2 / S6.1).
     """
     if best_of not in (1, 3, 5):
         raise ValueError(f"best_of must be 1, 3, or 5 (got {best_of!r})")
@@ -300,29 +306,20 @@ def simulate_match(pA_serve, pB_serve, best_of, ace_rate_A, df_rate_A,
 
         while setsA < needed and setsB < needed:
             deciding = setsA == needed - 1 and setsB == needed - 1
+            # Slam final-set format (audit fix): a deciding set under
+            # super_tiebreak_final is a FULL set whose 6-6 TB is to 10 points
+            # (tennis_markov.set_win_prob(super_tiebreak=True) semantics) --
+            # never a bare match-tiebreak replacing the set.
+            tb_target = 10 if (super_tiebreak_final and deciding) else 7
 
-            if super_tiebreak_final and deciding:
-                (a_won, tsvA, tsvwA, tacA, tdfA,
-                 tsvB, tsvwB, tacB, tdfB) = _play_tiebreak(
-                    rng, pA, pB, ace_ratio_A, df_ratio_A, ace_ratio_B,
-                    df_ratio_B, server_is_A, target=10)
-                svA += tsvA; svwA += tsvwA; acA += tacA; dfA += tdfA
-                svB += tsvB; svwB += tsvwB; acB += tacB; dfB += tdfB
-                if a_won:
-                    gA += 1; tbA += 1; setsA += 1
-                else:
-                    gB += 1; tbB += 1; setsB += 1
-                server_is_A = not server_is_A
-                continue
-
-            # Play a full set to 6 (win by 2), tiebreak to 7 at 6-6.
+            # Play a full set to 6 (win by 2), tiebreak at 6-6 (to tb_target).
             sgA = sgB = 0
             while True:
                 if sgA == 6 and sgB == 6:
                     (a_won, tsvA, tsvwA, tacA, tdfA,
                      tsvB, tsvwB, tacB, tdfB) = _play_tiebreak(
                         rng, pA, pB, ace_ratio_A, df_ratio_A, ace_ratio_B,
-                        df_ratio_B, server_is_A, target=7)
+                        df_ratio_B, server_is_A, target=tb_target)
                     svA += tsvA; svwA += tsvwA; acA += tacA; dfA += tdfA
                     svB += tsvB; svwB += tsvwB; acB += tacB; dfB += tdfB
                     if a_won:
@@ -380,10 +377,12 @@ def simulate_match(pA_serve, pB_serve, best_of, ace_rate_A, df_rate_A,
         tiebreaks_won_B.append(tbB)
 
     # Closed-form sets/match (exact, off the pure engine). `t` is the deciding
-    # set's win prob: the super-tiebreak win prob when the final set is a
-    # super-TB, else the regular set-win prob.
+    # set's win prob: under super_tiebreak_final the deciding set is a full set
+    # with a 10-point TB at 6-6 (set_win_prob(super_tiebreak=True) -- the slam
+    # format), else the regular set-win prob. This matches the MC loop above
+    # AND ctx.implied_match_win's anchor target exactly (audit fix).
     s = set_win_prob(pA, pB)
-    t = tiebreak_win_prob(pA, pB, target=10) if super_tiebreak_final else s
+    t = set_win_prob(pA, pB, super_tiebreak=True) if super_tiebreak_final else s
     total_pmf, won_a_pmf, won_b_pmf, match_win_A = _sets_closed_form(s, t, best_of)
 
     sim = MatchSim()
