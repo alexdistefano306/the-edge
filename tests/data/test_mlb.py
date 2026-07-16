@@ -401,3 +401,110 @@ def test_parse_boxscore_stats_name_keyed_pitching_beats_batting_for_ks():
 
 def test_parse_boxscore_stats_tolerates_empty():
     assert parse_boxscore_stats({}) == {}
+
+
+from edge.data.mlb import parse_inning_runs_allowed, feed_abstract_state
+
+# GUMBO-shaped feed: pitcher A (id 100) starts; pitcher B (id 200) relieves
+# mid-inning-1. Runs are attributed by details.responsiblePitcher (the CHARGED
+# pitcher), which after a handoff differs from matchup.pitcher.
+INNING_FEED = {"gameData": {"status": {"abstractGameState": "Final"}}, "liveData": {"plays": {"allPlays": [
+    # (a) inning 1, A on the mound, run charged to A
+    {"about": {"inning": 1}, "matchup": {"pitcher": {"id": 100}},
+     "runners": [{"details": {"isScoringEvent": True, "earned": True,
+                              "responsiblePitcher": {"id": 100}}}]},
+    # (b) inning 1, B now on the mound, but the run is CHARGED to A (inherited
+    # runner) -> must count for A, not B
+    {"about": {"inning": 1}, "matchup": {"pitcher": {"id": 200}},
+     "runners": [{"details": {"isScoringEvent": True, "earned": True,
+                              "responsiblePitcher": {"id": 100}}}]},
+    # (c) inning 1, an UNEARNED run charged to A -> still counts (no earned filter)
+    {"about": {"inning": 1}, "matchup": {"pitcher": {"id": 100}},
+     "runners": [{"details": {"isScoringEvent": True, "earned": False,
+                              "responsiblePitcher": {"id": 100}}}]},
+    # (d) inning 1, malformed entries -> contribute nothing (non-dict runner, no
+    # details, no responsiblePitcher, non-scoring)
+    {"about": {"inning": 1}, "matchup": {"pitcher": {"id": 100}},
+     "runners": ["garbage", {}, {"details": {}},
+                 {"details": {"isScoringEvent": True}},
+                 {"details": {"isScoringEvent": False,
+                              "responsiblePitcher": {"id": 100}}}]},
+    # (e) inning 2, run charged to A -> excluded from the inning-1 count, included
+    # in the all-innings total
+    {"about": {"inning": 2}, "matchup": {"pitcher": {"id": 100}},
+     "runners": [{"details": {"isScoringEvent": True, "earned": True,
+                              "responsiblePitcher": {"id": 100}}}]},
+    "not-a-dict-play",
+]}}}
+
+
+def test_parse_inning_runs_allowed_counts_first_inning_charged():
+    # (a)+(b)+(c) = 3 runs charged to A in inning 1; malformed (d) adds nothing.
+    assert parse_inning_runs_allowed(INNING_FEED, 100, inning=1) == 3
+
+
+def test_parse_inning_runs_allowed_handoff_counts_for_responsible_pitcher():
+    # The inning-1 run in play (b) is charged to A while B was on the mound ->
+    # B gets 0, A gets it.
+    assert parse_inning_runs_allowed(INNING_FEED, 200, inning=1) == 0
+
+
+def test_parse_inning_runs_allowed_unearned_counts():
+    # Isolate the unearned play (c): a single earned=False scoring event still counts.
+    feed = {"liveData": {"plays": {"allPlays": [
+        {"about": {"inning": 1}, "runners": [{"details": {
+            "isScoringEvent": True, "earned": False,
+            "responsiblePitcher": {"id": 100}}}]},
+    ]}}}
+    assert parse_inning_runs_allowed(feed, 100, inning=1) == 1
+
+
+def test_parse_inning_runs_allowed_all_innings_total_for_integrity_guard():
+    # inning=None sums every inning: 3 (inning 1) + 1 (inning 2) = 4 for A.
+    assert parse_inning_runs_allowed(INNING_FEED, 100, inning=None) == 4
+
+
+def test_parse_inning_runs_allowed_tolerates_empty_and_malformed():
+    assert parse_inning_runs_allowed({}, 100) == 0
+    assert parse_inning_runs_allowed({"liveData": {"plays": {"allPlays": []}}}, 100) == 0
+
+
+def test_parse_inning_runs_allowed_dedupes_runner_segments_within_a_play():
+    # runners[] is per-movement-segment and the same runner can appear in several
+    # segments of one play (observed on real feeds). If a feed ever double-flags
+    # isScoringEvent across a runner's segments, the DISTINCT-runner-id count
+    # must still score him once — never twice.
+    feed = {"liveData": {"plays": {"allPlays": [
+        {"about": {"inning": 1}, "runners": [
+            # same runner (id 555), two scoring-flagged segments charged to 100
+            {"details": {"isScoringEvent": True, "runner": {"id": 555},
+                         "responsiblePitcher": {"id": 100}}},
+            {"details": {"isScoringEvent": True, "runner": {"id": 555},
+                         "responsiblePitcher": {"id": 100}}},
+            # a DIFFERENT runner scoring in the same play still adds one
+            {"details": {"isScoringEvent": True, "runner": {"id": 556},
+                         "responsiblePitcher": {"id": 100}}},
+        ]},
+    ]}}}
+    assert parse_inning_runs_allowed(feed, 100, inning=1) == 2
+
+
+def test_parse_inning_runs_allowed_idless_scoring_segments_count_per_segment():
+    # A scoring segment missing details.runner.id can't be identity-matched, so
+    # each id-less segment falls back to counting once (unique sentinel per
+    # segment); the boxscore integrity guard catches any inflation downstream.
+    feed = {"liveData": {"plays": {"allPlays": [
+        {"about": {"inning": 1}, "runners": [
+            {"details": {"isScoringEvent": True,
+                         "responsiblePitcher": {"id": 100}}},
+            {"details": {"isScoringEvent": True,
+                         "responsiblePitcher": {"id": 100}}},
+        ]},
+    ]}}}
+    assert parse_inning_runs_allowed(feed, 100, inning=1) == 2
+
+
+def test_feed_abstract_state():
+    assert feed_abstract_state(INNING_FEED) == "Final"
+    assert feed_abstract_state({"gameData": {"status": {"abstractGameState": "Live"}}}) == "Live"
+    assert feed_abstract_state({}) is None

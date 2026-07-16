@@ -31,6 +31,13 @@ def test_variance_class_explicit_mlb_league_matches_default():
     assert variance_class("Home Runs", "mlb") == "volatile"
 
 
+def test_variance_class_new_mlb_props():
+    # 1st-inning runs allowed is a tiny-count event stat -> volatile; hitter
+    # fantasy score is a many-component aggregate -> medium (matches WNBA's).
+    assert variance_class("1st Inning Runs Allowed", "mlb") == "volatile"
+    assert variance_class("Hitter Fantasy Score", "mlb") == "medium"
+
+
 def test_variance_class_wnba_registered_and_default():
     # Real WNBA classes land in Task W3 (research confidence tiers): points/PRA
     # highest-confidence -> 'stable'; 3PM streaky -> 'volatile'; rebounds 'medium'.

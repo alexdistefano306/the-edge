@@ -23,6 +23,14 @@ VARIANCE = {
         "stolen bases": "volatile",
         "doubles": "volatile",
         "triples": "volatile",
+        # 1st-inning runs allowed is a tiny-count event stat (usually 0-1) with a
+        # heavy zero-mass and long right tail -> volatile, like the other
+        # low-count scoring props above. Hitter fantasy score is a many-component
+        # linear aggregate (hits/XBH/runs/RBI/BB/HBP/SB), and summing several
+        # weakly-correlated counts damps the per-component noise -> medium, matching
+        # the WNBA 'fantasy score' aggregate's bucket.
+        "1st inning runs allowed": "volatile",
+        "hitter fantasy score": "medium",
     },
     "wnba": {
         "points": "stable",

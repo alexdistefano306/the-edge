@@ -1,10 +1,12 @@
 import edge.calib as calib
 import edge.data.wnba as wnba_data
 import edge.data.tennis as tennis_data
+import edge.grade_run_cli as gr
 from edge.grade_run import grade_pending
 from edge.grading import VOID
 from edge.grade_run_cli import (
     extract_value,
+    fetch_actual,
     gradeable_prop_types,
     wnba_fetch_actual,
     wnba_gradeable_prop_types,
@@ -42,6 +44,105 @@ def test_gradeable_covers_every_intake_prop():
     from edge.intake import VARIANCE
     gradeable_lower = {p.lower() for p in gradeable_prop_types()}
     assert set(VARIANCE["mlb"]) <= gradeable_lower
+
+
+# ---- Hitter Fantasy Score (weighted batting composite) ----------------------
+# A full batting line exercising every weight. PrizePicks scoring chart
+# (confirmed 2026-07-16): Single 3, Double 5, Triple 8, HR 10, Run 2, RBI 2,
+# BB 2, HBP 2, SB 5. With hits=4 (1 single, 1 double, 1 triple, 1 HR), runs=2,
+# rbi=3, BB=1, HBP=1, SB=2:
+#   3(1B) + 5(2B) + 8(3B) + 10(HR) + 2*2(R) + 2*3(RBI) + 2(BB) + 2(HBP) + 5*2(SB)
+#   = 3 + 5 + 8 + 10 + 4 + 6 + 2 + 2 + 10 = 50
+BOX_FANTASY = {"teams": {"home": {"players": {"ID1": {"stats": {"batting": {
+    "hits": 4, "doubles": 1, "triples": 1, "homeRuns": 1,
+    "runs": 2, "rbi": 3, "baseOnBalls": 1, "hitByPitch": 1, "stolenBases": 2,
+}}}}}}}
+
+
+def test_hitter_fantasy_score_weighted_composite():
+    assert extract_value(BOX_FANTASY, 1, "Hitter Fantasy Score") == 50
+
+
+def test_hitter_fantasy_score_missing_component_returns_none():
+    # A batting group missing one weight key (stolenBases) -> None, never a
+    # partial/zero-filled score (repo-wide DNP rule).
+    box = {"teams": {"home": {"players": {"ID1": {"stats": {"batting": {
+        "hits": 2, "doubles": 0, "triples": 0, "homeRuns": 0, "runs": 1,
+        "rbi": 1, "baseOnBalls": 0, "hitByPitch": 0,  # stolenBases absent
+    }}}}}}}
+    assert extract_value(box, 1, "Hitter Fantasy Score") is None
+
+
+def test_hitter_fantasy_score_dnp_no_batting_group_returns_none():
+    # A pitcher-only / DNP entry has no batting group at all -> None.
+    box = {"teams": {"home": {"players": {"ID1": {"stats": {
+        "pitching": {"strikeOuts": 5}}}}}}}
+    assert extract_value(box, 1, "Hitter Fantasy Score") is None
+
+
+# ---- 1st Inning Runs Allowed (GUMBO live feed, double-guarded) ---------------
+# fetch_actual special-cases this off fetch_live_feed instead of the flat
+# boxscore, gating on a Final game and reconciling the feed's all-innings charged
+# total against the boxscore pitching 'runs'. No live network.
+_FEED_FINAL = {"gameData": {"status": {"abstractGameState": "Final"}},
+ "liveData": {"plays": {"allPlays": [
+    {"about": {"inning": 1}, "runners": [{"details": {
+        "isScoringEvent": True, "responsiblePitcher": {"id": 100}}}]},
+    {"about": {"inning": 1}, "runners": [{"details": {
+        "isScoringEvent": True, "responsiblePitcher": {"id": 100}}}]},
+ ]}}}
+_FEED_LIVE = {"gameData": {"status": {"abstractGameState": "Live"}},
+ "liveData": _FEED_FINAL["liveData"]}
+_BOX_PITCH_2 = {"teams": {"home": {"players": {
+    "ID100": {"stats": {"pitching": {"runs": 2}}}}}}}
+_BOX_PITCH_5 = {"teams": {"home": {"players": {
+    "ID100": {"stats": {"pitching": {"runs": 5}}}}}}}
+_INNING_FIELDS = {"Player": "Starter Guy", "Team": "Detroit Tigers",
+                  "Prop Type": "1st Inning Runs Allowed", "Line": 0.5,
+                  "Direction": "Over", "Game Date": "2026-07-15"}
+
+
+def _patch_mlb_resolvers(monkeypatch, feed, box, pitcher_id=100, game_pk=777):
+    monkeypatch.setattr(gr, "fetch_player_id", lambda name, team=None: pitcher_id)
+    monkeypatch.setattr(gr, "fetch_schedule", lambda d: [])
+    monkeypatch.setattr(gr, "find_game_pk", lambda games, team: game_pk)
+    monkeypatch.setattr(gr, "fetch_live_feed", lambda pk: feed)
+    monkeypatch.setattr(gr, "fetch_boxscore", lambda pk: box)
+
+
+def test_fetch_actual_inning_runs_happy_path(monkeypatch):
+    # Final game, feed all-innings charged (2) == boxscore pitching runs (2) ->
+    # returns the inning-1 count (2).
+    _patch_mlb_resolvers(monkeypatch, _FEED_FINAL, _BOX_PITCH_2)
+    assert fetch_actual(_INNING_FIELDS) == 2
+
+
+def test_fetch_actual_inning_runs_not_final_stays_pending(monkeypatch):
+    # Mid-game feed (abstractGameState != Final) -> None (retried next run).
+    _patch_mlb_resolvers(monkeypatch, _FEED_LIVE, _BOX_PITCH_2)
+    assert fetch_actual(_INNING_FIELDS) is None
+
+
+def test_fetch_actual_inning_runs_integrity_mismatch_returns_none(monkeypatch):
+    # Feed all-innings charged (2) != boxscore pitching runs (5) -> None, never a
+    # mis-settled partial count.
+    _patch_mlb_resolvers(monkeypatch, _FEED_FINAL, _BOX_PITCH_5)
+    assert fetch_actual(_INNING_FIELDS) is None
+
+
+def test_fetch_actual_canonicalizes_hrrbi_shorthand(monkeypatch):
+    # A pick logged under the "H+R+RBI" shorthand must grade via the canonical
+    # Hits+Runs+RBIs composite: 2 + 1 + 3 = 6.
+    box = {"teams": {"home": {"players": {"ID1": {"stats": {"batting": {
+        "hits": 2, "runs": 1, "rbi": 3}}}}}}}
+    monkeypatch.setattr(gr, "fetch_player_id", lambda name, team=None: 1)
+    monkeypatch.setattr(gr, "fetch_schedule", lambda d: [])
+    monkeypatch.setattr(gr, "find_game_pk", lambda games, team: 777)
+    monkeypatch.setattr(gr, "fetch_boxscore", lambda pk: box)
+    fields = {"Player": "Hitter Guy", "Team": "Detroit Tigers",
+              "Prop Type": "H+R+RBI", "Line": 5.5, "Direction": "Over",
+              "Game Date": "2026-07-15"}
+    assert fetch_actual(fields) == 6
 
 
 # ---- WNBA per-league fetch dispatch (Task W5) ------------------------------

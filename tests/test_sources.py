@@ -1,5 +1,19 @@
+import pytest
+
 from edge.sources import (normalize_prop, merge_boards, lines_by_player_stat,
                           dedupe_props, canonical_stat)
+
+
+@pytest.mark.parametrize("league", ["mlb", "wnba", "lol", "cs2", "tennis"])
+def test_canonical_stat_idempotent_on_realized_registry_names(league):
+    # grade_run_cli.main() canonicalizes every row's Prop Type before the
+    # ungradeable-warning check, for EVERY league in DISPATCH — that is only safe
+    # if canonical_stat is a no-op on names already canonical. Pin the invariant
+    # for every stat registry key so a future alias can't silently rewrite a
+    # canonical name into something the gradeable set doesn't contain.
+    import edge.calib as calib
+    for name in calib.REALIZED[league]:
+        assert canonical_stat(name) == name
 
 
 def test_canonical_stat_maps_pinnacle_vocabulary():
@@ -40,6 +54,27 @@ def test_canonical_stat_leaves_dk_break_points_created_unmapped():
     # it to PP/UD "Break Points Won" would corrupt the consensus, so it must
     # pass through raw (trimmed) rather than landing on a canonical alias.
     assert canonical_stat("Player Total Break Points") == "Player Total Break Points"
+
+
+def test_canonical_stat_maps_hrrbi_shorthand():
+    # DFS boards / Airtable picks log Hits+Runs+RBIs under an "H+R+RBI" shorthand;
+    # every variant (spaced, "O/U") must land on the canonical composite name so
+    # already-logged picks grade via grade_run_cli's Hits+Runs+RBIs composite.
+    assert canonical_stat("H+R+RBI") == "Hits+Runs+RBIs"
+    assert canonical_stat("H + R + RBI") == "Hits+Runs+RBIs"
+    assert canonical_stat("H+R+RBI O/U") == "Hits+Runs+RBIs"
+    # the pre-existing long forms still resolve
+    assert canonical_stat("Hits+Runs+RBIs") == "Hits+Runs+RBIs"
+
+
+def test_canonical_stat_maps_new_mlb_prop_identity_aliases():
+    # These two board labels already pass through raw with this casing, but the
+    # explicit identity aliases pin the canonical casing against board variants.
+    assert canonical_stat("Hitter Fantasy Score") == "Hitter Fantasy Score"
+    assert canonical_stat("1st Inning Runs Allowed") == "1st Inning Runs Allowed"
+    # casing variants also normalize to the canonical form
+    assert canonical_stat("hitter fantasy score") == "Hitter Fantasy Score"
+    assert canonical_stat("1ST INNING RUNS ALLOWED") == "1st Inning Runs Allowed"
 
 
 def test_merge_dedups_identical_props():
