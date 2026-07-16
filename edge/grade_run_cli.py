@@ -11,12 +11,16 @@ import edge.calib as calib
 from edge.airtable import open_table, AirtableClient
 from edge.grade_run import grade_pending
 from edge.grading import VOID
+from edge.sources import canonical_stat
 from edge.data.mlb import (
     fetch_player_id,
     fetch_schedule,
     find_game_pk,
     fetch_boxscore,
     extract_boxscore_stat,
+    fetch_live_feed,
+    parse_inning_runs_allowed,
+    feed_abstract_state,
 )
 from edge.data.wnba import wnba_day_stats
 from edge.data import tennis as tennis_data
@@ -55,10 +59,30 @@ STAT_MAP = {
 COMPOSITE = {
     "Hits+Runs+RBIs": ("batting", ("hits", "runs", "rbi")),
 }
+# Weighted composites: (group, {box-score key: weight}) -> sum(weight * value).
+# PrizePicks MLB Hitter Fantasy Score (first-party scoring chart, confirmed
+# 2026-07-16 at prizepicks.com/playbook-article/how-to-play-prizepicks-mlb-
+# fantasy-scoring-system): Single 3, Double 5, Triple 8, Home Run 10, Run 2,
+# RBI 2, Walk 2, Hit By Pitch 2, Stolen Base 5. No caught-stealing penalty,
+# hitting stats only. Singles = hits - doubles - triples - homeRuns, so rather
+# than derive singles we substitute it into the linear form:
+#   3*singles + 5*2B + 8*3B + 10*HR = 3*hits + 2*2B + 5*3B + 7*HR
+# hence the hits=3, doubles=2, triples=5, homeRuns=7 weights below (runs/RBI/
+# BB/HBP=2, SB=5 carry their chart values directly).
+WEIGHTED = {
+    "Hitter Fantasy Score": ("batting", {
+        "hits": 3, "doubles": 2, "triples": 5, "homeRuns": 7,
+        "runs": 2, "rbi": 2, "baseOnBalls": 2, "hitByPitch": 2, "stolenBases": 5,
+    }),
+}
+# 1st Inning Runs Allowed is settled off the GUMBO live feed (per-inning charged
+# runs), not the flat boxscore, so it lives outside the box-score maps and is
+# special-cased in fetch_actual. Named here so gradeable_prop_types() stays truthful.
+INNING_RUNS_ALLOWED = "1st Inning Runs Allowed"
 
 
 def gradeable_prop_types():
-    return set(STAT_MAP) | set(COMPOSITE)
+    return set(STAT_MAP) | set(COMPOSITE) | set(WEIGHTED) | {INNING_RUNS_ALLOWED}
 
 
 def extract_value(box, player_id, prop_type):
@@ -72,6 +96,18 @@ def extract_value(box, player_id, prop_type):
         if any(v is None for v in vals):
             return None
         return sum(vals)
+    if prop_type in WEIGHTED:
+        group, weights = WEIGHTED[prop_type]
+        total = 0
+        for key, weight in weights.items():
+            v = extract_boxscore_stat(box, player_id, key, group=group)
+            # statsapi zero-fills every key inside a present batting group, so an
+            # absent key means the whole group is missing (a DNP / pitcher-only
+            # entry). Never zero-fill a DNP into a real score (repo-wide rule).
+            if v is None:
+                return None
+            total += weight * v
+        return total
     return None
 
 
@@ -80,8 +116,12 @@ def fetch_actual(fields):
 
     pick -> player_id (by name + team) -> game_pk (team + game date) ->
     box score -> value. Returns None on any miss so the pick is retried next run.
+
+    The Airtable "Prop Type" is run through sources.canonical_stat first, so a
+    pick logged under a board/shorthand label (e.g. "H+R+RBI") grades via its
+    canonical mapping ("Hits+Runs+RBIs"). Already-canonical labels are unchanged.
     """
-    prop_type = fields.get("Prop Type")
+    prop_type = canonical_stat(fields.get("Prop Type"))
     game_date = fields.get("Game Date")
     if prop_type not in gradeable_prop_types() or not game_date:
         return None
@@ -92,9 +132,37 @@ def fetch_actual(fields):
         game_pk = find_game_pk(fetch_schedule(game_date), fields.get("Team"))
         if not game_pk:
             return None
+        if prop_type == INNING_RUNS_ALLOWED:
+            return fetch_inning_runs_allowed(game_pk, player_id)
         return extract_value(fetch_boxscore(game_pk), player_id, prop_type)
     except Exception:
         return None
+
+
+def fetch_inning_runs_allowed(game_pk, pitcher_id, inning=1):
+    """1st Inning Runs Allowed off the GUMBO live feed, double-guarded so a
+    mid-game or inconsistent feed never grades. Shared by this CLI's fetch_actual
+    and settle_run_cli's fetch_value (the Bets/Flex-slip pipeline) — both resolve
+    player/game the same way and must settle this prop identically. Returns the
+    inning-`inning` count of runs charged to the pitcher, or None (pick stays
+    Pending, retried):
+
+      * game must be Final (else mid-game feeds would grade partial counts);
+      * the pitcher's ALL-innings charged total (from the feed) must reconcile
+        with the boxscore pitching-group 'runs' — a mismatch means the feed's
+        responsiblePitcher attribution is incomplete, so bail rather than
+        mis-settle. A missing boxscore 'runs' (never pitched) -> None.
+    """
+    feed = fetch_live_feed(game_pk)
+    if feed_abstract_state(feed) != "Final":
+        return None
+    box_runs = extract_boxscore_stat(
+        fetch_boxscore(game_pk), pitcher_id, "runs", group="pitching")
+    if box_runs is None:
+        return None
+    if parse_inning_runs_allowed(feed, pitcher_id, inning=None) != box_runs:
+        return None
+    return parse_inning_runs_allowed(feed, pitcher_id, inning=inning)
 
 
 def wnba_gradeable_prop_types():
@@ -220,10 +288,12 @@ def main():
         gradeable = gradeable_fn()
         # Surface picks that can NEVER grade with the current mappings (don't hide
         # them in the silent 'skipped' bucket — that's how the loop went cold before).
-        ungradeable = sorted({
-            r["fields"].get("Prop Type") for r in rows
-            if r["fields"].get("Prop Type") not in gradeable
-        } - {None})
+        # Canonicalize first (matching fetch_actual) so a mappable shorthand like
+        # "H+R+RBI" isn't falsely warned. canonical_stat is idempotent on the
+        # already-canonical WNBA/tennis registry names, so their warnings are
+        # unchanged.
+        canonical_types = {canonical_stat(r["fields"].get("Prop Type")) for r in rows}
+        ungradeable = sorted((canonical_types - gradeable) - {None})
         if ungradeable:
             print(f"WARNING: no box-score mapping for these {sport} prop types — "
                   "they will NEVER auto-grade until added: " + ", ".join(ungradeable))

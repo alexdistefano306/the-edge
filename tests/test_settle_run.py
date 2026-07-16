@@ -1,4 +1,6 @@
 import json
+import edge.settle_run_cli as settle_cli
+import edge.grade_run_cli as gr
 from edge.settle_run import leg_outcome, settle_pending
 
 
@@ -70,3 +72,57 @@ def test_settle_pending_settles_flex_partial():
     rec_id, result, hits, pl = client.settled[0]
     assert rec_id == "rec1" and result == "Partial" and hits == 3
     assert abs(pl - (20 * 1.5 - 20)) < 1e-6  # FLEX_1[4]=1.5, surviving legs all 1.0x
+
+
+# ---- settle_run_cli.fetch_value (the real fetcher) ---------------------------
+# Monkeypatched resolvers only -- NO live network. fetch_value must mirror
+# grade_run_cli.fetch_actual: canonicalize the leg's prop type (a slip logged
+# under the "H+R+RBI" shorthand settles via the Hits+Runs+RBIs composite) and
+# dispatch 1st Inning Runs Allowed to the shared Final-gated live-feed path.
+
+
+def _patch_settle_resolvers(monkeypatch, box, feed=None, player_id=1, game_pk=777):
+    # player/game resolution is imported into settle_run_cli's namespace ...
+    monkeypatch.setattr(settle_cli, "fetch_player_id", lambda name, team=None: player_id)
+    monkeypatch.setattr(settle_cli, "fetch_schedule", lambda d: [])
+    monkeypatch.setattr(settle_cli, "find_game_pk", lambda games, team: game_pk)
+    monkeypatch.setattr(settle_cli, "fetch_boxscore", lambda pk: box)
+    # ... but the shared inning-runs helper lives in grade_run_cli, whose module
+    # globals do the live-feed + cross-check fetches.
+    if feed is not None:
+        monkeypatch.setattr(gr, "fetch_live_feed", lambda pk: feed)
+        monkeypatch.setattr(gr, "fetch_boxscore", lambda pk: box)
+
+
+def test_fetch_value_canonicalizes_hrrbi_shorthand(monkeypatch):
+    # 2 hits + 1 run + 3 RBIs = 6 via the canonical composite.
+    box = {"teams": {"home": {"players": {"ID1": {"stats": {"batting": {
+        "hits": 2, "runs": 1, "rbi": 3}}}}}}}
+    _patch_settle_resolvers(monkeypatch, box)
+    assert settle_cli.fetch_value("Hitter Guy", "Detroit Tigers",
+                                  "H+R+RBI", "2026-07-15") == 6
+
+
+def test_fetch_value_inning_runs_settles_via_live_feed_when_final(monkeypatch):
+    feed = {"gameData": {"status": {"abstractGameState": "Final"}},
+            "liveData": {"plays": {"allPlays": [
+                {"about": {"inning": 1}, "runners": [{"details": {
+                    "isScoringEvent": True, "runner": {"id": 9},
+                    "responsiblePitcher": {"id": 1}}}]},
+            ]}}}
+    box = {"teams": {"home": {"players": {"ID1": {"stats": {
+        "pitching": {"runs": 1}}}}}}}
+    _patch_settle_resolvers(monkeypatch, box, feed=feed)
+    assert settle_cli.fetch_value("Starter Guy", "Detroit Tigers",
+                                  "1st Inning Runs Allowed", "2026-07-15") == 1
+
+
+def test_fetch_value_inning_runs_not_final_returns_none(monkeypatch):
+    # Mid-game feed -> None (slip stays Pending, retried next run).
+    feed = {"gameData": {"status": {"abstractGameState": "Live"}},
+            "liveData": {"plays": {"allPlays": []}}}
+    box = {"teams": {"home": {"players": {"ID1": {"stats": {
+        "pitching": {"runs": 0}}}}}}}
+    _patch_settle_resolvers(monkeypatch, box, feed=feed)
+    assert settle_cli.fetch_value("Starter Guy", "Detroit Tigers",
+                                  "1st Inning Runs Allowed", "2026-07-15") is None

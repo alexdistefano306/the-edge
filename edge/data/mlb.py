@@ -485,6 +485,61 @@ def parse_live_state(feed):
     }
 
 
+def feed_abstract_state(feed):
+    """GUMBO live feed -> gameData.status.abstractGameState (e.g. 'Final',
+    'Live', 'Preview'), or None when absent. Trivial, but named so the grader
+    can gate on a Final game without reaching into the nested dict inline."""
+    return (((feed.get("gameData") or {}).get("status")) or {}).get("abstractGameState")
+
+
+def parse_inning_runs_allowed(feed_json, pitcher_id, inning=1):
+    """Count scoring events CHARGED to `pitcher_id` in a given `inning` from a
+    GUMBO live feed (empirically validated against real 2026 feeds).
+
+    For each play in liveData.plays.allPlays whose about.inning == `inning`, each
+    runner whose details.isScoringEvent is True and whose
+    details.responsiblePitcher.id == pitcher_id counts as one run. Unearned runs
+    COUNT (we deliberately do NOT filter on details.earned). responsiblePitcher
+    is the pitcher CHARGED with the run, which can differ from matchup.pitcher
+    after a mid-inning pitching change — the charged pitcher is the correct one
+    for a "runs allowed" prop. Malformed plays/runners contribute nothing.
+
+    Pass inning=None to count across ALL innings — that all-innings total is the
+    integrity guard: it must equal the boxscore pitching-group 'runs' for the
+    pitcher, else the feed is inconsistent and the caller returns None.
+
+    runners[] is per-MOVEMENT-SEGMENT, and the same runner CAN appear in several
+    segments of one play (observed on real feeds, non-scoring case) — so within
+    each play we count DISTINCT runner ids (details.runner.id) among qualifying
+    scoring segments, making double-counting structurally impossible even if a
+    feed ever double-flags isScoringEvent across a runner's segments. A segment
+    missing the runner id falls back to a unique per-segment sentinel (counted
+    once per segment): we cannot tell two id-less segments apart, details.runner
+    was populated on 100% of observed scoring events, and any inflation this
+    fallback could introduce is caught by the boxscore integrity guard."""
+    count = 0
+    plays = ((feed_json.get("liveData") or {}).get("plays") or {}).get("allPlays") or []
+    for play in plays:
+        if not isinstance(play, dict):
+            continue
+        if inning is not None and (play.get("about") or {}).get("inning") != inning:
+            continue
+        scorers = set()
+        for seg_idx, runner in enumerate(play.get("runners") or []):
+            if not isinstance(runner, dict):
+                continue
+            det = runner.get("details") or {}
+            if not det.get("isScoringEvent"):
+                continue
+            rp = det.get("responsiblePitcher") or {}
+            if rp.get("id") != pitcher_id:
+                continue
+            runner_id = (det.get("runner") or {}).get("id")
+            scorers.add(("seg", seg_idx) if runner_id is None else ("id", runner_id))
+        count += len(scorers)
+    return count
+
+
 def fetch_live_feed(game_pk):
     r = requests.get(LIVE_FEED_URL.format(game_pk=game_pk), timeout=TIMEOUT)
     r.raise_for_status()

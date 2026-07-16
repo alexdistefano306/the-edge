@@ -28,6 +28,8 @@ STAT_ALIASES = {
     "batter walks": "Batter Walks",        # Underdog
     "hits+runs+rbis": "Hits+Runs+RBIs",
     "hits + runs + rbis": "Hits+Runs+RBIs",
+    "h+r+rbi": "Hits+Runs+RBIs",           # DFS-board / Airtable-picks shorthand
+    "h + r + rbi": "Hits+Runs+RBIs",       # spaced variant of the same shorthand
     "doubles": "Doubles",
     "triples": "Triples",
     "singles": "Singles",
@@ -45,6 +47,14 @@ STAT_ALIASES = {
     "pitching outs o/u": "Pitching Outs",
     "hits+runs+rbis o/u": "Hits+Runs+RBIs",
     "hits + runs + rbis o/u": "Hits+Runs+RBIs",
+    "h+r+rbi o/u": "Hits+Runs+RBIs",       # DK-style "<Stat> O/U" shorthand
+    # DFS boards (PrizePicks) also list these two MLB props; the raw label already
+    # passes through with this exact casing, but the explicit identity aliases pin
+    # the canonical casing against board/Airtable casing variants so they always
+    # reach grade_run_cli's group-aware map. (Hitter Fantasy Score: weighted
+    # batting composite; 1st Inning Runs Allowed: pitcher first-frame runs charged.)
+    "hitter fantasy score": "Hitter Fantasy Score",
+    "1st inning runs allowed": "1st Inning Runs Allowed",
     # Confirmed against a LIVE DK MLB slate (2026-07-10): DK's real labels for
     # these carry qualifiers the guessed "<stat> o/u" forms above missed, so they
     # were passing through raw and never joining the DFS/consensus keys.
