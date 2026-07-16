@@ -13,6 +13,27 @@ import math
 SIGMA_FLOOR = 0.5   # noisy two-line consensus can imply an implausibly tight sd
 DEFAULT_DISPERSION = 1.0   # counting stats default to Poisson-ish sd ~ sqrt(mu)
 
+# --- discrepancy zone (wide line-gap translation) -----------------------------
+# The trusted far-line gate below is denominated in LINE units (2.5 pts, or 35% of
+# the level). That is right for low-count MLB props but WRONG for high-variance
+# stats: a 1.5-sigma WNBA points / tennis games move is 6-15 pts, so the line-unit
+# gate silently DROPS exactly the big DFS-vs-book discrepancies the board exists to
+# surface (they fell through as no-edge "informational" rows). Past the trusted
+# gate we now still translate, but shrink the result toward the 0.5 breakeven so an
+# uncalibrated or far extrapolation can never fabricate a confident edge, and we
+# flag the row so the dashboard holds it to its own (higher) bar. A hard sigma cap
+# past the trusted gate keeps a genuinely unpriceable extrapolation returning None.
+Z_SOFT = 1.0               # <= this many sigmas past the gate: only the prior-quality haircut
+Z_DISCREPANCY_CAP = 3.0    # > this many sigmas past the nearest priced line: unpriceable (None)
+PRIOR_QUALITY_PRIOR = 0.7  # a documented-but-uncalibrated prior earns partial confidence
+PRIOR_QUALITY_BARE = 0.5   # a bare DEFAULT_DISPERSION fallback earns the least
+
+# (league -> prop_types) whose dispersion c is FITTED from realized data (docs/
+# calibration), not a conservative prior. Only these earn FULL confidence in the
+# wide-gap discrepancy zone; everything else is shrunk harder. Mirror DISPERSION's
+# calibration status — extend when a league passes its calibration gate.
+CALIBRATED = {"mlb": {"Total Bases", "Hits+Runs+RBIs", "Hits", "Singles"}}
+
 # League-scoped overdispersion c in the one-point Normal sd = c*sqrt(mu):
 # {league: {prop_type: c}}. MLB values are FITTED (docs/calibration/
 # dispersion-2026-07-11: trusted n, 90% CI excludes the old prior, cross-line
@@ -105,6 +126,36 @@ def _resolve_c(prop_type, league):
         if prop_type in bucket:
             return bucket[prop_type]
     return DEFAULT_DISPERSION
+
+
+def _prior_quality(prop_type, league):
+    """Confidence multiplier in [0, 1] for a discrepancy-zone translation: 1.0 when
+    (league, prop_type)'s dispersion c is FITTED (CALIBRATED), PRIOR_QUALITY_PRIOR for
+    a documented-but-uncalibrated prior (present in DISPERSION), PRIOR_QUALITY_BARE for
+    a bare DEFAULT_DISPERSION fallback. `league is None` mirrors _resolve_c's any-bucket
+    search so a pre-scope flat call still distinguishes a known prior from a bare one."""
+    if prop_type is None:
+        return PRIOR_QUALITY_BARE
+    if league is not None:
+        lg = str(league).strip().lower()
+        if prop_type in CALIBRATED.get(lg, ()):
+            return 1.0
+        return (PRIOR_QUALITY_PRIOR if prop_type in DISPERSION.get(lg, {})
+                else PRIOR_QUALITY_BARE)
+    for bucket in DISPERSION.values():
+        if prop_type in bucket:
+            return PRIOR_QUALITY_PRIOR
+    return PRIOR_QUALITY_BARE
+
+
+def _shrink_keep(z, prop_type, league):
+    """Fraction of the translated edge to KEEP in the discrepancy zone: the prior
+    quality haircut times a linear ramp from 1.0 at Z_SOFT sigmas to 0.0 at
+    Z_DISCREPANCY_CAP. p_out = 0.5 + (p - 0.5) * keep, so a wider gap or weaker prior
+    pulls the price monotonically toward the 0.5 breakeven (never past it)."""
+    ramp = (Z_DISCREPANCY_CAP - z) / (Z_DISCREPANCY_CAP - Z_SOFT)
+    ramp = max(0.0, min(1.0, ramp))
+    return _prior_quality(prop_type, league) * ramp
 
 
 def phi(x):
@@ -278,6 +329,30 @@ def _single_point(line, p, target, prop_type, league=None):
     return None if q is None else (q, "one-point-normal")
 
 
+def _translate_core(pts, target, nearest_line, nearest_p, prop_type, league):
+    """The trusted translation body (two-point Normal, else single-point) -> (p, method)
+    | None. Factored out so the trusted zone and the discrepancy zone share EXACTLY the
+    same math — the discrepancy zone only shrinks the returned p afterwards.
+
+    A two-point solve is TRUSTED only when it yields a plausible scale; a noisy or
+    inverted fit falls back to the single-point translation from the nearest line
+    (never a clamp — a clamped sigma is an ultra-confident fit built on contradictory
+    devig prices). Fall back when the lines are too close to carry scale (< 1.0 apart),
+    or sigma is inverted/too tight/wider than twice the prop's dispersion prior."""
+    if len(pts) >= 2:
+        used = sorted(pts, key=lambda lp: abs(lp[0] - target))[:2]
+        (l0, _), (l1, _) = used
+        if all(0.05 <= p <= 0.95 for _, p in used) and abs(l0 - l1) >= 1.0:
+            solved = _two_point_normal(used)
+            if solved is not None:
+                mu, sigma = solved
+                c = _resolve_c(prop_type, league)
+                sigma_cap = 2.0 * c * math.sqrt(max(nearest_line, 1.0))
+                if SIGMA_FLOOR <= sigma <= sigma_cap:
+                    return 1.0 - phi((target - mu) / sigma), "two-point-normal"
+    return _single_point(nearest_line, nearest_p, target, prop_type, league)
+
+
 def translate_p_over(points, target_line, prop_type=None, league=None):
     """points = [(line, p_over), ...] from the TWO-SIDED consensus at a player+stat's
     other lines -> (p_over_at_target, method) | None. None means don't translate
@@ -289,8 +364,16 @@ def translate_p_over(points, target_line, prop_type=None, league=None):
         (c > 1.0), negative binomial ("neg-binomial").
       * 1 line (or a rejected two-point fit) otherwise -> one-point Normal.
 
-    Guards (return None): target off the board; nearest line too far to extrapolate;
-    source price in the tails where the inversion is unstable.
+    Two translation zones by distance from the nearest priced line:
+      * TRUSTED (gap <= max(2.5, 0.35*level)): priced at full confidence, method as
+        above -- byte-identical to the pre-discrepancy engine (golden-guarded).
+      * DISCREPANCY (gap past the trusted gate but within Z_DISCREPANCY_CAP sigmas):
+        priced then SHRUNK toward the 0.5 breakeven (see _shrink_keep), method
+        suffixed '-discrepancy'. This surfaces the big high-variance DFS-vs-book
+        gaps the line-unit gate used to drop, without letting them fabricate edge.
+
+    Guards (return None): target off the board; source price in the tails where the
+    inversion is unstable; gap past the trusted gate AND beyond the sigma cap.
 
     `league` scopes the dispersion lookup (dispersion_c). It is back-compat-optional:
     None (a positional/pre-scope call) searches every league bucket for prop_type,
@@ -307,26 +390,24 @@ def translate_p_over(points, target_line, prop_type=None, league=None):
     if not pts:
         return None
     nearest_line, nearest_p = min(pts, key=lambda lp: abs(lp[0] - target))
-    # Beyond ~2.5 pts (or 35% of the level) the single-distribution tail projection
-    # is guesswork, not translation.
-    if abs(target - nearest_line) > max(2.5, 0.35 * max(target, nearest_line)):
+    gap = abs(target - nearest_line)
+    trust_gate = max(2.5, 0.35 * max(target, nearest_line))
+    # Sigma-scaled distance: the trusted gate is in LINE units, so past it we judge
+    # priceability in the prop's OWN dispersion. Beyond Z_DISCREPANCY_CAP sigmas the
+    # tail projection is guesswork, not translation.
+    sigma_local = _resolve_c(prop_type, league) * math.sqrt(max(nearest_line, 1.0))
+    z = gap / sigma_local
+    if gap > trust_gate and z > Z_DISCREPANCY_CAP:
         return None
 
-    # A two-point solve is TRUSTED only when it yields a plausible scale; a noisy or
-    # inverted fit falls back to the single-point translation from the nearest line
-    # (never a clamp — a clamped sigma is an ultra-confident fit built on contradictory
-    # devig prices). Fall back when the lines are too close to carry scale (< 1.0 apart),
-    # or sigma is inverted/too tight/wider than twice the prop's dispersion prior.
-    if len(pts) >= 2:
-        used = sorted(pts, key=lambda lp: abs(lp[0] - target))[:2]
-        (l0, _), (l1, _) = used
-        if all(0.05 <= p <= 0.95 for _, p in used) and abs(l0 - l1) >= 1.0:
-            solved = _two_point_normal(used)
-            if solved is not None:
-                mu, sigma = solved
-                c = _resolve_c(prop_type, league)
-                sigma_cap = 2.0 * c * math.sqrt(max(nearest_line, 1.0))
-                if SIGMA_FLOOR <= sigma <= sigma_cap:
-                    return 1.0 - phi((target - mu) / sigma), "two-point-normal"
+    result = _translate_core(pts, target, nearest_line, nearest_p, prop_type, league)
+    if result is None:
+        return None
+    p, method = result
+    if gap <= trust_gate:
+        return p, method   # trusted zone: byte-identical to the pre-discrepancy engine
 
-    return _single_point(nearest_line, nearest_p, target, prop_type, league)
+    # Discrepancy zone: shrink toward the 0.5 breakeven (proportional to the sigma-gap,
+    # inverse to prior quality) and flag the method so the caller emits a distinct tier.
+    keep = _shrink_keep(z, prop_type, league)
+    return 0.5 + (p - 0.5) * keep, method + "-discrepancy"

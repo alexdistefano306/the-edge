@@ -117,7 +117,7 @@ export function MarketEv() {
                 <input type="checkbox" readOnly checked={on} className="mr-2 align-middle" />
                 {r.player} {r.prop_type} {r.side === "under" ? "u" : "o"}{r.line}
                 <span className="ml-2 text-neutral-500">{r.dfs_platform}</span>
-                {r.line_gap && <span className="ml-2 text-neutral-500">via {r.book_line}</span>}
+                {r.line_gap && <span className="ml-2 text-neutral-500">via {r.book_line}{r.discrepancy ? ` (Δ${r.gap})` : ""}</span>}
               </span>
               <span>
                 <span className="mr-3 text-neutral-500">{fmtPct(r.consensus_p)} vs {fmtPct(r.dfs_breakeven)}</span>
@@ -127,7 +127,7 @@ export function MarketEv() {
                 <span className="ml-2 text-[10px] text-neutral-600" title={r.one_sided ? "one-sided price, vig estimated" : undefined}>
                   {r.books.join("+")}{r.one_sided ? "~" : ""}
                 </span>
-                {r.line_gap && <span className="ml-2 text-[10px] text-neutral-600" title={r.translation}>gap</span>}
+                {r.line_gap && <span className="ml-2 text-[10px] text-neutral-600" title={r.discrepancy ? `${r.translation} · discrepancy Δ${r.gap} (${r.gap_sigma}σ), shrunk toward breakeven` : r.translation}>{r.discrepancy ? "gap!" : "gap"}</span>}
                 {tier && <span className="ml-2 text-[10px] text-neutral-600" title="DFS-app-anchored consensus, not a two-sided sportsbook read">{tier}</span>}
                 {leagues.length > 1 && <span className="ml-2 text-[10px] text-neutral-600">{rowLeague(r).toUpperCase()}</span>}
               </span>

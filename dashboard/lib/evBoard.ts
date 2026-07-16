@@ -14,6 +14,9 @@ export interface EvRow {
   league?: string;                 // registry key ("mlb"/"wnba"/"tennis"); absent on pre-v2 boards
   line_gap?: boolean;              // true = consensus translated across a line gap (edge.lines); actionable, higher bar
   translation?: string;            // translate_p_over method name ("two-point-normal"/"one-point-normal"/"poisson")
+  discrepancy?: boolean;           // true = wide line-gap translation beyond the trusted window, shrunk toward breakeven; visible but held to the line-gap bar
+  gap?: number;                    // raw |DFS line − nearest book line| for a discrepancy row
+  gap_sigma?: number;              // that gap measured in translation sigmas (bigger = less trust, more shrinkage)
   one_sided?: boolean;             // consensus came from one side's price + measured overround, not a two-sided devig
   anchor_tier?: "anchor_app" | "soft"; // absent = sharp (two-sided sportsbook consensus); anchor_app/soft = DFS-app-anchored (edge.anchor) — higher trust bar
 }

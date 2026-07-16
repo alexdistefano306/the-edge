@@ -47,9 +47,48 @@ def test_two_point_normal_interpolates():
     assert 0.44 < p < 0.62   # monotone between the two priced points
 
 
-def test_gap_guard_rejects_far_extrapolation():
-    # 25.5 -> 10.5 is 15 pts, far beyond the translation window.
-    assert translate_p_over([(25.5, 0.52)], 10.5, "Points") is None
+def test_gap_guard_rejects_beyond_sigma_cap():
+    # 25.5 -> 2.5 is 23 pts (~3.4 sigma for a WNBA points c=1.35): past the
+    # discrepancy sigma cap, genuinely unpriceable -> None.
+    assert translate_p_over([(25.5, 0.52)], 2.5, "Points") is None
+
+
+def test_wide_gap_surfaces_as_shrunk_discrepancy():
+    # 25.5 -> 10.5 (15 pts, ~2.2 sigma) is past the trusted LINE-unit gate but within
+    # the sigma cap: it used to return None (invisible); now it translates but is
+    # shrunk toward the 0.5 breakeven and flagged '-discrepancy'.
+    res = translate_p_over([(25.5, 0.52)], 10.5, "Points")
+    assert res is not None
+    p, method = res
+    assert method.endswith("-discrepancy")
+    # full (unshrunk) translation would be strongly Over (>.7); the shrink pulls it
+    # toward 0.5 without crossing it.
+    full, _ = translate_p_over([(25.5, 0.52)], 20.5, "Points")   # a trusted, unshrunk over
+    assert 0.5 < p < full
+
+
+def test_discrepancy_shrink_is_monotone_in_gap_and_prior_quality():
+    # Three targets all in the discrepancy zone (source 25.5, trusted gate ~8.9 pts):
+    # a wider gap shrinks harder toward 0.5 even though the raw translation grows more
+    # extreme, so the net |p - 0.5| falls monotonically.
+    near, nm = translate_p_over([(25.5, 0.35)], 16.5, "Points")   # gap 9, ~1.3 sigma
+    mid, mm = translate_p_over([(25.5, 0.35)], 13.5, "Points")    # gap 12, ~1.8 sigma
+    far, fm = translate_p_over([(25.5, 0.35)], 10.5, "Points")    # gap 15, ~2.2 sigma
+    assert nm.endswith("-discrepancy") and mm.endswith("-discrepancy") and fm.endswith("-discrepancy")
+    assert abs(near - 0.5) > abs(mid - 0.5) > abs(far - 0.5)
+    # A calibrated MLB prior shrinks LESS than an uncalibrated one at the same sigma-gap.
+    # Total Bases (mlb, FITTED c=1.376) vs a bare-default stat, matched geometry.
+    cal, cm = translate_p_over([(8.5, 0.35)], 5.5, "Total Bases", league="mlb")
+    bare, bm = translate_p_over([(8.5, 0.35)], 5.5, "No Such Stat", league="mlb")
+    assert cm.endswith("-discrepancy") and bm.endswith("-discrepancy")
+    assert abs(cal - 0.5) > abs(bare - 0.5)
+
+
+def test_trusted_zone_unchanged_by_discrepancy_logic():
+    # A gap inside the trusted LINE-unit gate returns the plain method, unshrunk —
+    # byte-identical to the pre-discrepancy engine.
+    p, method = translate_p_over([(25.5, 0.52)], 20.5, "Points")   # gap 5 < 0.35*25.5
+    assert method == "one-point-normal"                            # no '-discrepancy' suffix
 
 
 def test_poisson_path_on_low_count_gap():
