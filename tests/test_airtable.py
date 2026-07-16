@@ -1,54 +1,27 @@
-from edge.airtable import AirtableClient
+"""edge/airtable.open_table now returns a Supabase-backed PicksStore (Airtable retired,
+spec 2026-07-14-the-edge-pickstore-supabase-migration-design.md). The store's own
+behavior is covered in test_pick_store.py; here we assert the factory contract: it
+builds a PicksStore, and refuses to run without Supabase creds (no silent fallback)."""
+import pytest
+
+from edge.airtable import open_table
+from edge.pick_store import PicksStore
 
 
-class FakeTable:
-    def __init__(self):
-        self.created = []
-        self.updated = []
-        self._rows = []
-
-    def create(self, fields):
-        rec = {"id": f"rec{len(self.created)}", "fields": fields}
-        self.created.append(rec)
-        return rec
-
-    def all(self, formula=None):
-        self.last_formula = formula
-        return self._rows
-
-    def update(self, rec_id, fields):
-        self.updated.append((rec_id, fields))
-        return {"id": rec_id, "fields": fields}
+def test_open_table_requires_supabase_creds(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_KEY", raising=False)
+    with pytest.raises(RuntimeError) as e:
+        open_table()
+    assert "configure Supabase" in str(e.value)
 
 
-def test_log_pick_maps_fields():
-    t = FakeTable()
-    client = AirtableClient(t)
-    client.log_pick({
-        "player": "Tarik Skubal", "sport": "MLB", "prop_type": "Strikeouts",
-        "line": 6.5, "direction": "OVER", "confidence": 64,
-        "team": "Detroit Tigers", "opponent": "Cleveland Guardians",
-        "game_date": "2026-06-21", "pick_date": "2026-06-21",
-        "model_version": "v3.0", "notes": "blind proj 7.4; opp 24.5% K",
-    })
-    f = t.created[0]["fields"]
-    assert f["Player"] == "Tarik Skubal"
-    assert f["Result"] == "Pending"
-    assert f["Direction"] == "OVER"
-
-
-def test_get_ungraded_filters_mlb_pending():
-    t = FakeTable()
-    t._rows = [{"id": "rec1", "fields": {"Player": "X", "Sport": "MLB",
-               "Result": "Pending", "Line": 6.5, "Direction": "OVER"}}]
-    client = AirtableClient(t)
-    rows = client.get_ungraded("MLB")
-    assert "MLB" in t.last_formula and "Pending" in t.last_formula
-    assert rows[0]["id"] == "rec1"
-
-
-def test_set_grade_writes_result_and_actual():
-    t = FakeTable()
-    client = AirtableClient(t)
-    client.set_grade("rec1", "Win", 7)
-    assert t.updated[0] == ("rec1", {"Result": "Win", "Actual Value": 7})
+def test_open_table_builds_a_picks_store(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://proj.supabase.co")
+    monkeypatch.setenv("SUPABASE_KEY", "svc-key")
+    store = open_table()
+    assert isinstance(store, PicksStore)
+    # The client surface the pure-logic consumers rely on is present.
+    for method in ("log_pick", "get_ungraded", "set_grade", "get_unscored",
+                   "write", "won_lost_picks"):
+        assert callable(getattr(store, method))

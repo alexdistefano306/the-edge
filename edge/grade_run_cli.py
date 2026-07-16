@@ -2,13 +2,13 @@
 
 Run:  python -m edge.grade_run_cli
 
-MLB requires AIRTABLE_API_KEY and live network access to statsapi.mlb.com.
-WNBA requires AIRTABLE_API_KEY and live network access to site.api.espn.com.
+MLB requires SUPABASE_URL/SUPABASE_KEY and live network access to statsapi.mlb.com.
+WNBA requires SUPABASE_URL/SUPABASE_KEY and live network access to site.api.espn.com.
 If you are behind a TLS-intercepting proxy, set REQUESTS_CA_BUNDLE to your
 proxy's root CA bundle first (see README).
 """
 import edge.calib as calib
-from edge.airtable import open_table, AirtableClient
+from edge.airtable import open_table
 from edge.grade_run import grade_pending
 from edge.grading import VOID
 from edge.data.mlb import (
@@ -214,7 +214,7 @@ DISPATCH = {
 
 
 def main():
-    client = AirtableClient(open_table())
+    client = open_table()
     for sport, (fetch_fn, gradeable_fn) in DISPATCH.items():
         rows = client.get_ungraded(sport)
         gradeable = gradeable_fn()

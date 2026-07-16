@@ -1,13 +1,13 @@
 name: settle
 
 # Auto-settle pending real-money slips from MLB box scores (Build 2b). Reads Pending
-# rows from the Airtable Bets table, grades each leg against the final box score, and
+# rows from the Supabase bets table, grades each leg against the final box score, and
 # writes back Win/Loss/Partial + P/L (Settled By = auto). Flex partials settle
 # automatically (PrizePicks flat table; Underdog miss-tier x surviving legs).
 # A slip whose box score isn't posted yet is left Pending and retried on the next run.
 #
-# Requires the repo secret AIRTABLE_API_KEY. The base + Bets table ids default in code
-# (edge/bets.py); override with AIRTABLE_BASE_ID / AIRTABLE_BETS_TABLE_ID if needed.
+# Requires the repo secrets SUPABASE_URL + SUPABASE_KEY (service-role key). The bets
+# table lives in the Supabase project provisioned by migrations/0001_pickstore.sql.
 
 on:
   schedule:
@@ -39,5 +39,6 @@ jobs:
 
       - name: Auto-settle pending slips
         env:
-          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: python -m edge.settle_run_cli

@@ -2,13 +2,12 @@
 
 Run:  python -m edge.settle_run_cli
 
-Requires AIRTABLE_API_KEY (and optionally AIRTABLE_BASE_ID / AIRTABLE_BETS_TABLE_ID)
-plus live access to statsapi.mlb.com. Behind a TLS-intercepting proxy, set
-REQUESTS_CA_BUNDLE to your proxy's root CA bundle first (see README). Build 2b settles
-clean Win/Loss automatically; Flex partials are left Pending for manual settlement until
-the per-platform Flex partial-payout rows are verified.
+Requires SUPABASE_URL/SUPABASE_KEY plus live access to statsapi.mlb.com. Behind a
+TLS-intercepting proxy, set REQUESTS_CA_BUNDLE to your proxy's root CA bundle first (see
+README). Build 2b settles clean Win/Loss automatically; Flex partials are left Pending
+for manual settlement until the per-platform Flex partial-payout rows are verified.
 """
-from edge.bets import open_bets_table, BetsClient
+from edge.bets import open_bets_table
 from edge.settle_run import settle_pending
 from edge.grade_run_cli import extract_value, gradeable_prop_types
 from edge.data.mlb import fetch_player_id, fetch_schedule, find_game_pk, fetch_boxscore
@@ -33,7 +32,7 @@ def fetch_value(player, team, prop_type, game_date):
 
 
 def main():
-    client = BetsClient(open_bets_table())
+    client = open_bets_table()
     summary = settle_pending(client, fetch_value)
     print(f"Settled: {summary['settled']}  "
           f"Skipped (box score not posted yet): {summary['skipped']}")
