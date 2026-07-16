@@ -12,6 +12,7 @@ Requires live network. Behind a TLS proxy? Set REQUESTS_CA_BUNDLE (see README).
 import json
 import os
 import sys
+import zlib
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
@@ -19,6 +20,9 @@ import requests
 
 from edge.data import prizepicks, underdog
 from edge.data import lol as lol_data
+from edge.data import cs2 as cs2_data
+from edge.data import tennis as tennis_data
+from edge.projection import tennis as tennis_proj
 from edge.data.mlb import (
     fetch_player_id, fetch_pitcher_gamelog, fetch_hitter_gamelog,
     aggregate_pitcher_gamelog, aggregate_hitter_gamelog,
@@ -571,6 +575,21 @@ def _lol_since(days=90):
     return (today - timedelta(days=days)).isoformat()
 
 
+def _cs2_since(days=90):
+    """`edge.data.cs2.matches`'s lookback start date, 'YYYY-MM-DD' (ET today
+    minus `days`) -- mirrors `_lol_since` exactly. 90 days is generous; the
+    projector's own shrinkage strengths (K_KPR 150-250 rounds, HS_STRENGTH 300
+    kills -- edge.projection.cs2_context) do the real recency-vs-prior
+    balancing, so a wider historical pull only offers more candidate maps to
+    shrink from, never fewer."""
+    try:
+        from zoneinfo import ZoneInfo
+        today = datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        today = datetime.now(timezone.utc).date()
+    return (today - timedelta(days=days)).isoformat()
+
+
 def _mode_team(player_rows):
     """The most common `team` value across a player's historical rows -- used
     when a sourced prop doesn't carry a `team` field (recon-era boards may
@@ -776,6 +795,421 @@ def make_lol_enricher(cal_weights=None):
     return enrich
 
 
+def _resolve_cs2_best_of(player_rows):
+    """CS2's `bo_type` (best-of format), the MODE across the player's own
+    historical maps -- bo3.gg's per-match summary carries `bo_type` directly
+    (unlike LoL's Cargo/OE rows, which have no such field, forcing LoL to join
+    a separate schedule fetch). Falls back to 3 (the "maps-1-2 default": a
+    "Maps 1-2" market implies at least a Bo3) when no historical row carries a
+    bo_type. Currently INERT: `series_p` is always None this slice (below), so
+    the projector's own `_resolve_w_map` never reaches its best_of branch --
+    exactly the same wiring-readiness-only posture as LoL's best_of."""
+    bo_counts = Counter(r["bo_type"] for r in player_rows if r.get("bo_type"))
+    return bo_counts.most_common(1)[0][0] if bo_counts else 3
+
+
+def make_cs2_enricher(cal_weights=None):
+    """Return enrich(prop) for CS2 -- parallel to make_lol_enricher: pulls the
+    cached historical per-player-per-map rows (`edge.data.cs2.matches`,
+    LOCAL-ONLY/cached, same posture as `edge/data/lol.py`/`edge/data/
+    dk_browser.py`), computes this player's POOLED (never per-map-averaged)
+    KPR = Sum(kills)/Sum(rounds) and hs_share = Sum(headshots)/Sum(kills) over
+    the recent window, and assembles the `stats` dict `PROJECTORS['cs2'].
+    project(prop, stats)` expects (see edge/projection/cs2.py's docstring for
+    the exact shape). This module holds the SUBMODULE reference (`from
+    edge.data import cs2 as cs2_data`), not a bare-name import, so a hermetic
+    test's `monkeypatch.setattr(edge.data.cs2, "matches", ...)` is exactly what
+    `cs2_data.matches(...)` resolves at call time -- no live network in tests.
+
+    Pooled (not per-map-mean) rates, unlike LoL's kill-share: KPR and hs_share
+    are per-ROUND / per-KILL rates, not per-map shares, so summing the raw
+    counts across maps before dividing is the correct rate (a weighted-by-
+    exposure average), whereas LoL's kill-SHARE is deliberately a mean of
+    per-map ratios (spec's "use kill-SHARE... never raw kills" discipline). The
+    projector's own `shrink_kpr`/`shrink_hs` (edge.projection.cs2_context) do
+    the small-sample regression toward the role prior using the SAME pooled
+    sample sizes (`player_rounds`, `player_kills_sample`) handed in here -- this
+    enricher hands raw observed rate + raw sample size, never pre-shrinks.
+
+    ROLE -- bo3.gg's players_stats payload carries no role field (research-
+    confirmed; unlike LoL's Cargo/OE role column), so `role` is ALWAYS None
+    here. The projector's own NEUTRAL_KPR/NEUTRAL_HS fallback then applies
+    (edge.projection.cs2_context), and this enricher flags its own explicit
+    data_gap for it (folded together with whatever generic gap the projector
+    itself also appends for a None role) -- CS2 KEEPS every row rather than
+    dropping it (unlike LoL's unknown-role skip): the projector is designed to
+    always be projectable off role/neutral priors.
+
+    v1 LIMITATION -- `series_p` is ALWAYS None: no series-moneyline source is
+    wired into scan yet, identical to LoL's v1 gap. With `series_p=None` and no
+    real per-map price, the projector's own `_resolve_w_map` always falls back
+    to its neutral 0.5 per-map/round win probability (a flat round environment)
+    and appends its own data_gap; this enricher ALSO flags its own explicit gap
+    for the same limitation, mirroring the role gap above.
+
+    Fail-soft: a player with NO historical maps at all skips outright
+    (`skip_reason: "insufficient_history"`) rather than handing the projector
+    an all-None observation set and letting it manufacture a fully-neutral,
+    zero-grounding projection -- the enricher-level "never emit a garbage prop"
+    guard the task calls for. Any other failure (a bad row, a matches() fetch
+    exception) is caught by the outer try/except and skips the same way,
+    exactly like MLB/WNBA/LoL.
+
+    JUDGMENT CALLS:
+      - `best_of` resolves from the data layer (the MODE of `bo_type` across
+        the player's own historical bo3.gg maps) rather than a live schedule
+        fetch -- `edge/data/cs2.py` (C3) exposes no schedule accessor the way
+        LoL's `fetch_schedule()` does, only the historical/grading `matches()`
+        pull. See `_resolve_cs2_best_of` -- currently inert either way, since
+        `series_p` is always None this slice.
+      - `team` resolves from the prop's own `team` field, falling back to the
+        MODE of `team` across the player's historical rows (`_mode_team`,
+        shared with the LoL enricher) when the sourced prop omits it.
+    """
+    projector = get_projector("cs2")
+    hist_state = {"loaded": False, "rows": []}
+
+    def _rows():
+        if not hist_state["loaded"]:
+            hist_state["loaded"] = True
+            try:
+                hist_state["rows"] = cs2_data.matches(_cs2_since()) or []
+            except Exception as e:
+                print(f"  cs2 matches() failed: {type(e).__name__} — no player history this run")
+                hist_state["rows"] = []
+        return hist_state["rows"]
+
+    def enrich(prop):
+        prop_type = prop["prop_type"]
+        if prop_type not in projector.projectable:
+            return {"skip_reason": "not_projectable"}
+
+        try:
+            player_key = str(prop["player"]).strip().lower()
+            rows = _rows()
+            player_rows = [r for r in rows
+                           if str(r.get("player") or "").strip().lower() == player_key]
+            if not player_rows:
+                return {"skip_reason": "insufficient_history"}
+
+            gaps = ["role unavailable (bo3.gg has no role field): neutral KPR/HS prior",
+                    "no series moneyline: neutral round environment (W_map 0.5)"]
+
+            # KPR = Sum(kills)/Sum(rounds) over a SINGLE consistent row-set: a
+            # map contributes to BOTH sums, or neither. A finished map with
+            # kills present but rounds_count None/0 (a provisional bo3 case the
+            # data layer tolerates) must not add to the numerator alone --
+            # that would inflate player_kpr_obs with no data_gap to flag it
+            # (pre-merge audit FIX C).
+            kpr_rows = [r for r in player_rows
+                        if r.get("kills") is not None and r.get("rounds_count")]
+            total_kills = sum(r["kills"] for r in kpr_rows)
+            total_rounds = sum(r["rounds_count"] for r in kpr_rows)
+
+            # hs_share = Sum(headshots)/Sum(kills) has the identical row-set
+            # hazard: only count a map's headshots+kills when BOTH are present
+            # (a map with a genuine headshots gap -- see edge/data/cs2.py FIX
+            # B -- must not still contribute its kills to this ratio's
+            # denominator).
+            hs_rows = [r for r in player_rows
+                       if r.get("kills") is not None and r.get("headshots") is not None]
+            total_hs = sum(r["headshots"] for r in hs_rows)
+            hs_kills = sum(r["kills"] for r in hs_rows)
+
+            player_kpr_obs = (total_kills / total_rounds) if total_rounds else None
+            player_hs_obs = (total_hs / hs_kills) if hs_kills else None
+
+            team = prop.get("team") or _mode_team(player_rows) or None
+            best_of = _resolve_cs2_best_of(player_rows)
+            n_maps = len(player_rows)
+
+            stats = {
+                "role": None,
+                "player_kpr_obs": player_kpr_obs,
+                "player_rounds": total_rounds,
+                "player_hs_obs": player_hs_obs,
+                "player_kills_sample": hs_kills,
+                "series_p": None,   # v1: no series-moneyline source wired into scan
+                "best_of": best_of,
+                "p_win_map": None,
+            }
+
+            projection = projector.project(prop, stats)
+            if projection is None:
+                return {"skip_reason": "insufficient_history"}
+
+            gaps = gaps + projection.pop("data_gaps", [])
+
+            # Calibrated P(over): fail-soft to None (CS2 has no calibrator this
+            # slice). Raw prob_over stays untouched, exactly as MLB/WNBA/LoL.
+            apply_calibration(projection, prop_type, cal_weights)
+
+            inputs = {
+                "model": "cs2_v1", "n_maps": n_maps, "player_rounds": total_rounds,
+                "best_of": best_of,
+                "kpr_obs": round(player_kpr_obs, 4) if player_kpr_obs is not None else None,
+                "hs_obs": round(player_hs_obs, 4) if player_hs_obs is not None else None,
+            }
+            opponent_context = {"opponent": prop.get("opponent")} if prop.get("opponent") else None
+            conditions = {"team": team}
+            matchup = {"n_maps": n_maps, "best_of": best_of}
+
+            return {
+                "projection": projection,
+                "inputs": inputs,
+                "recent_form": None,   # no per-game recency blend surfaced yet (v1)
+                "splits": None,        # no side/map-veto split fetcher yet
+                "opponent_context": opponent_context,
+                "conditions": conditions,
+                "matchup": matchup,
+                "data_gaps": gaps,
+            }
+        except Exception as e:
+            print(f"  cs2 enrich failed for {prop['player']} {prop_type}: {type(e).__name__}")
+            return {"skip_reason": "insufficient_history"}
+
+    return enrich
+
+
+# --- tennis enricher tunables (spec §4.1/§4.2/§5.1/§5.2; module constants so a
+# hermetic test can monkeypatch them without a live-scale sim) ----------------
+
+# MC replicate count -- pinned at the spec §4.2 production value ("~1% MC noise
+# at p~0.5"). A full 20k-replicate build is ~1s; tests monkeypatch it down.
+_TENNIS_SIM_N = 20000
+# GATE #7 (spec §5.1/M2): the minimum rated-match history BOTH players need for
+# the offline-mirror Elo to serve as the match-win anchor. Below it the match is
+# WITHHELD from live pricing (un-anchored point models are the worst raw
+# match-outcome predictors, Kovalchik 2016). JUDGMENT CALL -- 10 matches gives a
+# stable-ish Elo while admitting most main-draw regulars; thin-history
+# qualifiers/wildcards are the exact lopsided case the anchor exists for, so
+# withholding them is the intended conservative behavior.
+_ELO_MIN_HISTORY = 10
+# Surface-gated rolling window for the serve/return/ace/df profile (spec §5.2 --
+# recency windows MUST be surface-gated; clay<->grass flips ace rates 2-3x). 40
+# on-surface matches (~1.5-2 seasons on one surface) balances recency vs
+# small-sample noise; the projector's Efron-Morris shrink does the rest.
+_TENNIS_ROLLING_WINDOW = 40
+
+
+def make_tennis_enricher(cal_weights=None):
+    """Return enrich(prop) for tennis -- the biggest wiring lift (spec §7 item 2),
+    structurally novel: a tennis prop is priced off a TWO-player point-process
+    simulation run ONCE PER MATCH (spec §4.1/M4), not once per prop. Per prop it:
+
+      1. RESOLVES THE OPPONENT via the ESPN scoreboard (spec §5.3/M3 -- PP props
+         carry no opponent, so it is NEVER read off `prop['opponent']`).
+         `tennis_data.resolve_opponent` searches BOTH tours' day schedules and
+         GATE #8-gates on a unique match; doubles pairs / ambiguous / no-match ->
+         skip. Module-ref `tennis_data` (not a bare import) so a hermetic test's
+         `monkeypatch.setattr(edge.data.tennis, 'fetch_scoreboard', ...)` is what
+         resolves at call time -- ZERO network in tests; live fetch fails soft.
+      2. BUILDS EACH PLAYER'S PROFILE (`rolling_rates`, surface-gated + windowed)
+         off the cached Sackmann-mirror rows, matched by `names_match`
+         (DFS/ESPN<->Sackmann spellings differ). The mirror spelling is also the
+         key the Elo model is rated under.
+      3. ANCHORS TO OFFLINE-MIRROR ELO (spec §5.1/M2 -- there is NO live
+         moneyline). One `EloModel` is built per run (cached), and the anchor is
+         used ONLY when BOTH players clear `_ELO_MIN_HISTORY` rated matches;
+         otherwise `elo_anchor=None`. After the build, GATE #7: if
+         `built.anchored` is False the sim still exists (for backtest) but MUST
+         NOT price live -> skip. This post-build check is the gate's entire
+         enforcement.
+      4. RUNS `build_match_sim` ONCE PER MATCH (spec §4.1/M4): a CANONICAL player
+         order derived from FORMAT-INDEPENDENT normalized names (so BOTH players'
+         props compute the SAME match key despite DFS-vs-ESPN spelling), a SEED
+         `zlib.crc32` of that key (deterministic -- no Date.now/random), and the
+         `BuiltMatchSim` cached in the closure. Both players' props read the SAME
+         sim; `stats['player']` is 'A' for the first-sorted name else 'B' (EXACT
+         strings -- `project()` raises otherwise, by design).
+
+    JUDGMENT CALLS (documented, spec leaves these to this wiring task):
+      - Profile name-matching reuses `names_match` (surname + initial, the
+        resolution normalizer). Looser than a full identity check, but the
+        GATE #8 resolution uniqueness already fixed the DFS name to one match and
+        the Efron-Morris shrink + the GATE #7 anchor contain a rare same-surname
+        mis-pool; the Sackmann spelling is taken as the modal `player` across the
+        matched rows.
+      - best_of: from the resolved scoreboard record when 3/5, else default 3
+        (most matches). `super_tiebreak_final = (best_of == 5)` -- slams are the
+        only Bo5 events and their final set carries the 10-point tiebreak.
+      - The match-key date component is the enricher's as-of ET date (the
+        scoreboard record's own date isn't threaded through `resolve_opponent`);
+        stable across a run, so both props share one sim.
+
+    Fail-soft throughout: any missing piece skips the prop with a `skip_reason`
+    (never emits an un-enriched/garbage prop); the projector's returned
+    `data_gaps` (incl. the build-time gaps) are folded in like lol/cs2.
+    `cal_weights` exists for signature symmetry -- tennis has no calibrator this
+    slice, so apply_calibration always leaves cal_p=None.
+    """
+    projector = get_projector("tennis")
+    sb_state = {"loaded": False, "matches": []}
+    mirror_state = {"loaded": False, "match_rows": [], "player_rows": []}
+    elo_state = {"loaded": False, "elo": None}
+    sim_cache = {}   # match_key -> BuiltMatchSim (spec §4.1/M4: one sim per match)
+
+    def _scoreboard():
+        if not sb_state["loaded"]:
+            sb_state["loaded"] = True
+            as_of = _today_et()
+            matches = []
+            for tour in ("atp", "wta"):
+                try:
+                    matches += tennis_data.fetch_scoreboard(as_of, tour) or []
+                except Exception as e:
+                    print(f"  tennis fetch_scoreboard({tour}) failed: "
+                          f"{type(e).__name__} -- cache/empty this run")
+            sb_state["matches"] = matches
+        return sb_state["matches"]
+
+    def _mirror():
+        if not mirror_state["loaded"]:
+            mirror_state["loaded"] = True
+            rows = []
+            for tour in ("atp", "wta"):
+                try:
+                    rows += tennis_data.fetch_sackmann(SEASON, tour) or []
+                except Exception as e:
+                    print(f"  tennis fetch_sackmann({tour}) failed: "
+                          f"{type(e).__name__} -- no mirror this run")
+            mirror_state["match_rows"] = rows
+            try:
+                mirror_state["player_rows"] = tennis_data.explode_player_rows(rows)
+            except Exception:
+                mirror_state["player_rows"] = []
+        return mirror_state
+
+    def _elo():
+        if not elo_state["loaded"]:
+            elo_state["loaded"] = True
+            try:
+                elo_state["elo"] = tennis_data.build_elo(_mirror()["match_rows"])
+            except Exception as e:
+                print(f"  tennis build_elo failed: {type(e).__name__} -- no anchor this run")
+                elo_state["elo"] = None
+        return elo_state["elo"]
+
+    def _profile(name, surface):
+        """(rolling_rates dict | None, sackmann_name | None) for `name`. Matches
+        the mirror's exploded player rows via `names_match`, surface-gated +
+        windowed. `sackmann_name` is the modal mirror spelling (the key the Elo
+        model is rated under)."""
+        prows = [r for r in _mirror()["player_rows"]
+                 if tennis_data.names_match(r.get("player"), name)]
+        if not prows:
+            return None, None
+        sack_name = Counter(r["player"] for r in prows).most_common(1)[0][0]
+        rates = tennis_data.rolling_rates(prows, surface=surface,
+                                          window=_TENNIS_ROLLING_WINDOW)
+        return rates, sack_name
+
+    def enrich(prop):
+        prop_type = prop["prop_type"]
+        if prop_type not in projector.projectable:
+            return {"skip_reason": "not_projectable"}
+        try:
+            player = prop["player"]
+            # Doubles filter (spec §5.3/M3): UD ships doubles pairs PP drops;
+            # normalize_name -> None for a ' / ' pair (also caught downstream by
+            # resolve_opponent) -- skip explicitly for a clean reason.
+            norm_p = tennis_data.normalize_name(player)
+            if norm_p is None:
+                return {"skip_reason": "doubles_or_unparseable_name"}
+
+            resolution = tennis_data.resolve_opponent(player, _scoreboard())
+            if resolution is tennis_data.NOT_RESOLVED:
+                return {"skip_reason": "opponent_unresolved_gate8"}
+            opponent = resolution["opponent"]
+            surface = resolution.get("surface")
+            tour = resolution.get("tour")
+            best_of = resolution.get("best_of")
+            if best_of not in (3, 5):
+                best_of = 3
+            super_tb = best_of == 5   # slams (the only Bo5) carry the 10-pt final TB
+
+            # Canonical player order (spec §4.1/M4) from FORMAT-INDEPENDENT
+            # normalized names, so BOTH players' props derive the SAME key
+            # regardless of DFS vs ESPN spelling -> one shared sim per match. A
+            # ' / '-free opponent from a real scoreboard entry always normalizes.
+            norm_o = tennis_data.normalize_name(opponent)
+            subject_is_a = norm_o is None or norm_p <= norm_o
+            name_a, name_b = ((player, opponent) if subject_is_a
+                              else (opponent, player))
+            subject_side = "A" if subject_is_a else "B"
+            key_lo, key_hi = ((norm_p, norm_o) if subject_is_a
+                              else (norm_o, norm_p))
+            match_key = (key_lo, key_hi, _today_et())
+
+            gaps = []
+            if match_key not in sim_cache:
+                prof_a, sack_a = _profile(name_a, surface)
+                prof_b, sack_b = _profile(name_b, surface)
+                elo = _elo()
+                elo_anchor = None
+                if elo is not None and sack_a and sack_b \
+                        and elo.games.get(sack_a, 0) >= _ELO_MIN_HISTORY \
+                        and elo.games.get(sack_b, 0) >= _ELO_MIN_HISTORY:
+                    elo_anchor = elo.win_prob(sack_a, sack_b, surface)
+                seed = zlib.crc32("|".join(str(x) for x in match_key).encode("utf-8"))
+                sim_cache[match_key] = tennis_proj.build_match_sim(
+                    prof_a, prof_b, surface, best_of, elo_anchor,
+                    tour=tour or "atp", seed=seed, n=_TENNIS_SIM_N,
+                    super_tiebreak_final=super_tb)
+            built = sim_cache[match_key]
+
+            # GATE #8: no resolvable profile -> build_match_sim returns sim=None.
+            if built.sim is None:
+                return {"skip_reason": "no_profile_gate8"}
+            # GATE #7 (spec §5.1/M2): the sim exists (for backtest) but MUST NOT
+            # price live without an Elo anchor -- this post-build check is the
+            # gate's entire enforcement.
+            if not built.anchored:
+                return {"skip_reason": "no_elo_anchor_gate7"}
+
+            stats = {"sim": built.sim, "player": subject_side,
+                     "data_gaps": built.data_gaps}
+            projection = projector.project(prop, stats)
+            if projection is None:
+                return {"skip_reason": "insufficient_history"}
+
+            gaps = gaps + projection.pop("data_gaps", [])
+
+            # Calibrated P(over): fail-soft to None (tennis has no calibrator this
+            # slice). Raw prob_over stays untouched, exactly as MLB/WNBA/LoL/CS2.
+            apply_calibration(projection, prop_type, cal_weights)
+
+            match_win = (round(built.match_win, 4)
+                         if built.match_win is not None else None)
+            inputs = {
+                "model": "tennis_v1", "tour": built.tour, "surface": surface,
+                "best_of": built.best_of, "super_tiebreak_final": super_tb,
+                "player_side": subject_side, "match_win_A": match_win,
+                "anchored": built.anchored,
+            }
+            opponent_context = {"opponent": opponent, "surface": surface,
+                                "tour": built.tour}
+            conditions = {"surface": surface, "best_of": built.best_of}
+            matchup = {"opponent": opponent, "match_win_A": match_win}
+
+            return {
+                "projection": projection,
+                "inputs": inputs,
+                "recent_form": None,   # no per-game recency blend surfaced (v1)
+                "splits": None,        # no home/away split for tennis
+                "opponent_context": opponent_context,
+                "conditions": conditions,
+                "matchup": matchup,
+                "data_gaps": gaps,
+            }
+        except Exception as e:
+            print(f"  tennis enrich failed for {prop['player']} {prop_type}: "
+                  f"{type(e).__name__}")
+            return {"skip_reason": "insufficient_history"}
+
+    return enrich
+
+
 def _enricher_for(league, cal_weights):
     """The per-league enrich(prop) callable. A league that has a projector
     registered but no enricher here is skipped by the caller (fail-soft), so
@@ -786,6 +1220,10 @@ def _enricher_for(league, cal_weights):
         return make_wnba_enricher(cal_weights=cal_weights)
     if league == "lol":
         return make_lol_enricher(cal_weights=cal_weights)
+    if league == "cs2":
+        return make_cs2_enricher(cal_weights=cal_weights)
+    if league == "tennis":
+        return make_tennis_enricher(cal_weights=cal_weights)
     return None
 
 

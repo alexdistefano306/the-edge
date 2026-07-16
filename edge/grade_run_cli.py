@@ -10,6 +10,7 @@ proxy's root CA bundle first (see README).
 import edge.calib as calib
 from edge.airtable import open_table, AirtableClient
 from edge.grade_run import grade_pending
+from edge.grading import VOID
 from edge.data.mlb import (
     fetch_player_id,
     fetch_schedule,
@@ -18,6 +19,7 @@ from edge.data.mlb import (
     extract_boxscore_stat,
 )
 from edge.data.wnba import wnba_day_stats
+from edge.data import tennis as tennis_data
 
 # MLB live-settlement map: Airtable Prop Type -> (box-score group, stat key). The box
 # GROUP is load-bearing — two-way players carry the same key in both lines, so a
@@ -128,13 +130,86 @@ def wnba_fetch_actual(fields):
     return extractor(stats)
 
 
+def tennis_gradeable_prop_types():
+    # calib.REALIZED['tennis'] is the single stat registry (spec §4.1.5) -- no
+    # batting/pitching ambiguity, so it doubles as the gradeable-set source, like
+    # WNBA. Games/sets settle same-day off ESPN; aces/DFs/Break-Points-Won lag
+    # off the Sackmann mirror backfill (spec §6 / GATE #2) -- the SAME fetch path
+    # simply finds the serve keys later once the mirror carries them.
+    return set(calib.REALIZED.get("tennis", {}))
+
+
+def _year_of(game_date):
+    try:
+        return int(str(game_date)[:4])
+    except (TypeError, ValueError):
+        return None
+
+
+def tennis_fetch_actual(fields):
+    """Resolve a logged tennis pick to its realized value, or None / the VOID
+    sentinel (spec §6.2/B1).
+
+    pick -> that day's ESPN scoreboard (both tours, same-day games/sets) + the
+    lagged Sackmann mirror (aces/DFs/Break-Points-Won) -> the per-player realized
+    dict (edge.data.tennis.realized_for_date, which does the split-cadence
+    resolution + retirement filtering UPSTREAM) -> value via
+    calib.REALIZED['tennis'][prop_type], keyed by join_key(player).
+
+    B1 LINE-AWARE VOID RULE (spec §6.2): if the resolved record is a RETIRED /
+    walkover match (`retired: True`), the outcome is only "unequivocally
+    determined" for the OVER side if the partial count already surpassed the line
+    -- so return the numeric actual when `actual > line` (settle normally), else
+    return grading.VOID (grade_pending settles Void; determine_result emits
+    "Void"). A missing key/value -> None (stays Pending: e.g. the lag family
+    before the mirror backfills; a walkover with no record). Returns None on any
+    fetch error so the pick is retried next run.
+    """
+    prop_type = fields.get("Prop Type")
+    game_date = fields.get("Game Date")
+    extractor = calib.REALIZED.get("tennis", {}).get(prop_type)
+    if extractor is None or not game_date:
+        return None
+    year = _year_of(game_date)
+    try:
+        espn_matches = []
+        for tour in ("atp", "wta"):
+            espn_matches += tennis_data.fetch_scoreboard(game_date, tour) or []
+        mirror_rows = []
+        if year is not None:
+            for tour in ("atp", "wta"):
+                mirror_rows += tennis_data.explode_player_rows(
+                    tennis_data.fetch_sackmann(year, tour) or [])
+        realized = tennis_data.realized_for_date(
+            game_date, espn_matches=espn_matches, sackmann_player_rows=mirror_rows)
+    except Exception:
+        return None
+    rec = realized.get(tennis_data.join_key(fields.get("Player", "")))
+    if rec is None:
+        return None
+    actual = extractor(rec)
+    if actual is None:
+        return None
+    if rec.get("retired"):
+        line = fields.get("Line")
+        try:
+            if line is not None and float(actual) > float(line):
+                return actual   # over side unequivocally determined -> settle
+        except (TypeError, ValueError):
+            pass
+        return VOID   # not determined at stoppage -> Void (spec §6.2/B1)
+    return actual
+
+
 # Per-league fetch dispatch (spec §4.1.5): Airtable Sport value -> (fetch_actual
 # fn, gradeable-prop-types fn). MLB keeps its exact existing group-aware path;
-# WNBA is new. Add a league here (plus its own fetch_actual) to onboard it --
-# main() and grade_pending need no further change.
+# WNBA + Tennis are new. Add a league here (plus its own fetch_actual) to onboard
+# it -- main() and grade_pending need no further change. Tennis's fetch_actual
+# can return the grading.VOID sentinel (B1), which grade_pending settles "Void".
 DISPATCH = {
     "MLB": (fetch_actual, gradeable_prop_types),
     "WNBA": (wnba_fetch_actual, wnba_gradeable_prop_types),
+    "Tennis": (tennis_fetch_actual, tennis_gradeable_prop_types),
 }
 
 

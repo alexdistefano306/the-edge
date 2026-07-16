@@ -104,6 +104,21 @@ def _lol(key):
     return fn
 
 
+def _tennis(key):
+    """Tennis extractor over edge.data.tennis.realized_for_date's per-player
+    dict. Same thin-key-read contract as _lol: the split-cadence resolution
+    (games/sets SAME-DAY from ESPN, aces/DFs/Break-Points-Won LAGGED off the
+    Sackmann mirror -- Break Points Won via the DERIVED opp_bpFaced - opp_bpSaved,
+    spec M6) already happened UPSTREAM in the data layer. None when the key is
+    absent -- critically, a still-lagged serve stat is ABSENT, not zero, so the
+    prop stays ungraded until the mirror backfills (never zero-fill a pending
+    value into a spurious under)."""
+    def fn(stats):
+        v = stats.get(key)
+        return None if v is None else float(v)
+    return fn
+
+
 # Realized-value extractors per league/prop. Only prop types the translation
 # layer actually prices are listed — calibrating a prop nobody translates is noise.
 REALIZED = {
@@ -129,6 +144,32 @@ REALIZED = {
         "Kills (Map 1)": _lol("kills_map_1"),
         "Kills (Maps 1-2)": _lol("kills_maps_1_2"),
         "Assists (Maps 1-2)": _lol("assists_maps_1_2"),
+    },
+    # CS2 reuses the LoL extractor pattern: the match/map resolution + maps-1-2
+    # summation already happened UPSTREAM in edge.data.cs2.realized_for_date
+    # (board props carry no bo3 match id to join on), so these extractors just
+    # read the one already-aggregated key. None on a missing key (never
+    # zero-fill a forfeit/unplayed-map-2 gap -- see the STRICT maps-1-2 sum in
+    # edge/data/cs2.py). Keyed separately from 'lol' so the two leagues' shared
+    # 'Kills (Maps 1-2)' string calibrates independently (calib.fit_all).
+    "cs2": {
+        "Kills (Map 1)": _lol("kills_map_1"),
+        "Kills (Maps 1-2)": _lol("kills_maps_1_2"),
+        "Headshots (Maps 1-2)": _lol("headshots_maps_1_2"),
+    },
+    # Split cadence (spec §6): games/sets settle SAME-DAY from ESPN; aces/DFs/
+    # Break-Points-Won are LAG-graded off the Sackmann mirror backfill. The keys
+    # come from edge.data.tennis.realized_for_date; canonical prop strings match
+    # what edge/sources.py emits (Aces, Double Faults, Total Games, Games Won,
+    # Break Points Won, Total Sets, Sets Won).
+    "tennis": {
+        "Total Games": _tennis("total_games"),
+        "Games Won": _tennis("games_won"),
+        "Total Sets": _tennis("total_sets"),
+        "Sets Won": _tennis("sets_won"),
+        "Aces": _tennis("aces"),
+        "Double Faults": _tennis("double_faults"),
+        "Break Points Won": _tennis("break_points_won"),
     },
 }
 

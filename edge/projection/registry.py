@@ -26,6 +26,9 @@ from edge.projection.wnba import (
 from edge.projection.lol import (
     classify as _lol_classify, project as _lol_project,
     PROJECTABLE as LOL_PROJECTABLE, STAT_KEY as LOL_STAT_KEY)
+from edge.projection.cs2 import (
+    classify as _cs2_classify, project as _cs2_project,
+    PROJECTABLE as CS2_PROJECTABLE, STAT_KEY as CS2_STAT_KEY)
 
 Projector = namedtuple("Projector", ["classify", "project", "projectable", "stat_key"])
 
@@ -85,11 +88,37 @@ PROJECTORS = {
                        projectable=WNBA_PROJECTABLE, stat_key=WNBA_STAT_KEY),
     "lol": Projector(classify=_lol_classify, project=_lol_project,
                       projectable=LOL_PROJECTABLE, stat_key=LOL_STAT_KEY),
+    "cs2": Projector(classify=_cs2_classify, project=_cs2_project,
+                      projectable=CS2_PROJECTABLE, stat_key=CS2_STAT_KEY),
 }
+
+# Lazily-registered projectors (spec §7 item 1). A league whose projector module
+# imports THIS module at its top would form an import cycle if registered
+# eagerly in the PROJECTORS literal above: `edge.projection.tennis` builds its
+# OWN `Projector` INSTANCE and so does `from edge.projection.registry import
+# Projector`, whereas lol/cs2/wnba export bare functions/sets and never import
+# registry (hence they register eagerly). Resolving tennis on first
+# `get_projector()` call and caching it into PROJECTORS is cycle-proof no matter
+# which module imports first, while still making tennis a first-class registered
+# projector (so `_feed1_leagues` picks it up -- it is already enabled +
+# year-round in leagues.py, which is why T5 lands the projector + enricher
+# together, never registered-but-inert).
+_LAZY_PROJECTORS = {"tennis": ("edge.projection.tennis", "PROJECTOR")}
 
 
 def get_projector(league):
     """The Projector for `league`, or None if that league has no numeric
-    projector registered yet (e.g. 'tennis' -- enabled for Feed 2 but with no
-    Feed-1 projector, which is exactly the scan loop's per-league gate)."""
-    return PROJECTORS.get(str(league).strip().lower())
+    projector registered. Eager projectors (mlb/wnba/lol/cs2) resolve straight
+    out of PROJECTORS; a lazy projector (tennis, see _LAZY_PROJECTORS) is
+    imported + cached on first request to avoid an import cycle."""
+    key = str(league).strip().lower()
+    proj = PROJECTORS.get(key)
+    if proj is None and key in _LAZY_PROJECTORS:
+        import importlib
+        module, attr = _LAZY_PROJECTORS[key]
+        try:
+            proj = getattr(importlib.import_module(module), attr)
+        except Exception:
+            return None
+        PROJECTORS[key] = proj
+    return proj

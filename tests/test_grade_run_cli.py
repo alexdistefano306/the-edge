@@ -1,11 +1,15 @@
 import edge.calib as calib
 import edge.data.wnba as wnba_data
+import edge.data.tennis as tennis_data
 from edge.grade_run import grade_pending
+from edge.grading import VOID
 from edge.grade_run_cli import (
     extract_value,
     gradeable_prop_types,
     wnba_fetch_actual,
     wnba_gradeable_prop_types,
+    tennis_fetch_actual,
+    tennis_gradeable_prop_types,
 )
 
 BOX = {"teams": {"home": {"players": {"ID1": {"stats": {
@@ -144,3 +148,130 @@ def test_wnba_grade_pending_end_to_end_win_loss_push_void(monkeypatch):
     assert client.graded["r2"] == ("Loss", 10.0)
     assert client.graded["r3"] == ("Push", 35.0)
     assert "r4" not in client.graded
+
+
+# ---- Tennis per-league grade dispatch + the B1 line-aware Void rule ---------
+# Mocked ESPN scoreboard (same-day games/sets) + Sackmann mirror (lagged serve
+# stats) fixtures only -- NO live network. tennis_fetch_actual resolves:
+# player -> that day's realized dict (edge.data.tennis.realized_for_date, split
+# cadence + retirement filtering UPSTREAM) -> value via calib.REALIZED['tennis'],
+# then applies the spec §6.2/B1 line-aware Void rule for retired matches.
+
+
+def _espn(player_a, player_b, *, games_a, games_b, sets_a, sets_b,
+          retired=False, completed=True, date="2026-07-15", tour="atp"):
+    return {"tour": tour, "player_a": player_a, "player_b": player_b,
+            "winner": None, "linescore": "", "sets": [],
+            "games_a": games_a, "games_b": games_b,
+            "total_games": games_a + games_b, "sets_a": sets_a,
+            "sets_b": sets_b, "total_sets": sets_a + sets_b,
+            "completed": completed, "retired": retired, "walkover": False,
+            "surface": "Hard", "best_of": 3, "date": date}
+
+
+def _patch_tennis_grading(monkeypatch, espn_matches, mirror_rows=None):
+    monkeypatch.setattr(tennis_data, "fetch_scoreboard",
+                        lambda d, tour: [m for m in espn_matches
+                                         if m.get("tour") == tour])
+    monkeypatch.setattr(tennis_data, "fetch_sackmann",
+                        lambda year, tour: list(mirror_rows or []))
+
+
+def test_tennis_gradeable_prop_types_matches_realized_registry():
+    assert tennis_gradeable_prop_types() == set(calib.REALIZED["tennis"])
+
+
+def test_tennis_games_sets_settle_same_day_from_espn(monkeypatch):
+    # A completed 6-4 6-3: A won 12 games total (6+6). Total Games = 19.
+    espn = [_espn("Carlos Alcaraz", "Jannik Sinner",
+                  games_a=12, games_b=7, sets_a=2, sets_b=0)]
+    _patch_tennis_grading(monkeypatch, espn)
+    fields = {"Player": "Carlos Alcaraz", "Prop Type": "Total Games",
+              "Line": 20.5, "Direction": "Under", "Game Date": "2026-07-15"}
+    assert tennis_fetch_actual(fields) == 19.0
+
+
+def test_tennis_lag_family_absent_stays_pending(monkeypatch):
+    # Aces are LAG-graded off the mirror; before the mirror backfills there is no
+    # Sackmann row, so the aces key is ABSENT -> None (never zero-filled) -> the
+    # pick stays Pending (retried next run).
+    espn = [_espn("Carlos Alcaraz", "Jannik Sinner",
+                  games_a=12, games_b=7, sets_a=2, sets_b=0)]
+    _patch_tennis_grading(monkeypatch, espn, mirror_rows=[])
+    fields = {"Player": "Carlos Alcaraz", "Prop Type": "Aces", "Line": 6.5,
+              "Direction": "Over", "Game Date": "2026-07-15"}
+    assert tennis_fetch_actual(fields) is None
+
+
+def test_tennis_retired_over_line_settles_normally(monkeypatch):
+    # Retired at 13 total games with a line of 10.5: the OVER was unequivocally
+    # determined (13 > 10.5) -> return the numeric actual, settle normally.
+    espn = [_espn("Carlos Alcaraz", "Jannik Sinner", games_a=8, games_b=5,
+                  sets_a=1, sets_b=0, retired=True, completed=False)]
+    _patch_tennis_grading(monkeypatch, espn)
+    fields = {"Player": "Carlos Alcaraz", "Prop Type": "Total Games",
+              "Line": 10.5, "Direction": "Over", "Game Date": "2026-07-15"}
+    assert tennis_fetch_actual(fields) == 13.0
+
+
+def test_tennis_retired_under_line_returns_void(monkeypatch):
+    # Retired at 13 total games with a line of 22.5: NOT determined (13 <= 22.5)
+    # -> the VOID sentinel (grade_pending settles "Void", not a spurious under).
+    espn = [_espn("Carlos Alcaraz", "Jannik Sinner", games_a=8, games_b=5,
+                  sets_a=1, sets_b=0, retired=True, completed=False)]
+    _patch_tennis_grading(monkeypatch, espn)
+    fields = {"Player": "Carlos Alcaraz", "Prop Type": "Total Games",
+              "Line": 22.5, "Direction": "Under", "Game Date": "2026-07-15"}
+    assert tennis_fetch_actual(fields) is VOID
+
+
+def test_tennis_not_gradeable_prop_or_no_date_returns_none(monkeypatch):
+    _patch_tennis_grading(monkeypatch, [])
+    assert tennis_fetch_actual({"Player": "X", "Prop Type": "Match Winner",
+                                "Line": 0.5, "Game Date": "2026-07-15"}) is None
+    assert tennis_fetch_actual({"Player": "X", "Prop Type": "Total Games",
+                                "Line": 20.5, "Game Date": None}) is None
+
+
+def test_tennis_grade_pending_end_to_end_settles_void_and_win(monkeypatch):
+    """Full grade_pending loop: a retired-under-line pick settles 'Void' via the
+    B1 sentinel; a completed pick grades normally; the lag family stays Pending.
+    No live network."""
+    espn = [
+        _espn("Carlos Alcaraz", "Jannik Sinner", games_a=8, games_b=5,
+              sets_a=1, sets_b=0, retired=True, completed=False),
+    ]
+    _patch_tennis_grading(monkeypatch, espn, mirror_rows=[])
+
+    class FakeClient:
+        def __init__(self, rows):
+            self._rows = rows
+            self.graded = {}
+
+        def get_ungraded(self, sport):
+            assert sport == "Tennis"
+            return self._rows
+
+        def set_grade(self, record_id, result, actual):
+            self.graded[record_id] = (result, actual)
+
+    rows = [
+        # retired, 13 total games, line 22.5 -> Void (not determined)
+        {"id": "v1", "fields": {"Player": "Carlos Alcaraz",
+                                "Prop Type": "Total Games", "Line": 22.5,
+                                "Direction": "Under", "Game Date": "2026-07-15"}},
+        # retired, 13 total games, line 10.5, Over -> determined -> Win
+        {"id": "w1", "fields": {"Player": "Carlos Alcaraz",
+                                "Prop Type": "Total Games", "Line": 10.5,
+                                "Direction": "Over", "Game Date": "2026-07-15"}},
+        # aces, mirror not backfilled -> stays Pending (skipped)
+        {"id": "p1", "fields": {"Player": "Carlos Alcaraz", "Prop Type": "Aces",
+                                "Line": 6.5, "Direction": "Over",
+                                "Game Date": "2026-07-15"}},
+    ]
+    client = FakeClient(rows)
+    summary = grade_pending(client, tennis_fetch_actual, sport="Tennis")
+    assert summary == {"graded": 2, "skipped": 1}
+    assert client.graded["v1"] == ("Void", None)
+    assert client.graded["w1"] == ("Win", 13.0)
+    assert "p1" not in client.graded
