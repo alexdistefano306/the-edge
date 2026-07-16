@@ -1,114 +1,142 @@
 import "server-only";
+// Backend swap (2026-07-16, M3 of the Airtable -> Supabase pick-store migration —
+// docs/superpowers/specs/2026-07-14-the-edge-pickstore-supabase-migration-design.md).
+// This file used to speak Airtable's REST API directly. It now reads/writes the same
+// data from Supabase-hosted Postgres via PostgREST (plain `fetch`, no @supabase/supabase-js —
+// the dashboard has zero HTTP-client deps today, and PostgREST's filter query strings cover
+// everything this file needs, so the SDK would only add bundle weight for no behavior gain).
+// Filename kept as `airtableServer.ts` (not renamed to e.g. pickStore.ts): 16 files import
+// from this path, so a rename would be pure churn for no benefit — minimal-diff wins.
+// Every exported function keeps its old name, signature, and SkillPick[]/Slip[] return shape;
+// `fieldsToPick`/`fieldsToSlip` now translate flat snake_case Postgres rows (not Airtable's
+// {id, fields} envelope) into those same shapes. The "never break the page" degrade contract
+// is unchanged: on any failure these functions throw, and every API route under app/api/
+// already catches that and degrades to empty data + an `error` string.
 import type { Slip, SlipResult, Leg, FeedTag } from "./betTypes";
 
-type Fields = Record<string, unknown>;
-interface Rec { id: string; fields: Fields; }
-interface Env { AIRTABLE_API_KEY: string; AIRTABLE_BASE_ID: string; AIRTABLE_BETS_TABLE_ID: string; }
-interface Opts { fetchImpl?: typeof fetch; env?: Env; }
+type Row = Record<string, unknown>;
+
+interface Env { SUPABASE_URL: string; SUPABASE_KEY: string; }
+interface Opts { fetchImpl?: typeof fetch; env?: Env; pageSize?: number; }
+
+const DEFAULT_PAGE_SIZE = 1000; // PostgREST's own default cap; loop past it so history never truncates.
 
 function cfg(env?: Env): Env {
   const e = env ?? {
-    AIRTABLE_API_KEY: process.env.AIRTABLE_API_KEY!,
-    AIRTABLE_BASE_ID: process.env.AIRTABLE_BASE_ID!,
-    AIRTABLE_BETS_TABLE_ID: process.env.AIRTABLE_BETS_TABLE_ID!,
+    SUPABASE_URL: process.env.SUPABASE_URL ?? "",
+    // Server-only file (see `import "server-only"` above) — this key never reaches the
+    // client bundle. Prefer the service-role key (bypasses RLS entirely, so no policies to
+    // author/maintain for a single-user app); fall back to an anon key if that's what's set.
+    SUPABASE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || "",
   };
-  if (!e.AIRTABLE_API_KEY || !e.AIRTABLE_BASE_ID || !e.AIRTABLE_BETS_TABLE_ID) {
-    throw new Error("airtable env not configured");
+  if (!e.SUPABASE_URL || !e.SUPABASE_KEY) {
+    throw new Error(
+      "supabase env not configured: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_ANON_KEY) in Vercel",
+    );
   }
   return e;
 }
-const baseUrl = (e: Env) => `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_BETS_TABLE_ID}`;
-const headers = (e: Env) => ({ Authorization: `Bearer ${e.AIRTABLE_API_KEY}`, "Content-Type": "application/json" });
 
-export function slipToFields(s: Slip): Fields {
-  return {
-    Date: s.date, Platform: s.platform, "Play Type": s.play_type, Size: s.size,
-    Legs: JSON.stringify(s.legs), Stake: s.stake, Multiplier: s.multiplier,
-    "Potential Payout": s.potential_payout, Result: s.result,
-    Hits: s.hits, "Actual P/L": s.actual_pl, "Settled By": s.settled_by,
-    Feed: s.feed,
-    Notes: s.notes ?? "",
-  };
-}
+const restUrl = (e: Env, table: string) => `${e.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/${table}`;
+const headers = (e: Env, extra?: Record<string, string>) => ({
+  apikey: e.SUPABASE_KEY,
+  Authorization: `Bearer ${e.SUPABASE_KEY}`,
+  "Content-Type": "application/json",
+  ...(extra ?? {}),
+});
 
-export function fieldsToSlip(rec: Rec): Slip {
-  const f = rec.fields;
-  const legs = typeof f.Legs === "string" && f.Legs ? (JSON.parse(f.Legs) as Leg[]) : [];
-  return {
-    id: rec.id,
-    date: String(f.Date ?? ""),
-    platform: f.Platform as Slip["platform"],
-    play_type: (f["Play Type"] as Slip["play_type"]) ?? "Power",
-    size: Number(f.Size ?? legs.length),
-    legs,
-    stake: Number(f.Stake ?? 0),
-    multiplier: Number(f.Multiplier ?? 0),
-    potential_payout: Number(f["Potential Payout"] ?? 0),
-    result: (f.Result as SlipResult) ?? "Pending",
-    hits: f.Hits === undefined || f.Hits === null ? null : Number(f.Hits),
-    actual_pl: Number(f["Actual P/L"] ?? 0),
-    settled_by: (f["Settled By"] as Slip["settled_by"]) ?? null,
-    feed: (f["Feed"] === "market-ev" || f["Feed"] === "live-ev") ? f["Feed"] as FeedTag : "reasoning",
-    notes: String(f.Notes ?? ""),
-  };
-}
-
-async function call(url: string, init: RequestInit, e: Env, fetchImpl: typeof fetch) {
-  const res = await fetchImpl(url, { ...init, headers: { ...headers(e), ...(init.headers ?? {}) } });
-  if (!res.ok) throw new Error(`airtable ${res.status}: ${JSON.stringify(await res.json().catch(() => ({})))}`);
+async function call(
+  url: string, init: RequestInit, e: Env, fetchImpl: typeof fetch, extraHeaders?: Record<string, string>,
+): Promise<unknown> {
+  const res = await fetchImpl(url, { ...init, headers: { ...headers(e, extraHeaders), ...(init.headers ?? {}) } });
+  if (!res.ok) throw new Error(`supabase ${res.status}: ${JSON.stringify(await res.json().catch(() => ({})))}`);
   return res.json();
+}
+
+/** Page through a PostgREST list endpoint with `limit`/`offset` so a table that outgrows
+ * the default page size never silently truncates (mirrors the old Airtable offset-cursor
+ * loop, just against Postgres's pagination model instead of Airtable's opaque cursor). */
+async function paginatedGet(baseUrl: string, e: Env, fetchImpl: typeof fetch, pageSize = DEFAULT_PAGE_SIZE): Promise<Row[]> {
+  const out: Row[] = [];
+  let offset = 0;
+  const sep = baseUrl.includes("?") ? "&" : "?";
+  for (;;) {
+    const url = `${baseUrl}${sep}limit=${pageSize}&offset=${offset}`;
+    const page = await call(url, { method: "GET" }, e, fetchImpl) as Row[];
+    out.push(...page);
+    if (page.length < pageSize) break;
+    offset += pageSize;
+  }
+  return out;
+}
+
+// --- Bets table ----------------------------------------------------------------
+
+export function slipToFields(s: Slip): Row {
+  return {
+    date: s.date, platform: s.platform, play_type: s.play_type, size: s.size,
+    legs: s.legs, stake: s.stake, multiplier: s.multiplier,
+    potential_payout: s.potential_payout, result: s.result,
+    hits: s.hits, actual_pl: s.actual_pl, settled_by: s.settled_by,
+    feed: s.feed, notes: s.notes ?? "",
+  };
+}
+
+export function fieldsToSlip(row: Row): Slip {
+  const legs = Array.isArray(row.legs) ? (row.legs as Leg[]) : [];
+  return {
+    id: row.id != null ? String(row.id) : undefined,
+    date: String(row.date ?? ""),
+    platform: row.platform as Slip["platform"],
+    play_type: (row.play_type as Slip["play_type"]) ?? "Power",
+    size: Number(row.size ?? legs.length),
+    legs,
+    stake: Number(row.stake ?? 0),
+    multiplier: Number(row.multiplier ?? 0),
+    potential_payout: Number(row.potential_payout ?? 0),
+    result: (row.result as SlipResult) ?? "Pending",
+    hits: row.hits === undefined || row.hits === null ? null : Number(row.hits),
+    actual_pl: Number(row.actual_pl ?? 0),
+    settled_by: (row.settled_by as Slip["settled_by"]) ?? null,
+    feed: (row.feed === "market-ev" || row.feed === "live-ev") ? row.feed as FeedTag : "reasoning",
+    notes: String(row.notes ?? ""),
+  };
 }
 
 export async function createBet(s: Slip, o: Opts = {}): Promise<Slip> {
   const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const rec = await call(baseUrl(e), { method: "POST", body: JSON.stringify({ fields: slipToFields(s), typecast: true }) }, e, fetchImpl);
-  return fieldsToSlip(rec as Rec);
+  const rows = await call(
+    restUrl(e, "bets"), { method: "POST", body: JSON.stringify(slipToFields(s)) },
+    e, fetchImpl, { Prefer: "return=representation" },
+  ) as Row[];
+  return fieldsToSlip(rows[0]);
 }
 
 export async function listBets(o: Opts = {}): Promise<Slip[]> {
   const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const out: Slip[] = [];
-  let offset: string | undefined;
-  do {
-    // Airtable caps pages at 100 records; follow the offset cursor so the ledger —
-    // and the lifetime ROI computed from it — never silently truncates.
-    const url = `${baseUrl(e)}?pageSize=100&sort%5B0%5D%5Bfield%5D=Date&sort%5B0%5D%5Bdirection%5D=desc`
-      + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
-    const data = await call(url, { method: "GET" }, e, fetchImpl) as { records?: Rec[]; offset?: string };
-    out.push(...(data.records ?? []).map(fieldsToSlip));
-    offset = data.offset;
-  } while (offset);
-  return out;
+  const rows = await paginatedGet(`${restUrl(e, "bets")}?select=*&order=date.desc`, e, fetchImpl, o.pageSize);
+  return rows.map(fieldsToSlip);
 }
 
 export async function updateBet(
   id: string, patch: Partial<Pick<Slip, "result" | "hits" | "actual_pl" | "settled_by" | "notes">>, o: Opts = {},
 ): Promise<Slip> {
   const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const fields: Fields = {};
-  if (patch.result !== undefined) fields["Result"] = patch.result;
-  if (patch.hits !== undefined) fields["Hits"] = patch.hits;
-  if (patch.actual_pl !== undefined) fields["Actual P/L"] = patch.actual_pl;
-  if (patch.settled_by !== undefined) fields["Settled By"] = patch.settled_by;
-  if (patch.notes !== undefined) fields["Notes"] = patch.notes;
-  const rec = await call(`${baseUrl(e)}/${id}`, { method: "PATCH", body: JSON.stringify({ fields, typecast: true }) }, e, fetchImpl);
-  return fieldsToSlip(rec as Rec);
+  const fields: Row = {};
+  if (patch.result !== undefined) fields.result = patch.result;
+  if (patch.hits !== undefined) fields.hits = patch.hits;
+  if (patch.actual_pl !== undefined) fields.actual_pl = patch.actual_pl;
+  if (patch.settled_by !== undefined) fields.settled_by = patch.settled_by;
+  if (patch.notes !== undefined) fields.notes = patch.notes;
+  const url = `${restUrl(e, "bets")}?id=eq.${encodeURIComponent(id)}`;
+  const rows = await call(
+    url, { method: "PATCH", body: JSON.stringify(fields) }, e, fetchImpl, { Prefer: "return=representation" },
+  ) as Row[];
+  if (!rows.length) throw new Error(`supabase: bet ${id} not found`);
+  return fieldsToSlip(rows[0]);
 }
 
-// --- Picks table (read-only, for the Slip Builder) ---------------------------
-const PICKS_TABLE_DEFAULT = "tblOW46BXyD7XyNlF";
-
-interface PicksEnv { AIRTABLE_API_KEY: string; AIRTABLE_BASE_ID: string; AIRTABLE_PICKS_TABLE_ID: string; }
-
-function cfgPicks(env?: PicksEnv): PicksEnv {
-  const e = env ?? {
-    AIRTABLE_API_KEY: process.env.AIRTABLE_API_KEY!,
-    AIRTABLE_BASE_ID: process.env.AIRTABLE_BASE_ID!,
-    AIRTABLE_PICKS_TABLE_ID: process.env.AIRTABLE_PICKS_TABLE_ID || PICKS_TABLE_DEFAULT,
-  };
-  if (!e.AIRTABLE_API_KEY || !e.AIRTABLE_BASE_ID) throw new Error("airtable env not configured");
-  return e;
-}
+// --- Picks table (read-only, for the Slip Builder / Eval / CLV tabs) -----------
 
 export interface SkillPick {
   player: string; prop_type: string; line: number; direction: "over" | "under";
@@ -131,109 +159,68 @@ export function normDir(s: string): "over" | "under" {
 
 const numOrNull = (v: unknown): number | null => (v === undefined || v === null ? null : Number(v));
 
-export function fieldsToPick(rec: { fields: Record<string, unknown> }): SkillPick {
-  const f = rec.fields;
-  const conf = f["Confidence %"];
+/** Maps a flat `picks` row (snake_case Postgres columns, spec section 4) to SkillPick.
+ * Column names already match SkillPick's field names 1:1 except `confidence_pct` -> `confidence`. */
+export function fieldsToPick(row: Row): SkillPick {
+  const conf = row["confidence_pct"];
   return {
-    player: String(f["Player"] ?? ""),
-    prop_type: String(f["Prop Type"] ?? ""),
-    line: Number(f["Line"] ?? 0),
-    direction: normDir(String(f["Direction"] ?? "over")),
+    player: String(row["player"] ?? ""),
+    prop_type: String(row["prop_type"] ?? ""),
+    line: Number(row["line"] ?? 0),
+    direction: normDir(String(row["direction"] ?? "over")),
     confidence: conf === undefined || conf === null ? null : Number(conf),
-    team: f["Team"] != null ? String(f["Team"]) : null,
-    opponent: f["Opponent"] != null ? String(f["Opponent"]) : null,
-    game_date: String(f["Game Date"] ?? ""),
-    result: String(f["Result"] ?? "Pending"),
-    bet_status: f["Bet Status"] != null ? String(f["Bet Status"]) : null,
-    closing_line: f["Closing Line"] === undefined || f["Closing Line"] === null ? null : Number(f["Closing Line"]),
-    clv: f["CLV"] === undefined || f["CLV"] === null ? null : Number(f["CLV"]),
-    edge_type: f["Edge Type"] != null ? String(f["Edge Type"]) : null,
-    key_factors: Array.isArray(f["Key Factors"]) ? (f["Key Factors"] as unknown[]).map(String) : [],
-    blind_projection: numOrNull(f["Blind Projection"]),
-    model_p_over: numOrNull(f["Model P(over)"]),
-    baseline_lean: f["Baseline Lean"] != null ? String(f["Baseline Lean"]) : null,
-    actual_value: numOrNull(f["Actual Value"]),
-    model_version: f["Model Version"] != null ? String(f["Model Version"]) : null,
+    team: row["team"] != null ? String(row["team"]) : null,
+    opponent: row["opponent"] != null ? String(row["opponent"]) : null,
+    game_date: String(row["game_date"] ?? ""),
+    result: String(row["result"] ?? "Pending"),
+    bet_status: row["bet_status"] != null ? String(row["bet_status"]) : null,
+    closing_line: numOrNull(row["closing_line"]),
+    clv: numOrNull(row["clv"]),
+    edge_type: row["edge_type"] != null ? String(row["edge_type"]) : null,
+    key_factors: Array.isArray(row["key_factors"]) ? (row["key_factors"] as unknown[]).map(String) : [],
+    blind_projection: numOrNull(row["blind_projection"]),
+    model_p_over: numOrNull(row["model_p_over"]),
+    baseline_lean: row["baseline_lean"] != null ? String(row["baseline_lean"]) : null,
+    actual_value: numOrNull(row["actual_value"]),
+    model_version: row["model_version"] != null ? String(row["model_version"]) : null,
   };
 }
 
-export async function listTodaysPicks(
-  today: string, o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
-): Promise<SkillPick[]> {
-  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const out: SkillPick[] = [];
-  let offset: string | undefined;
-  const formula = encodeURIComponent(`{Game Date}='${today}'`);
-  do {
-    const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
-      + `?pageSize=100&filterByFormula=${formula}`
-      + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
-    const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
-    if (!res.ok) throw new Error(`airtable ${res.status}`);
-    const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
-    out.push(...(data.records ?? []).map(fieldsToPick));
-    offset = data.offset;
-  } while (offset);
-  return out.filter((p) => p.game_date === today);   // belt-and-braces
+export async function listTodaysPicks(today: string, o: Opts = {}): Promise<SkillPick[]> {
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const url = `${restUrl(e, "picks")}?select=*&game_date=eq.${encodeURIComponent(today)}`;
+  const rows = await paginatedGet(url, e, fetchImpl, o.pageSize);
+  return rows.map(fieldsToPick).filter((p) => p.game_date === today); // belt-and-braces
 }
 
 /** Picks for an explicit set of ET game dates (the CLV tab's window). Server-side
- * OR-of-dates filter + offset pagination — mirrors listTodaysPicks. */
-export async function listPicksForDates(
-  dates: string[], o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
-): Promise<SkillPick[]> {
-  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const out: SkillPick[] = [];
-  let offset: string | undefined;
-  const formula = encodeURIComponent(`OR(${dates.map((d) => `{Game Date}='${d}'`).join(",")})`);
-  do {
-    const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
-      + `?pageSize=100&filterByFormula=${formula}`
-      + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
-    const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
-    if (!res.ok) throw new Error(`airtable ${res.status}`);
-    const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
-    out.push(...(data.records ?? []).map(fieldsToPick));
-    offset = data.offset;
-  } while (offset);
-  return out;
+ * `in.(...)` filter + limit/offset pagination — mirrors listTodaysPicks. */
+export async function listPicksForDates(dates: string[], o: Opts = {}): Promise<SkillPick[]> {
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const inList = dates.map((d) => encodeURIComponent(d)).join(",");
+  const url = `${restUrl(e, "picks")}?select=*&game_date=in.(${inList})`;
+  const rows = await paginatedGet(url, e, fetchImpl, o.pageSize);
+  return rows.map(fieldsToPick);
 }
 
-/** Every pick in the table (offset pagination, no filter). The Eval tab needs lifetime
- * history and the table is small (~15 picks/night), so a windowed formula isn't worth
- * its complexity. */
-export async function listAllPicks(
-  o: { fetchImpl?: typeof fetch; env?: PicksEnv } = {},
-): Promise<SkillPick[]> {
-  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const out: SkillPick[] = [];
-  let offset: string | undefined;
-  do {
-    const url = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`
-      + `?pageSize=100` + (offset ? `&offset=${encodeURIComponent(offset)}` : "");
-    const res = await fetchImpl(url, { method: "GET", headers: { Authorization: `Bearer ${e.AIRTABLE_API_KEY}` } });
-    if (!res.ok) throw new Error(`airtable ${res.status}`);
-    const data = await res.json() as { records?: { fields: Record<string, unknown> }[]; offset?: string };
-    out.push(...(data.records ?? []).map(fieldsToPick));
-    offset = data.offset;
-  } while (offset);
-  return out;
+/** Every pick in the table (no filter). The Eval tab needs lifetime history and the
+ * table is small (~15 picks/night), so a windowed filter isn't worth its complexity. */
+export async function listAllPicks(o: Opts = {}): Promise<SkillPick[]> {
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
+  const url = `${restUrl(e, "picks")}?select=*&order=game_date.desc`;
+  const rows = await paginatedGet(url, e, fetchImpl, o.pageSize);
+  return rows.map(fieldsToPick);
 }
 
 // --- Freshness anchors for the status bar's robot dots ------------------------
-const BETS_TABLE_DEFAULT = "tblNWQpLulcDeT0d6";
 
 async function newestField(
-  url: string, apiKey: string, formula: string, sortField: string, field: string,
-  fetchImpl: typeof fetch,
+  e: Env, table: string, filter: string, orderCol: string, field: string, fetchImpl: typeof fetch,
 ): Promise<string | null> {
   try {
-    const full = `${url}?pageSize=1&filterByFormula=${encodeURIComponent(formula)}`
-      + `&sort%5B0%5D%5Bfield%5D=${encodeURIComponent(sortField)}&sort%5B0%5D%5Bdirection%5D=desc`;
-    const res = await fetchImpl(full, { headers: { Authorization: `Bearer ${apiKey}` } });
-    if (!res.ok) return null;
-    const data = await res.json() as { records?: { fields: Record<string, unknown> }[] };
-    const v = data.records?.[0]?.fields?.[field];
+    const url = `${restUrl(e, table)}?select=${encodeURIComponent(field)}&${filter}&order=${orderCol}.desc&limit=1`;
+    const rows = await call(url, { method: "GET" }, e, fetchImpl) as Row[];
+    const v = rows[0]?.[field];
     return v == null ? null : String(v);
   } catch {
     return null;
@@ -241,19 +228,15 @@ async function newestField(
 }
 
 /** Freshness anchors for the status bar's nightly-robot dots. Each is one
- * pageSize=1 query; every failure degrades to null ("unknown"), never throws. */
+ * limit=1 query; every failure degrades to null ("unknown"), never throws. */
 export async function healthTimestamps(
-  o: { fetchImpl?: typeof fetch; env?: PicksEnv & { AIRTABLE_BETS_TABLE_ID?: string } } = {},
+  o: Opts = {},
 ): Promise<{ clvAt: string | null; gradedAt: string | null; settledAt: string | null }> {
-  const e = cfgPicks(o.env); const fetchImpl = o.fetchImpl ?? fetch;
-  const picksUrl = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${e.AIRTABLE_PICKS_TABLE_ID}`;
-  const betsTable = (o.env as Record<string, string> | undefined)?.AIRTABLE_BETS_TABLE_ID
-    ?? process.env.AIRTABLE_BETS_TABLE_ID ?? BETS_TABLE_DEFAULT;
-  const betsUrl = `https://api.airtable.com/v0/${e.AIRTABLE_BASE_ID}/${betsTable}`;
+  const e = cfg(o.env); const fetchImpl = o.fetchImpl ?? fetch;
   const [clvAt, gradedAt, settledAt] = await Promise.all([
-    newestField(picksUrl, e.AIRTABLE_API_KEY, "NOT({Closing Captured At}='')", "Closing Captured At", "Closing Captured At", fetchImpl),
-    newestField(picksUrl, e.AIRTABLE_API_KEY, "NOT({Result}='Pending')", "Game Date", "Game Date", fetchImpl),
-    newestField(betsUrl, e.AIRTABLE_API_KEY, "NOT({Result}='Pending')", "Date", "Date", fetchImpl),
+    newestField(e, "picks", "closing_captured_at=not.is.null", "closing_captured_at", "closing_captured_at", fetchImpl),
+    newestField(e, "picks", "result=neq.Pending", "game_date", "game_date", fetchImpl),
+    newestField(e, "bets", "result=neq.Pending", "date", "date", fetchImpl),
   ]);
   return { clvAt, gradedAt, settledAt };
 }
