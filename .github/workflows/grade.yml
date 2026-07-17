@@ -1,7 +1,7 @@
 name: grade
 
 # Grade pending PICKS (not slips — settle.yml does those) from MLB box scores:
-# fills Result (Win/Loss/Push) + Actual Value on each Airtable pick row. This is the
+# fills Result (Win/Loss/Push) + Actual Value on each Supabase pick row. This is the
 # learning loop's unblock: calibration, the Eval tab, and the review ritual all read
 # decided picks, and until this workflow existed grading was manual and never ran.
 # A pick whose box score isn't posted yet stays Pending and is retried next run.
@@ -36,5 +36,6 @@ jobs:
 
       - name: Grade pending picks
         env:
-          AIRTABLE_API_KEY: ${{ secrets.AIRTABLE_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
         run: python -m edge.grade_run_cli

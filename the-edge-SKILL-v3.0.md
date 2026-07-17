@@ -1,10 +1,10 @@
 ---
 name: The Edge
-version: "3.7.0"
+version: "3.8.0"
 description: >
   AI-first sports reasoning system for NBA, NHL, MLB, WNBA, LoL, CS2, and Tennis player
   props. Reasons BLIND over a line-withheld focus list exported from the dashboard, reveals
-  the book line only at the verdict, and logs every pick (with Bet Status) to Airtable.
+  the book line only at the verdict, and logs every pick (with Bet Status) to Supabase.
   Built on the foundation of Prop Edge Model v3.2.
 author: Alex
 sports:
@@ -26,12 +26,12 @@ tags:
   - NHL
   - MLB
   - sharp betting
-last_updated: July 2026 (v3.7 — Tennis multi-sport reasoning layer + projection model)
+last_updated: July 2026 (v3.8 — pick log moved from Airtable to Supabase)
 predecessor: The Edge v2.1
 ---
 
 # THE EDGE
-## AI Sports Reasoning System | v3.7
+## AI Sports Reasoning System | v3.8
 ### Reasoning-first, blind over the dashboard focus list; line revealed at the verdict
 
 ---
@@ -887,7 +887,7 @@ Process:
 3. Pass each prop through Steps 1–5 **blind** (no book line).
 4. **Line Reveal** (see the LINE REVEAL section between Step 5 and Step 6): obtain the book line for each prop, then run Step 6.
 5. Output pick cards and the summary table.
-6. Log every pick to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below), including **Bet Status** and **Model Version = v3.7**, the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection), and the three v3.3 decision fields (Reveal Delta, Model Agreement, Data Gaps Hit) — see the logging contract; ALL SEVEN ARE REQUIRED ON EVERY PICK, including NO BETs.
+6. Log every pick to Supabase using the Supabase MCP (see PICK LOG (SUPABASE) section below), including **Bet Status** and **Model Version = v3.8**, the four v3.1 provenance fields (Edge Type, Key Factors, Reasoning, Blind Projection), and the three v3.3 decision fields (Reveal Delta, Model Agreement, Data Gaps Hit) — see the logging contract; ALL SEVEN ARE REQUIRED ON EVERY PICK, including NO BETs.
 
 ### Workflow 2: Full-Slate Scan
 
@@ -901,7 +901,7 @@ Process:
 5. Pull available prop lines for those players from major sportsbooks
 6. Run the full reasoning chain on each identified opportunity
 7. Output pick cards, summary table, and log to tracker
-8. Log all picks to Airtable using the Airtable MCP (see AIRTABLE PICK LOG section below)
+8. Log all picks to Supabase using the Supabase MCP (see PICK LOG (SUPABASE) section below)
 
 Priority order for slate scanning:
 - Structural plays (teammate absences with confirmed usage redistribution) — always analyze
@@ -921,7 +921,7 @@ Process:
 5. Write grades back to tracker using `EdgeTracker.grade_picks()`
 6. Recalculate the tracker spreadsheet
 7. Show updated dashboard summary using `EdgeTracker.get_dashboard_summary()`
-8. Update Airtable: search the Picks table for matching records (by Player + Game Date) and set Result and Actual Value fields
+8. Update Supabase: find the matching `picks` rows (by `player` + `game_date`) and set the `result` and `actual_value` columns (see PICK LOG (SUPABASE) → Grading a Pick). Note: grading is normally automated by the `grade.yml` cron; this manual path is a fallback.
 9. If graded pick count hits a milestone (50, 100, 200), trigger calibration review
 
 ### Workflow 4: Calibration Review
@@ -938,89 +938,83 @@ Process:
 ---
 
 
-## AIRTABLE PICK LOG
+## PICK LOG (SUPABASE)
 
-Every pick — BET or NO BET — must be logged to Airtable immediately after the pick card is output. This is the live, queryable database that powers calibration analysis and will eventually feed the subscription product.
+Every pick — BET or NO BET — must be logged to Supabase immediately after the pick card is output. This is the live, queryable database that powers calibration analysis and will eventually feed the subscription product. (Storage moved off Airtable in v3.8 — same fields, same required-per-pick contract; only the backend and the write path changed.)
 
 ### Connection Details
 
-- **Base:** Prediction Model Performance Log (`appZnLemex9T5mqfj`)
-- **Table:** Picks (`tblOW46BXyD7XyNlF`)
-- **MCP:** Airtable (connected via Cowork)
+- **Project:** the Supabase project holding the pick log (Postgres).
+- **Table:** `picks`
+- **MCP:** Supabase (connected via Claude Desktop). Writes go through the MCP's SQL tool (`execute_sql`) as INSERT/UPDATE statements against the `picks` table.
 
-### Field ID Reference
+### Column Reference (write by NAME — Postgres has no field IDs)
 
-| Field Name | Field ID | Type | Notes |
-|---|---|---|---|
-| Player | `fldHchtvj4FDkErD2` | singleLineText | Primary field |
-| Sport | `fldu9skSUk7z6OtAH` | singleSelect | NBA / NHL / MLB / WNBA / LoL / CS2 / Tennis |
-| Prop Type | `fldOBcDxjkhbRaod6` | singleSelect | **Log VERBATIM from the export** (`Strikeouts` / `Hits` / `Total Bases`) — the dashboard Builder joins on this exact string; no synonyms, plurals, or abbreviations. |
-| Line | `fldi56bycDj3QGyO2` | number | The revealed prop number (e.g. 27.5) |
-| Direction | `fld764kbJydLoYv0f` | singleSelect | Over / Under |
-| Result | `fldUVB8Eb7CfkeSao` | singleSelect | Pending / Win / Loss / Push |
-| Pick Date | `fldDWRXIg1t75isgA` | date | Date pick was made |
-| Game Date | `fldvhiXqnfS3sHWbl` | date | Date of the game (ET), ISO `YYYY-MM-DD`. The Builder reads "today's" picks by ET date — required and accurate. |
-| Team | `fldqiC6iiyhqZE5YQ` | singleLineText | Player's team |
-| Opponent | `fldyyOuHAxD30Xc7n` | singleLineText | Opposing team |
-| Confidence % | `fldECChuCo02XyhWG` | number | 0–100 integer |
-| Bet Status | `fldJvnz0IxZw4fE7a` | singleSelect | **STRONG BET / BET / NO BET** — required; drives whether the Builder offers the leg for a slip. |
-| Edge Score | `fldFJLbMxCeET5hBe` | number | Composite edge score (2 decimal) |
-| Odds | `fld8X5F7O5Rqjppdj` | number | American odds (e.g. -110) |
-| Model Version | `fldiXCAABsQBeLe0J` | singleLineText | Always "v3.7" from this version forward |
-| Actual Value | `fld4zIzp9NKBzmglV` | number | Filled in when grading |
-| Notes | `fldRdTIPCn18KxXzU` | multilineText | Primary reason + key factors (1-2 sentences) |
-| Edge Type | (by name) | singleSelect | REQUIRED. The primary edge bucket from Step 5: Structural / Situational / Statistical / Market / Other. |
-| Key Factors | (by name) | multipleSelects | REQUIRED. 2–4 tags, ONLY from this fixed vocabulary (never invent new tags): `platoon`, `park`, `weather`, `opp-pitcher`, `opp-lineup-k`, `recent-form`, `lineup-spot`, `rest-workload`, `bullpen`, `market-signal`, `injury-news`, `umpire`. |
-| Reasoning | (by name) | multilineText | REQUIRED. The pick's full reasoning card VERBATIM — projection logic, factors weighed, what was dismissed, risk flags. This is the post-mortem record; do not summarize. |
-| Blind Projection | (by name) | number | REQUIRED. Your frozen Step-1 numeric projection of the stat, recorded EXACTLY as it stood BEFORE the line reveal (e.g. 7.2). Never adjust it after seeing the line. |
-| Reveal Delta | `fldbMOKeepsbcluAk` | number | REQUIRED. Revealed line − your Blind Projection (signed; e.g. line 6.5 − projection 7.2 = −0.7). |
-| Model Agreement | `fldcIRj3sWsmNMomD` | singleSelect | REQUIRED. `agrees` / `disagrees` / `no_model` — the packet never ships a model lean; at Line Reveal, DERIVE the model's direction from the packet's `projection.mu` vs the revealed line (`mu` above the line ⇒ model leans Over; below ⇒ Under) and compare it to your final direction. `no_model` only when the packet carried no `mu` (non-projectable prop) or `mu` equals the line exactly. |
-| Data Gaps Hit | `fldv513crspmhZHJN` | singleLineText | REQUIRED. Comma-joined DATA GAP tags for this pick (empty string if none). |
-| Model P(over) | (by name) | number | NEVER write — backfilled nightly by the CLV job. |
-| Baseline Lean | (by name) | singleSelect | NEVER write — backfilled nightly by the CLV job. |
+Columns are the Postgres column names — reference them directly by name. There is no `fld…` field-ID indirection anymore.
+
+| Column | Type | Notes |
+|---|---|---|
+| `player` | text | The player (or team/entity) the prop is on. |
+| `sport` | text | NBA / NHL / MLB / WNBA / LoL / CS2 / Tennis |
+| `prop_type` | text | **Log VERBATIM from the export** (`Strikeouts` / `Hits` / `Total Bases`) — the dashboard Builder joins on this exact string; no synonyms, plurals, or abbreviations. |
+| `line` | numeric | The revealed prop number (e.g. 27.5) |
+| `direction` | text | Over / Under |
+| `result` | text | Pending / Win / Loss / Push / Void — set `Pending` on every new pick. |
+| `pick_date` | date | Date pick was made, ISO `YYYY-MM-DD` |
+| `game_date` | date | Date of the game (ET), ISO `YYYY-MM-DD`. The Builder reads "today's" picks by ET date — required and accurate. |
+| `team` | text | Player's team |
+| `opponent` | text | Opposing team |
+| `confidence_pct` | numeric | 0–100 integer |
+| `bet_status` | text | **STRONG BET / BET / NO BET** — required; drives whether the Builder offers the leg for a slip. |
+| `edge_score` | numeric | Composite edge score (2 decimal) |
+| `odds` | numeric | American odds (e.g. -110) |
+| `model_version` | text | Always "v3.8" from this version forward |
+| `actual_value` | numeric | Filled in when grading (normally by the `grade.yml` cron) |
+| `notes` | text | Primary reason + key factors (1-2 sentences) |
+| `edge_type` | text | REQUIRED. The primary edge bucket from Step 5: Structural / Situational / Statistical / Market / Other. |
+| `key_factors` | text[] | REQUIRED. 2–4 tags, ONLY from this fixed vocabulary (never invent new tags): `platoon`, `park`, `weather`, `opp-pitcher`, `opp-lineup-k`, `recent-form`, `lineup-spot`, `rest-workload`, `bullpen`, `market-signal`, `injury-news`, `umpire`. Additive per-sport tags: WNBA `teammate-out`/`minutes`/`blowout-spread`; LoL `kill-share`/`kill-environment`/`series-format`; CS2 `kpr-tilt`/`hs-role`/`bo-format`; Tennis `surface-speed`/`elo-anchor`/`retirement-risk`. Write as a Postgres array literal, e.g. `ARRAY['opp-pitcher','recent-form']`. |
+| `reasoning` | text | REQUIRED. The pick's full reasoning card VERBATIM — projection logic, factors weighed, what was dismissed, risk flags. This is the post-mortem record; do not summarize. |
+| `blind_projection` | numeric | REQUIRED. Your frozen Step-1 numeric projection of the stat, recorded EXACTLY as it stood BEFORE the line reveal (e.g. 7.2). Never adjust it after seeing the line. |
+| `reveal_delta` | numeric | REQUIRED. Revealed line − your Blind Projection (signed; e.g. line 6.5 − projection 7.2 = −0.7). |
+| `model_agreement` | text | REQUIRED. `agrees` / `disagrees` / `no_model` — the packet never ships a model lean; at Line Reveal, DERIVE the model's direction from the packet's `projection.mu` vs the revealed line (`mu` above the line ⇒ model leans Over; below ⇒ Under) and compare it to your final direction. `no_model` only when the packet carried no `mu` (non-projectable prop) or `mu` equals the line exactly. |
+| `data_gaps_hit` | text | REQUIRED. Comma-joined DATA GAP tags for this pick (empty string if none). |
+| `model_p_over` | numeric | NEVER write — backfilled nightly by the CLV job. |
+| `baseline_lean` | text | NEVER write — backfilled nightly by the CLV job. |
+
+The seven REQUIRED-on-every-pick fields (including NO BETs) are: `edge_type`, `key_factors`, `reasoning`, `blind_projection`, `reveal_delta`, `model_agreement`, `data_gaps_hit`.
 
 ### Logging a Pick (Workflows 1 & 2)
 
-After outputting the pick card, use the Airtable MCP `create_records_for_table` tool to create one record per pick. Set Result to "Pending" for all new picks.
+After outputting the pick card, use the Supabase MCP `execute_sql` tool to INSERT one row per pick into `picks`. Set `result` to `'Pending'` for all new picks. Do NOT set `id` (a uuid default is generated), and never write `model_p_over` / `baseline_lean` / `closing_line` / `clv` / `closing_captured_at` (the CLV job owns those).
 
 Example for Jayson Tatum Points 27.5 OVER, 68% confidence, BET, Structural edge, -110 odds:
+```sql
+INSERT INTO picks (
+  player, sport, prop_type, line, direction, result, pick_date, game_date,
+  team, opponent, confidence_pct, bet_status, edge_score, odds, model_version,
+  notes, edge_type, key_factors, reasoning, blind_projection, reveal_delta,
+  model_agreement, data_gaps_hit
+) VALUES (
+  'Jayson Tatum', 'NBA', 'Points', 27.5, 'Over', 'Pending', '2026-04-13', '2026-04-13',
+  'Boston Celtics', 'Miami Heat', 68, 'BET', 1.85, -110, 'v3.8',
+  'Butler out — Tatum absorbs heat-check role. Opponent ranks 27th in pts allowed to SFs L10.',
+  'Structural', ARRAY['opp-pitcher','recent-form'],
+  '<the full reasoning card for this pick, verbatim — all steps>', 29.1, -1.6,
+  'agrees', ''
+);
 ```
-baseId: appZnLemex9T5mqfj
-tableId: tblOW46BXyD7XyNlF
-records: [{
-  fields: {
-    fldHchtvj4FDkErD2: "Jayson Tatum",
-    fldu9skSUk7z6OtAH: "NBA",
-    fldOBcDxjkhbRaod6: "Points",
-    fldi56bycDj3QGyO2: 27.5,
-    fld764kbJydLoYv0f: "Over",
-    fldUVB8Eb7CfkeSao: "Pending",
-    fldDWRXIg1t75isgA: "2026-04-13",
-    fldvhiXqnfS3sHWbl: "2026-04-13",
-    fldqiC6iiyhqZE5YQ: "Boston Celtics",
-    fldyyOuHAxD30Xc7n: "Miami Heat",
-    fldECChuCo02XyhWG: 68,
-    fldJvnz0IxZw4fE7a: "BET",
-    fldFJLbMxCeET5hBe: 1.85,
-    fld8X5F7O5Rqjppdj: -110,
-    fldiXCAABsQBeLe0J: "v3.7",
-    fldRdTIPCn18KxXzU: "Butler out — Tatum absorbs heat-check role. Opponent ranks 27th in pts allowed to SFs L10.",
-    "Edge Type": "Structural",
-    "Key Factors": ["opp-pitcher", "recent-form"],
-    "Reasoning": "<the full reasoning card for this pick, verbatim — all steps>",
-    "Blind Projection": 29.1,
-    fldbMOKeepsbcluAk: -1.6,
-    fldcIRj3sWsmNMomD: "agrees",
-    fldv513crspmhZHJN: "",
-  }
-}]
-```
+
+Insert multiple picks in one statement with several `VALUES (...)` tuples, or one `execute_sql` call per pick.
 
 ### Grading a Pick (Workflow 3)
 
-When grading picks, use `search_records` to find the matching Airtable record(s) for the player + game date, then use `update_records_for_table` to set:
-- `fldUVB8Eb7CfkeSao` (Result): "Win", "Loss", or "Push"
-- `fld4zIzp9NKBzmglV` (Actual Value): the real stat the player recorded
+Grading is normally automated by the `grade.yml` cron. For the manual fallback, use the Supabase MCP `execute_sql` tool to UPDATE the matching row(s) by player + game date:
+```sql
+UPDATE picks
+SET result = 'Win', actual_value = 31
+WHERE player = 'Jayson Tatum' AND game_date = '2026-04-13' AND result = 'Pending';
+```
+Set `result` to `'Win'`, `'Loss'`, or `'Push'` and `actual_value` to the real stat the player recorded.
 
 ### Edge Score Calculation
 
@@ -1048,6 +1042,8 @@ Model versioning rule: Every time this document is updated, all picks from that 
 ---
 
 ## VERSION HISTORY
+
+v3.8 — Pick log moved from Airtable to Supabase (Airtable's free-plan API cap broke the write path). The `AIRTABLE PICK LOG` section becomes `PICK LOG (SUPABASE)`: picks are logged via the **Supabase MCP** (`execute_sql` INSERT into the `picks` table) using **by-name Postgres columns** — the entire `fld…` field-ID indirection and the Field-ID Reference table are gone (Postgres has no field ids). No change to WHAT is logged: the same seven REQUIRED-on-every-pick fields (`edge_type`, `key_factors`, `reasoning`, `blind_projection`, `reveal_delta`, `model_agreement`, `data_gaps_hit`), the same fixed Key-Factors vocabulary (MLB 12-tag core + the WNBA/LoL/CS2/Tennis additive tags), the verbatim-`prop_type` join rule, and the Bet Status contract all carry over unchanged. `key_factors` is now a Postgres `text[]` (write `ARRAY[...]`); `result` gains `Void`. Grading (Workflow 3) is normally handled by the `grade.yml` cron; the manual fallback is an `UPDATE picks SET result/actual_value`. Model Version = v3.8.
 
 v3.7 — Tennis: multi-sport reasoning layer + Tennis projection model integration. `sports:` gains Tennis. SPORT-SPECIFIC REASONING NOTES gains `### Tennis` mirroring the CS2/LoL template — the games/sets family (Total Games, Games Won, Total Sets, Sets Won) highest-confidence (`variance_class` "stable", same-day ESPN-linescore-graded, modeled off ONE once-per-match Monte Carlo simulation of the hierarchical point→game→set→match Markov process fed by a Barnett-Clarke serve/return combine, Efron-Morris shrinkage, and an offline-mirror Elo-anchor re-centering in logit space); the serve-stat family (Aces, Double Faults, Break Points Won) lower-confidence and structurally LAG-graded (no free same-day source — the Sackmann mirror backfills days later). Elo-anchor availability, best-of/format, surface, tour, and the sim's own match-win read stand in as situational factors, each keyed to a REAL packet field (`inputs.tour`/`surface`/`best_of`/`super_tiebreak_final`/`player_side`/`match_win_A`/`anchored`, `opponent_context.opponent`/`surface`/`tour`, `matchup.opponent`/`match_win_A` — `recent_form` and `splits` are both `None`, since the tennis packet carries no dedicated situational-context block at all, unlike WNBA/LoL). States the v1 limitations honestly: un-anchored matches are NOT priced at all rather than priced-with-a-caveat (GATE #7, both players need ≥10 rated mirror matches); ambiguous opponent resolution skips too (GATE #8, PrizePicks props carry no opponent field, doubles pairs filtered); ATP is calibrated first and WTA's surface adjustment is neutral (GATE #6); the serve-stat family lag-grades (GATE #2); Break Points Won is the Underdog return-games-won definition with PP's semantics unconfirmed (GATE #9); all priors are provisional pending the first mirror pull (GATE #5); and the shipped retirement rule is a line-aware Void matching Underdog's standard, while PrizePicks' own retirement rule is unconfirmed first-party (GATE #4). PRE-ANALYSIS Tier 3 and DATA SOURCES gain Tennis rows/entries (Sackmann mirror primary / ATP-WTA official stats fallback for player stats; no injury-report equivalent — self-source withdrawal/retirement news instead; no live moneyline anywhere in v1, since the Elo anchor is computed OFFLINE from the mirror). WHAT THE EDGE KNOWS gains seven Tennis cautions from the research Tier-3 pass (H2H refuted once Elo+surface are controlled for, ranking redundant vs Elo, no hand-coded indoor bonus, DF-leverage is a dispersion feature not a mean feature, aces is the most liquid tennis line, Total Games is bimodal, retirements run ~3–4% of matches). Field-ID Reference Sport row gains Tennis. Model Version = v3.7.
 
@@ -1079,5 +1075,5 @@ Initial release. Reasoning-first architecture replaces formula-based projection.
 
 ---
 
-*The Edge | v3.7 | July 2026*
-*v3.7 reasons blind, reveals the line at the verdict, and logs its full reasoning for the learning loop*
+*The Edge | v3.8 | July 2026*
+*v3.8 reasons blind, reveals the line at the verdict, and logs its full reasoning to Supabase for the learning loop*

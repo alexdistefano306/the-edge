@@ -132,3 +132,64 @@ is expected behavior, not a bug; the skill's `### LoL` reasoning notes lean on
 self-sourced matchup/favorite context to cover the gap until a series-price feed
 lands. No action needed here beyond knowing why an early LoL pick's model
 projection may look favorite-blind.
+
+---
+
+## v3.8 cutover — Airtable → Supabase pick store + re-upload
+
+Airtable is retired (its free-plan API cap broke the pick log). Skill v3.8 logs to
+**Supabase** instead. This cutover replaces the old per-sport "confirm the Airtable
+enums" step for good — the enums are now `CHECK` constraints created once by the SQL
+migration, so there is nothing to provision per sport anymore. Do these in order after
+this PR merges (I cannot do them — they need accounts/credentials).
+
+### 1. Create the Supabase project + run the schema migration
+
+1. Create a free Supabase project (already done if you triggered this build).
+2. Open the Supabase **SQL editor** and run the entire contents of
+   `migrations/0001_pickstore.sql` (or, with the project DB URL:
+   `psql "$SUPABASE_DB_URL" -f migrations/0001_pickstore.sql`). It creates the `picks`
+   and `bets` tables with their CHECK constraints and indexes. Re-running is safe
+   (`create table if not exists`).
+
+### 2. Set the credentials
+
+- **GitHub Actions secrets** (for the grade/settle/clv crons): `SUPABASE_URL` and
+  `SUPABASE_KEY` (use the **service-role** key — the crons write). These replace the
+  old `AIRTABLE_API_KEY` secret, which can be deleted.
+- **Vercel env** (for the dashboard, M3): `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+
+### 3. Swap the MCP in Claude Desktop
+
+Add the **Supabase MCP** to Claude Desktop (pointing at the new project) and remove the
+Airtable MCP. The skill's `PICK LOG (SUPABASE)` section drives its writes through the
+Supabase MCP's `execute_sql` tool.
+
+### 4. Rebuild and re-upload the skill bundle
+
+```
+python scripts/build_skill.py
+python scripts/build_skill.py --check
+```
+
+Then, in **Claude Desktop**: open the skill UI and drag the rebuilt `the-edge.skill`
+in to re-upload / replace the installed skill.
+
+### 5. Pre-flight: confirm the live skill is v3.8
+
+In Claude Desktop, run `/the-edge` and confirm the banner reads **v3.8**. If it still
+shows v3.7 or earlier, the upload didn't take — repeat step 4 and re-check.
+
+### 6. (Optional) Import Airtable history
+
+If you want the old rows, export the Airtable Picks/Bets tables from the Airtable **UI**
+as CSV (no API needed — sidesteps the cap), then import each:
+
+```
+python scripts/import_airtable_csv.py --table picks --csv picks_export.csv --dry-run
+python scripts/import_airtable_csv.py --table picks --csv picks_export.csv
+python scripts/import_airtable_csv.py --table bets  --csv bets_export.csv
+```
+
+The `--dry-run` prints what would be inserted without writing. If you don't care about
+history, skip this — the store starts fresh.
