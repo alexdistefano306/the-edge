@@ -66,10 +66,21 @@ build_board(props, enrich, top_n=15, max_workers=1, budget_s=None, on_skip=None)
 - **`max_workers=1` (default)** preserves the *exact* current sequential code
   path. The golden test — which calls `build_board(props, _enrich, top_n=TOP_N)`
   — is byte-identical by construction.
-- **`max_workers > 1`** dispatches `enrich(prop)` through a
-  `concurrent.futures.ThreadPoolExecutor`. Threads are correct here because every
+- **`max_workers > 1`** dispatches `enrich(prop)` across a pool of **daemon**
+  worker threads draining an index queue. Threads are correct here because every
   per-prop cost is either network I/O (MLB/WNBA/esports bulk) or a
   `requests`-backed fetch, all of which release the GIL.
+  - **Why daemon threads, not `ThreadPoolExecutor`** (refined during verification):
+    the budget must be a *hard* wall-clock wall. `ThreadPoolExecutor` +
+    `as_completed` only checks the deadline *after each future returns*, so a
+    single enrich wedged in a slow/hung bulk fetch (the esports bo3.gg/Leaguepedia
+    case) blocks the loop indefinitely — and the executor's atexit join would hang
+    the whole `python -m edge.scan` process past the 20-min timeout, so the Node
+    publish step never runs. Instead the main thread waits at most `budget_s` on a
+    completion semaphore, then freezes results (a lock guards the write/freeze
+    boundary); any still-running fetch is abandoned and reaped at interpreter exit
+    because the workers are daemons. This is what guarantees the process exits and
+    `board.json` publishes.
 - **Order preservation (the byte-identical guarantee):** enrich results are
   collected into a list indexed by the prop's *original position*, never
   completion order. The existing `scored`/`skipped` assembly and

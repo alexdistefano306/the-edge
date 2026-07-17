@@ -12,6 +12,7 @@ Requires live network. Behind a TLS proxy? Set REQUESTS_CA_BUNDLE (see README).
 import json
 import os
 import sys
+import threading
 import zlib
 from collections import Counter
 from datetime import datetime, timedelta, timezone
@@ -55,6 +56,76 @@ def _current_season():
 
 
 SEASON = _current_season()
+
+# Feed-1 board is enriched concurrently (build_board thread-pools the per-prop
+# fetches). Every per-prop cost is network I/O, so threads overlap cleanly; the
+# cap stays modest so we don't hammer statsapi/ESPN. Override with EDGE_SCAN_WORKERS.
+SCAN_MAX_WORKERS = int(os.environ.get("EDGE_SCAN_WORKERS")
+                       or min(16, (os.cpu_count() or 4)))
+# Global wall-clock budget for the whole scan (seconds). The real guard against
+# the cloud workflow's 20-min timeout — leaves ~6 min headroom for checkout / pip /
+# node / blob-publish. Each league gets whatever time is left before this deadline,
+# so one slow/flaky source (esports via bo3.gg/Leaguepedia) can't sink the board.
+SCAN_BUDGET_S = float(os.environ.get("EDGE_SCAN_BUDGET_S") or 840)
+
+
+class _SingleFlight:
+    """Thread-safe memoize for per-entity fetches shared across concurrently
+    enriched props. Same key -> the fetch runs ONCE and every caller gets that
+    result; different keys -> their fetches run concurrently (the fetch runs
+    OUTSIDE the lock, so independent lookups never serialize). Fail-soft: if the
+    fetch raises, `default` is cached and returned (mirrors the enrichers' existing
+    try/except-to-neutral contract). Under the sequential path (max_workers=1) a
+    single thread never contends, so behavior is identical to the old dict cache."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._cache = {}
+        self._events = {}
+
+    def get(self, key, fetch, default=None):
+        with self._lock:
+            if key in self._cache:
+                return self._cache[key]
+            ev = self._events.get(key)
+            owner = ev is None
+            if owner:
+                ev = self._events[key] = threading.Event()
+        if not owner:
+            ev.wait()
+            with self._lock:
+                return self._cache.get(key, default)
+        try:
+            val = fetch()
+        except Exception:
+            val = default
+        with self._lock:
+            self._cache[key] = val
+        ev.set()
+        return val
+
+
+def _memoize_once(fetch):
+    """Return a zero-arg callable that runs `fetch` at most once (first call),
+    caches its result, and returns it to every caller — concurrent callers block
+    until the first completes. For a run's one-time bulk loads (schedule, injury
+    report, historical match pulls) so a thread pool can't double-fetch a slow
+    source or read a half-populated dict. `fetch` owns its own fail-soft/logging;
+    it runs under the lock (a single bulk load, not a per-entity fan-out)."""
+    state = {"done": False, "val": None}
+    lock = threading.Lock()
+
+    def get():
+        if not state["done"]:
+            with lock:
+                if not state["done"]:
+                    state["val"] = fetch()
+                    state["done"] = True
+        return state["val"]
+
+    return get
+
+
 DEFAULT_EXPECTED_IP = 5.5
 # Canonical props we can numerically project today (others are sourced + gradeable
 # but not auto-ranked until a projector exists for them).
@@ -101,19 +172,27 @@ def make_enricher(season=SEASON, cal_weights=None):
     Opponent/weather lookups are cached and fail soft — a miss leaves the matchup
     factor neutral (1.0) and records a data gap rather than breaking the run.
     `cal_weights` (learned calibration, or None) attaches cal_p to each projection."""
-    id_cache, team_id_cache, team_hit_cache, baa_cache, weather_cache = {}, {}, {}, {}, {}
-    platoon_cache, hand_cache, lineup_cache, sides_cache, relief_cache = {}, {}, {}, {}, {}
-    sched = {"loaded": False, "by_team": {}}
+    # Per-entity fetch caches (thread-safe single-flight so concurrently enriched
+    # props share one fetch per unique player/team/game, while distinct entities
+    # fetch in parallel). team_ids is shared by _team_k_obp and _relief.
+    ids = _SingleFlight()          # (player, team)  -> player id or None
+    team_ids = _SingleFlight()     # team_key        -> team id or None
+    team_hits = _SingleFlight()    # team_key        -> team hitting dict
+    baas = _SingleFlight()         # pid             -> season BAA or None
+    weathers = _SingleFlight()     # game_pk         -> weather dict
+    platoons = _SingleFlight()     # (pid, group)    -> platoon splits dict
+    hands = _SingleFlight()        # pid             -> hand dict
+    lineups = _SingleFlight()      # game_pk         -> lineup slots dict
+    sides = _SingleFlight()        # game_pk         -> lineup sides dict
+    reliefs = _SingleFlight()      # team_key        -> relief dict
 
-    def _load_schedule():
-        if sched["loaded"]:
-            return
-        sched["loaded"] = True
+    def _build_schedule():
         try:
             from zoneinfo import ZoneInfo
             date_str = datetime.now(ZoneInfo("America/New_York")).strftime("%Y-%m-%d")
         except Exception:
             date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        by_team = {}
         try:
             for g in fetch_schedule(date_str):
                 for team, opp, own_pitcher, opp_pitcher in (
@@ -121,107 +200,64 @@ def make_enricher(season=SEASON, cal_weights=None):
                     (g.get("away_team"), g.get("home_team"), g.get("away_pitcher"), g.get("home_pitcher")),
                 ):
                     if team:
-                        sched["by_team"][team.lower()] = {
+                        by_team[team.lower()] = {
                             "game_pk": g.get("game_pk"), "venue": g.get("venue"), "opponent": opp,
                             "own_pitcher": own_pitcher or {}, "opp_pitcher": opp_pitcher or {},
                         }
         except Exception as e:
             print(f"  schedule fetch failed: {type(e).__name__} — opponent/weather skipped this run")
+        return by_team
+
+    _schedule = _memoize_once(_build_schedule)   # by_team dict, loaded once per run
+
+    def _team_id(team_name):
+        return team_ids.get(team_name.lower(),
+                            lambda: fetch_team_id(team_name), default=None)
 
     def _team_k_obp(team_name):
         if not team_name:
             return {}
-        key = team_name.lower()
-        if key not in team_hit_cache:
-            team_hit_cache[key] = {}
-            try:
-                if key not in team_id_cache:
-                    team_id_cache[key] = fetch_team_id(team_name)
-                if team_id_cache[key]:
-                    team_hit_cache[key] = fetch_team_hitting(team_id_cache[key], season)
-            except Exception:
-                pass
-        return team_hit_cache[key]
+        def _fetch():
+            tid = _team_id(team_name)
+            return fetch_team_hitting(tid, season) if tid else {}
+        return team_hits.get(team_name.lower(), _fetch, default={})
 
     def _starter_baa(pid):
         if not pid:
             return None
-        if pid not in baa_cache:
-            baa_cache[pid] = None
-            try:
-                baa_cache[pid] = fetch_pitcher_season_baa(pid, season)
-            except Exception:
-                pass
-        return baa_cache[pid]
+        return baas.get(pid, lambda: fetch_pitcher_season_baa(pid, season), default=None)
 
     def _weather(game_pk):
         if not game_pk:
             return {}
-        if game_pk not in weather_cache:
-            weather_cache[game_pk] = {}
-            try:
-                weather_cache[game_pk] = fetch_game_weather(game_pk)
-            except Exception:
-                pass
-        return weather_cache[game_pk]
+        return weathers.get(game_pk, lambda: fetch_game_weather(game_pk), default={})
 
     def _platoon(pid, group):
-        key = (pid, group)
-        if key not in platoon_cache:
-            platoon_cache[key] = {}
-            try:
-                platoon_cache[key] = fetch_platoon_splits(pid, season, group=group)
-            except Exception:
-                pass
-        return platoon_cache[key]
+        return platoons.get((pid, group),
+                            lambda: fetch_platoon_splits(pid, season, group=group), default={})
 
     def _hand(pid):
         if not pid:
             return {}
-        if pid not in hand_cache:
-            hand_cache[pid] = {}
-            try:
-                hand_cache[pid] = fetch_person_hand(pid)
-            except Exception:
-                pass
-        return hand_cache[pid]
+        return hands.get(pid, lambda: fetch_person_hand(pid), default={})
 
     def _lineup(game_pk):
         if not game_pk:
             return {}
-        if game_pk not in lineup_cache:
-            lineup_cache[game_pk] = {}
-            try:
-                lineup_cache[game_pk] = fetch_lineup_slots(game_pk)
-            except Exception:
-                pass
-        return lineup_cache[game_pk]
+        return lineups.get(game_pk, lambda: fetch_lineup_slots(game_pk), default={})
 
     def _lineup_sides(game_pk):
         if not game_pk:
             return {}
-        if game_pk not in sides_cache:
-            sides_cache[game_pk] = {}
-            try:
-                sides_cache[game_pk] = fetch_lineup_sides(game_pk)
-            except Exception:
-                pass
-        return sides_cache[game_pk]
+        return sides.get(game_pk, lambda: fetch_lineup_sides(game_pk), default={})
 
     def _relief(team_name):
         if not team_name:
             return {}
-        key = team_name.lower()
-        if key not in relief_cache:
-            relief_cache[key] = {}
-            try:
-                if key not in team_id_cache:
-                    team_id_cache[key] = fetch_team_id(team_name)
-                if team_id_cache[key]:
-                    relief_cache[key] = fetch_team_relief(team_id_cache[key], season)
-            except Exception:
-                pass
-        return relief_cache[key]
+        def _fetch():
+            tid = _team_id(team_name)
+            return fetch_team_relief(tid, season) if tid else {}
+        return reliefs.get(team_name.lower(), _fetch, default={})
 
     def _today_et():
         try:
@@ -235,18 +271,13 @@ def make_enricher(season=SEASON, cal_weights=None):
         if prop_type not in PROJECTABLE:
             return {"skip_reason": "not_projectable"}
         stat_key = PROP_STAT_KEY[prop_type]
-        cache_key = (prop["player"], prop.get("team"))
-        if cache_key not in id_cache:
-            try:
-                id_cache[cache_key] = fetch_player_id(prop["player"], team=prop.get("team"))
-            except Exception:
-                id_cache[cache_key] = None
-        pid = id_cache[cache_key]
+        pid = ids.get((prop["player"], prop.get("team")),
+                      lambda: fetch_player_id(prop["player"], team=prop.get("team")),
+                      default=None)
         if not pid:
             return {"skip_reason": "player_id_unresolved"}
         try:
-            _load_schedule()
-            team_info = sched["by_team"].get(str(prop.get("team") or "").lower(), {})
+            team_info = _schedule().get(str(prop.get("team") or "").lower(), {})
             venue = prop.get("venue") or team_info.get("venue")
             park = park_factor(venue)
             gaps, opponent_context = [], None
@@ -457,37 +488,34 @@ def make_wnba_enricher(cal_weights=None):
         its own data_gap for it.
     """
     projector = get_projector("wnba")
-    rates_cache = {}
-    lines_state = {"loaded": False, "by_team": {}}
-    injuries_state = {"loaded": False, "by_team": {}, "ok": True}
+    rates = _SingleFlight()          # player -> season-to-date rates dict
+    injuries_ok = {"v": True}        # cleared if the one-time injury fetch fails
 
     def _rates(player):
-        if player not in rates_cache:
+        def _fetch():
             try:
-                rates_cache[player] = season_to_date_rates(player, _today_et())
+                return season_to_date_rates(player, _today_et())
             except Exception as e:
                 print(f"  wnba season_to_date_rates failed for {player}: {type(e).__name__}")
-                rates_cache[player] = {}
-        return rates_cache[player]
+                return {}
+        return rates.get(player, _fetch, default={})
 
-    def _lines():
-        if not lines_state["loaded"]:
-            lines_state["loaded"] = True
-            try:
-                lines_state["by_team"] = fetch_game_lines(_today_et()) or {}
-            except Exception as e:
-                print(f"  wnba fetch_game_lines failed: {type(e).__name__} — env/blowout neutral this run")
-        return lines_state["by_team"]
+    def _fetch_lines():
+        try:
+            return fetch_game_lines(_today_et()) or {}
+        except Exception as e:
+            print(f"  wnba fetch_game_lines failed: {type(e).__name__} — env/blowout neutral this run")
+            return {}
+    _lines = _memoize_once(_fetch_lines)
 
-    def _injuries():
-        if not injuries_state["loaded"]:
-            injuries_state["loaded"] = True
-            try:
-                injuries_state["by_team"] = fetch_injuries(_today_et()) or {}
-            except Exception as e:
-                print(f"  wnba fetch_injuries failed: {type(e).__name__} — teammates_out neutral this run")
-                injuries_state["ok"] = False
-        return injuries_state["by_team"]
+    def _fetch_injuries():
+        try:
+            return fetch_injuries(_today_et()) or {}
+        except Exception as e:
+            print(f"  wnba fetch_injuries failed: {type(e).__name__} — teammates_out neutral this run")
+            injuries_ok["v"] = False
+            return {}
+    _injuries = _memoize_once(_fetch_injuries)
 
     def enrich(prop):
         prop_type = prop["prop_type"]
@@ -505,7 +533,7 @@ def make_wnba_enricher(cal_weights=None):
         proj_margin = (team_line or {}).get("proj_margin")
 
         team_injuries = _injuries().get(team, []) if team else []
-        if not injuries_state["ok"]:
+        if not injuries_ok["v"]:
             gaps.append("injuries")
         own_name = str(player).strip().lower()
         teammates_out = sum(
@@ -659,28 +687,22 @@ def make_lol_enricher(cal_weights=None):
         bot/jungle high-kill-game tweak).
     """
     projector = get_projector("lol")
-    hist_state = {"loaded": False, "rows": []}
-    sched_state = {"loaded": False, "by_match": {}}
 
-    def _rows():
-        if not hist_state["loaded"]:
-            hist_state["loaded"] = True
-            try:
-                hist_state["rows"] = lol_data.matches(_lol_since()) or []
-            except Exception as e:
-                print(f"  lol matches() failed: {type(e).__name__} — no player history this run")
-                hist_state["rows"] = []
-        return hist_state["rows"]
+    def _fetch_rows():
+        try:
+            return lol_data.matches(_lol_since()) or []
+        except Exception as e:
+            print(f"  lol matches() failed: {type(e).__name__} — no player history this run")
+            return []
+    _rows = _memoize_once(_fetch_rows)     # loaded once per run (one slow bulk pull)
 
-    def _schedule():
-        if not sched_state["loaded"]:
-            sched_state["loaded"] = True
-            try:
-                sched_state["by_match"] = lol_data.fetch_schedule() or {}
-            except Exception as e:
-                print(f"  lol fetch_schedule() failed: {type(e).__name__} — best_of unresolved this run")
-                sched_state["by_match"] = {}
-        return sched_state["by_match"]
+    def _fetch_schedule():
+        try:
+            return lol_data.fetch_schedule() or {}
+        except Exception as e:
+            print(f"  lol fetch_schedule() failed: {type(e).__name__} — best_of unresolved this run")
+            return {}
+    _schedule = _memoize_once(_fetch_schedule)
 
     def _resolve_best_of(gaps):
         schedule = _schedule()
@@ -867,17 +889,14 @@ def make_cs2_enricher(cal_weights=None):
         shared with the LoL enricher) when the sourced prop omits it.
     """
     projector = get_projector("cs2")
-    hist_state = {"loaded": False, "rows": []}
 
-    def _rows():
-        if not hist_state["loaded"]:
-            hist_state["loaded"] = True
-            try:
-                hist_state["rows"] = cs2_data.matches(_cs2_since()) or []
-            except Exception as e:
-                print(f"  cs2 matches() failed: {type(e).__name__} — no player history this run")
-                hist_state["rows"] = []
-        return hist_state["rows"]
+    def _fetch_rows():
+        try:
+            return cs2_data.matches(_cs2_since()) or []
+        except Exception as e:
+            print(f"  cs2 matches() failed: {type(e).__name__} — no player history this run")
+            return []
+    _rows = _memoize_once(_fetch_rows)     # loaded once per run (one slow bulk pull)
 
     def enrich(prop):
         prop_type = prop["prop_type"]
@@ -1044,51 +1063,42 @@ def make_tennis_enricher(cal_weights=None):
     slice, so apply_calibration always leaves cal_p=None.
     """
     projector = get_projector("tennis")
-    sb_state = {"loaded": False, "matches": []}
-    mirror_state = {"loaded": False, "match_rows": [], "player_rows": []}
-    elo_state = {"loaded": False, "elo": None}
-    sim_cache = {}   # match_key -> BuiltMatchSim (spec §4.1/M4: one sim per match)
+    sims = _SingleFlight()   # match_key -> BuiltMatchSim (spec §4.1/M4: one sim per match)
 
-    def _scoreboard():
-        if not sb_state["loaded"]:
-            sb_state["loaded"] = True
-            as_of = _today_et()
-            matches = []
-            for tour in ("atp", "wta"):
-                try:
-                    matches += tennis_data.fetch_scoreboard(as_of, tour) or []
-                except Exception as e:
-                    print(f"  tennis fetch_scoreboard({tour}) failed: "
-                          f"{type(e).__name__} -- cache/empty this run")
-            sb_state["matches"] = matches
-        return sb_state["matches"]
-
-    def _mirror():
-        if not mirror_state["loaded"]:
-            mirror_state["loaded"] = True
-            rows = []
-            for tour in ("atp", "wta"):
-                try:
-                    rows += tennis_data.fetch_sackmann(SEASON, tour) or []
-                except Exception as e:
-                    print(f"  tennis fetch_sackmann({tour}) failed: "
-                          f"{type(e).__name__} -- no mirror this run")
-            mirror_state["match_rows"] = rows
+    def _fetch_scoreboard():
+        as_of = _today_et()
+        matches = []
+        for tour in ("atp", "wta"):
             try:
-                mirror_state["player_rows"] = tennis_data.explode_player_rows(rows)
-            except Exception:
-                mirror_state["player_rows"] = []
-        return mirror_state
-
-    def _elo():
-        if not elo_state["loaded"]:
-            elo_state["loaded"] = True
-            try:
-                elo_state["elo"] = tennis_data.build_elo(_mirror()["match_rows"])
+                matches += tennis_data.fetch_scoreboard(as_of, tour) or []
             except Exception as e:
-                print(f"  tennis build_elo failed: {type(e).__name__} -- no anchor this run")
-                elo_state["elo"] = None
-        return elo_state["elo"]
+                print(f"  tennis fetch_scoreboard({tour}) failed: "
+                      f"{type(e).__name__} -- cache/empty this run")
+        return matches
+    _scoreboard = _memoize_once(_fetch_scoreboard)
+
+    def _fetch_mirror():
+        rows = []
+        for tour in ("atp", "wta"):
+            try:
+                rows += tennis_data.fetch_sackmann(SEASON, tour) or []
+            except Exception as e:
+                print(f"  tennis fetch_sackmann({tour}) failed: "
+                      f"{type(e).__name__} -- no mirror this run")
+        try:
+            player_rows = tennis_data.explode_player_rows(rows)
+        except Exception:
+            player_rows = []
+        return {"match_rows": rows, "player_rows": player_rows}
+    _mirror = _memoize_once(_fetch_mirror)
+
+    def _fetch_elo():
+        try:
+            return tennis_data.build_elo(_mirror()["match_rows"])
+        except Exception as e:
+            print(f"  tennis build_elo failed: {type(e).__name__} -- no anchor this run")
+            return None
+    _elo = _memoize_once(_fetch_elo)
 
     def _profile(name, surface):
         """(rolling_rates dict | None, sackmann_name | None) for `name`. Matches
@@ -1142,7 +1152,8 @@ def make_tennis_enricher(cal_weights=None):
             match_key = (key_lo, key_hi, _today_et())
 
             gaps = []
-            if match_key not in sim_cache:
+
+            def _build_sim():
                 prof_a, sack_a = _profile(name_a, surface)
                 prof_b, sack_b = _profile(name_b, surface)
                 elo = _elo()
@@ -1152,11 +1163,17 @@ def make_tennis_enricher(cal_weights=None):
                         and elo.games.get(sack_b, 0) >= _ELO_MIN_HISTORY:
                     elo_anchor = elo.win_prob(sack_a, sack_b, surface)
                 seed = zlib.crc32("|".join(str(x) for x in match_key).encode("utf-8"))
-                sim_cache[match_key] = tennis_proj.build_match_sim(
+                return tennis_proj.build_match_sim(
                     prof_a, prof_b, surface, best_of, elo_anchor,
                     tour=tour or "atp", seed=seed, n=_TENNIS_SIM_N,
                     super_tiebreak_final=super_tb)
-            built = sim_cache[match_key]
+
+            # One sim per match, shared by both players' props (single-flight so a
+            # concurrent second prop for the same match waits rather than rebuilding
+            # the 20k-replicate MC). A build failure caches None -> skip.
+            built = sims.get(match_key, _build_sim, default=None)
+            if built is None:
+                return {"skip_reason": "insufficient_history"}
 
             # GATE #8: no resolvable profile -> build_match_sim returns sim=None.
             if built.sim is None:
@@ -1267,11 +1284,18 @@ def main(top_n=15, publish=False):
     # a projector while staying enabled=False for Feed 2. tennis (enabled, no
     # projector) is skipped; a league with a projector but no enricher below is
     # still skipped fail-soft rather than emitting un-enriched props.
+    import time
     leagues = _feed1_leagues()
 
     all_entries = []
     counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
     seasons = {}
+    health = {}
+    # Global wall-clock deadline for the whole scan. Each league gets whatever time
+    # is left before it (30s floor), so a slow/flaky source (esports via bo3.gg/
+    # Leaguepedia) consumes its share but can never push the total past the cloud
+    # workflow's 20-min timeout — the board still publishes with what completed.
+    deadline = time.monotonic() + SCAN_BUDGET_S
     for key, cfg in leagues:
         cal_weights = load_calibration(key)   # per-league; None => rank on raw prob_over
         enrich = _enricher_for(key, cal_weights)
@@ -1286,7 +1310,16 @@ def main(top_n=15, publish=False):
         # quota) — concatenating the results below never lets one league's
         # ranking signal (cal_p for MLB, raw prob_over for WNBA) compete against
         # another's for a shared pool. No board.py change needed for this.
-        entries = build_board(props, enrich, top_n=top_n)
+        # Enrichment is concurrent (network-bound) and bounded by the time left
+        # before the global deadline; props that miss the budget are kept on the
+        # board as skip_reason=budget_exceeded and recorded in `health`.
+        budget_s = max(30.0, deadline - time.monotonic())
+        skip_counts = []
+        entries = build_board(props, enrich, top_n=top_n,
+                              max_workers=SCAN_MAX_WORKERS, budget_s=budget_s,
+                              on_skip=skip_counts.append)
+        if skip_counts:
+            health[key] = {"budget_exceeded": skip_counts[-1]}
         all_entries += entries
         counts["merged_deduped"] += len(props)
         counts["projectable"] += sum(1 for e in entries if e["projectable"])
@@ -1294,7 +1327,8 @@ def main(top_n=15, publish=False):
         seasons[key] = SEASON
 
     env = board_envelope(all_entries, source_counts=counts, season=_envelope_season(seasons),
-                         generated_at=datetime.now(timezone.utc).isoformat())
+                         generated_at=datetime.now(timezone.utc).isoformat(),
+                         health=health or None)
 
     board_path = os.path.join(HERE, "..", "board.json")
     with open(board_path, "w", encoding="utf-8") as fh:
