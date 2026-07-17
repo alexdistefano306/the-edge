@@ -34,3 +34,8 @@ scorecard.json
 /node_modules/
 /package-lock.json
 /package.json
+
+# ruflo/claude-flow plugin's auto-adopted config-evolution state -- machine-local
+# tool metadata (championId, benchmark receipts), not project source. Never track.
+/.claude/.proven-config-version
+/.claude/proven-config.json
