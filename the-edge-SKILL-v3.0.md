@@ -1006,6 +1006,27 @@ INSERT INTO picks (
 
 Insert multiple picks in one statement with several `VALUES (...)` tuples, or one `execute_sql` call per pick.
 
+### Running in Claude Code (no Supabase MCP)
+
+The Supabase MCP is only available in Claude Desktop. When this skill runs in **Claude Code** (or anywhere the MCP is not connected), do not attempt `execute_sql`. Instead write the session's picks to a JSON file and log them with the repo's CLI, which inserts through the same PostgREST path the crons use:
+
+1. Emit one JSON array, one object per pick, keyed by the **snake_case column names** from the Column Reference above (`key_factors` is a JSON array, not an `ARRAY[...]` literal; omit `id`, `result` defaults to `Pending`, `model_version` defaults to `v3.8`, never send the CLV-owned columns). Example:
+   ```json
+   [
+     {"player": "Jayson Tatum", "sport": "NBA", "prop_type": "Points", "line": 27.5,
+      "direction": "Over", "pick_date": "2026-04-13", "game_date": "2026-04-13",
+      "team": "Boston Celtics", "opponent": "Miami Heat", "confidence_pct": 68,
+      "bet_status": "BET", "edge_score": 1.85, "odds": -110,
+      "notes": "Butler out — Tatum absorbs heat-check role.",
+      "edge_type": "Structural", "key_factors": ["opp-pitcher", "recent-form"],
+      "reasoning": "<the full reasoning card, verbatim>", "blind_projection": 29.1,
+      "reveal_delta": -1.6, "model_agreement": "agrees", "data_gaps_hit": ""}
+   ]
+   ```
+2. Run `python scripts/log_picks.py picks.json` (add `--dry-run` first to validate without writing). Credentials come from the git-ignored `.env` at the repo root (`SUPABASE_URL` + `SUPABASE_KEY`). The CLI enforces the same required-on-every-pick contract and rejects unknown/typo columns, so a malformed pick fails the run instead of silently dropping.
+
+Grading in Claude Code uses the same idea — write the result and run the manual UPDATE fallback below via `scripts/log_picks.py`'s grading path or the `grade.yml` cron (normally automatic).
+
 ### Grading a Pick (Workflow 3)
 
 Grading is normally automated by the `grade.yml` cron. For the manual fallback, use the Supabase MCP `execute_sql` tool to UPDATE the matching row(s) by player + game date:
