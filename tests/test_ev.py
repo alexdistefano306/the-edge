@@ -57,14 +57,29 @@ def test_ev_rows_prizepicks_flat_breakeven():
 
 
 def test_ev_rows_line_mismatch_is_informational():
-    # A gap too wide to translate (6.5 -> 12.5) falls back to the informational row.
+    # A gap beyond the discrepancy sigma cap (6.5 -> 15.5 is >3 sigma for a
+    # c=1.0 strikeouts stat) is genuinely unpriceable -> informational row.
     market = consensus(BOOK_ROWS)
-    rows, unmatched = ev_rows([_dfs(line=12.5)], market)
+    rows, unmatched = ev_rows([_dfs(line=15.5)], market)
     assert unmatched == 0                            # matched a player, not a line
     r = rows[0]
     assert r["line_match"] is False and r["book_line"] == 6.5
     assert r["market_edge"] is None and r["consensus_p"] is None
     assert "line_gap" not in r
+
+
+def test_ev_rows_wide_gap_surfaces_as_discrepancy_tier():
+    # A wide-but-in-cap gap (6.5 -> 12.5, ~2.35 sigma) used to fall through as a
+    # no-edge informational row; it now surfaces as a distinct, VISIBLE discrepancy
+    # tier: a shrunk edge plus the raw gap, held to the higher line-gap bar.
+    market = consensus(BOOK_ROWS)
+    rows, unmatched = ev_rows([_dfs(line=12.5)], market)
+    assert unmatched == 0
+    r = rows[0]
+    assert r["line_gap"] is True and r["discrepancy"] is True
+    assert r["market_edge"] is not None and r["side"] == "under"
+    assert r["gap"] == 6.0 and r["gap_sigma"] == 2.35
+    assert r["translation"] == "one-point-normal"   # base method, no '-discrepancy' suffix
 
 
 def test_ev_rows_counts_unmatched_players():
@@ -212,10 +227,10 @@ def test_ev_rows_passes_league_tag_through():
 
 def test_ev_rows_sort_orders_exact_then_gap_then_informational():
     market = consensus(BOOK_ROWS)                    # Gausman Strikeouts, two-sided 6.5
-    rows, _ = ev_rows([_dfs(line=12.5), _dfs(line=7.0), _dfs(line=6.5)], market)
+    rows, _ = ev_rows([_dfs(line=15.5), _dfs(line=7.0), _dfs(line=6.5)], market)
     assert rows[0]["line_match"] is True                                   # exact edge first
     assert rows[1].get("line_gap") is True and rows[1]["market_edge"] is not None  # gap next
-    assert rows[2]["market_edge"] is None and "line_gap" not in rows[2]    # informational last
+    assert rows[2]["market_edge"] is None and "line_gap" not in rows[2]    # informational (beyond cap) last
 
 
 def test_consensus_keep_by_book_records_per_book_probs():

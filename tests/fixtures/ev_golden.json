@@ -74,16 +74,21 @@
     "fanduel",
     "pinnacle"
    ],
-   "consensus_p": null,
-   "dfs_breakeven": null,
+   "consensus_p": 0.579,
+   "dfs_breakeven": 0.5493,
    "dfs_platform": "PrizePicks",
+   "discrepancy": true,
+   "gap": 6.0,
+   "gap_sigma": 2.35,
    "league": "mlb",
    "line": 12.5,
+   "line_gap": true,
    "line_match": false,
-   "market_edge": null,
+   "market_edge": 0.0297,
    "player": "Shota Imanaga",
    "prop_type": "Strikeouts",
-   "side": null
+   "side": "under",
+   "translation": "one-point-normal"
   }
  ],
  "unmatched": 1

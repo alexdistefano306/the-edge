@@ -5,9 +5,11 @@ breakeven often enough to be +EV on its own. The ONE exception: a DFS line no bo
 prices exactly is priced by translating the two-sided consensus at the book's other
 lines through a fitted distribution (edge.lines), flagged line_gap so the dashboard
 holds it to a higher bar. Network lives in ev_run_cli."""
+import math
+
 from edge.odds import american_to_implied, dfs_breakeven, UD_BASE, PP_BASE
 from edge.clv import pick_key
-from edge.lines import translate_p_over
+from edge.lines import translate_p_over, dispersion_c
 from edge.anchor import exclude_book
 from edge.apps import APPS
 
@@ -269,8 +271,21 @@ def _line_gap_row(base, p, lines):
         return None
     tp, method = trans
     nearest = min((ln for ln, _ in points), key=lambda ln: abs(ln - float(p["line"])))
+    # A '-discrepancy' method = a wide-gap translation beyond the trusted window,
+    # already shrunk toward breakeven in edge.lines. Surface it as a distinct, VISIBLE
+    # tier carrying the raw line gap (and its size in sigmas) so the dashboard can flag
+    # a discrepancy the trust window used to drop entirely. line_gap stays True so the
+    # row keeps the higher line-gap highlight bar.
+    discrepancy = method.endswith("-discrepancy")
+    base_method = method[: -len("-discrepancy")] if discrepancy else method
     extra = {"books": lines[nearest]["books"], "line_match": False, "line_gap": True,
-             "translation": method, "book_line": nearest}
+             "translation": base_method, "book_line": nearest}
+    if discrepancy:
+        gap = abs(float(p["line"]) - nearest)
+        sigma = dispersion_c(p["prop_type"], p.get("league")) * math.sqrt(max(nearest, 1.0))
+        extra["discrepancy"] = True
+        extra["gap"] = round(gap, 2)
+        extra["gap_sigma"] = round(gap / sigma, 2) if sigma else None
     return _best_side_row(base, tp, _breakevens(p), extra)
 
 
