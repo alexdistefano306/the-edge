@@ -109,6 +109,14 @@ def main(argv):
         return 0
 
     load_env(os.path.join(os.path.dirname(__file__), os.pardir, ".env"))
+    # Honor the OS/Avast trust store for TLS so a locally-intercepted cert chain doesn't
+    # SSL-block the write (same convention as edge/calib_run_cli.py). Best-effort: a no-op
+    # in CI, where truststore isn't installed and the default chain already verifies.
+    try:
+        import truststore
+        truststore.inject_into_ssl()
+    except Exception:  # noqa: BLE001 - truststore is best-effort; this path is local-only
+        pass
     rest = SupabaseRest.from_env()
     logged = []
     for p in picks:
