@@ -1,0 +1,40 @@
+{
+  "_note": "Structure is a VERIFIED-REAL capture of api.onyxodds.com/api/odds/mainLines/WNBA (2026-07-12, user's logged-in session): every field name, nesting, and semantic below was confirmed against the live payload (giant game/gameState blobs and ids stripped). VALUE PROVENANCE: the observed-real values are the player_points pairs (Azurá Stevens 12.5 U-128/O-104, Paige Bueckers 21.5 O-125/U-106), plus Kuier reb U-151, Ogunbowale reb O-106, Cloud ast U+122, Cloud PRA U-105. The complementary opposite sides, the player_points_alt line, and the moneyline entry are REALISTIC RECONSTRUCTIONS added to exercise parser paths (two-sided pairing, isMain alt-line filtering, non-player-market skipping) — the live tool's output filter blocked dumping the full raw payload verbatim. lastPrice is American odds; player props are two-sided (over+under at the same selectionPoints); isMain flags the primary line.",
+  "data": {
+    "wnba-sample-game": {
+      "homeTeam": "Dallas Wings",
+      "awayTeam": "Chicago Sky",
+      "league": "WNBA",
+      "startDate": "2026-07-12T23:00:00.000Z",
+      "isLive": false,
+      "markets": {
+        "player_points": {
+          "Azurá Stevens Under 12.5": {"selection": "Azurá Stevens", "marketName": "Player Points", "market": "player_points", "selectionPoints": 12.5, "selectionLine": "under", "lastPrice": -128, "isMain": true, "isLocked": false},
+          "Azurá Stevens Over 12.5": {"selection": "Azurá Stevens", "marketName": "Player Points", "market": "player_points", "selectionPoints": 12.5, "selectionLine": "over", "lastPrice": -104, "isMain": true, "isLocked": false},
+          "Paige Bueckers Over 21.5": {"selection": "Paige Bueckers", "marketName": "Player Points", "market": "player_points", "selectionPoints": 21.5, "selectionLine": "over", "lastPrice": -125, "isMain": true, "isLocked": false},
+          "Paige Bueckers Under 21.5": {"selection": "Paige Bueckers", "marketName": "Player Points", "market": "player_points", "selectionPoints": 21.5, "selectionLine": "under", "lastPrice": -106, "isMain": true, "isLocked": false}
+        },
+        "player_rebounds": {
+          "Awak Sabit Bior Kuier Under 4.5": {"selection": "Awak Sabit Bior Kuier", "marketName": "Player Rebounds", "market": "player_rebounds", "selectionPoints": 4.5, "selectionLine": "under", "lastPrice": -151, "isMain": true, "isLocked": false},
+          "Awak Sabit Bior Kuier Over 4.5": {"selection": "Awak Sabit Bior Kuier", "marketName": "Player Rebounds", "market": "player_rebounds", "selectionPoints": 4.5, "selectionLine": "over", "lastPrice": 118, "isMain": true, "isLocked": false},
+          "Arike Ogunbowale Over 2.5": {"selection": "Arike Ogunbowale", "marketName": "Player Rebounds", "market": "player_rebounds", "selectionPoints": 2.5, "selectionLine": "over", "lastPrice": -106, "isMain": true, "isLocked": false},
+          "Arike Ogunbowale Under 2.5": {"selection": "Arike Ogunbowale", "marketName": "Player Rebounds", "market": "player_rebounds", "selectionPoints": 2.5, "selectionLine": "under", "lastPrice": -122, "isMain": true, "isLocked": false}
+        },
+        "player_assists": {
+          "Natasha Cloud Under 4.5": {"selection": "Natasha Cloud", "marketName": "Player Assists", "market": "player_assists", "selectionPoints": 4.5, "selectionLine": "under", "lastPrice": 122, "isMain": true, "isLocked": false},
+          "Natasha Cloud Over 4.5": {"selection": "Natasha Cloud", "marketName": "Player Assists", "market": "player_assists", "selectionPoints": 4.5, "selectionLine": "over", "lastPrice": -152, "isMain": true, "isLocked": false}
+        },
+        "player_points_+_rebounds_+_assists": {
+          "Natasha Cloud Under 19.5": {"selection": "Natasha Cloud", "marketName": "Player Points + Rebounds + Assists", "market": "player_points_+_rebounds_+_assists", "selectionPoints": 19.5, "selectionLine": "under", "lastPrice": -105, "isMain": true, "isLocked": false},
+          "Natasha Cloud Over 19.5": {"selection": "Natasha Cloud", "marketName": "Player Points + Rebounds + Assists", "market": "player_points_+_rebounds_+_assists", "selectionPoints": 19.5, "selectionLine": "over", "lastPrice": -115, "isMain": true, "isLocked": false}
+        },
+        "player_points_alt": {
+          "Paige Bueckers Over 25.5": {"selection": "Paige Bueckers", "marketName": "Player Points", "market": "player_points", "selectionPoints": 25.5, "selectionLine": "over", "lastPrice": 210, "isMain": false, "isLocked": false}
+        },
+        "moneyline": {
+          "Dallas Wings": {"selection": "Dallas Wings", "marketName": "Moneyline", "market": "moneyline", "selectionPoints": null, "selectionLine": null, "lastPrice": -140, "isMain": true, "isLocked": false}
+        }
+      }
+    }
+  }
+}

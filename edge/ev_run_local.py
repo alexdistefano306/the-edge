@@ -34,8 +34,9 @@ from edge.data import onyxodds as _onyxodds
 # contract like ProphetX: payload_fn returns the truthy sentinel True (no shared
 # whole-board GET — each league is its own authenticated browser fetch), parse_fn
 # does the per-league browser fetch + pure parse, and build_board's per-league
-# try/except keeps a dead onyx lane fail-soft. UNVERIFIED until a local
-# ev_run_local smoke test confirms the live browser path.
+# try/except keeps a dead onyx lane fail-soft. Needs the ONE-TIME login
+# `python -m edge.onyx_login_cli` first (persistent profile) — the app is a hard
+# login wall, so a fresh/ephemeral profile can never capture a bearer.
 LOCAL_APP_FETCHERS = CLOUD_APP_FETCHERS + [
     {"name": "onyxodds", "payload_fn": lambda: True,   # truthy sentinel: no shared payload
      "parse_fn": lambda payload, key, cfg: _onyxodds.parse_mainlines(
