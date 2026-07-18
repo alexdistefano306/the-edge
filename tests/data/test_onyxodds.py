@@ -147,3 +147,15 @@ def test_bearer_capture_is_gated_to_onyx_api_host():
     grab(_FakeReq("https://api.onyxodds.com/api/odds/mainLines/WNBA",
                   {"authorization": "Bearer ONYX-later-token"}))
     assert holder["bearer"] == "Bearer ONYX-real-token"
+
+
+def test_profile_dir_env_override_and_default(monkeypatch):
+    from pathlib import Path
+    from edge.data.onyxodds import profile_dir
+
+    monkeypatch.setenv("EDGE_ONYX_PROFILE", r"C:\somewhere\onyx")
+    assert profile_dir() == Path(r"C:\somewhere\onyx")
+
+    monkeypatch.delenv("EDGE_ONYX_PROFILE")
+    # default: one login shared by every clone/worktree, under the user's home
+    assert profile_dir() == Path.home() / ".the-edge" / "onyx-profile"

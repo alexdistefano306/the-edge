@@ -8,15 +8,26 @@ mainLines payload -> per-game markets -> keeps only market types prefixed
 `player_`, pairs each player+line's over/under selections into ONE normalized
 prop priced in the Underdog `odds` shape.
 
-`fetch_onyxodds_board` is the LOCAL-ONLY live fetch. It is UNVERIFIED (see its
-docstring): OnyxOdds authenticates with an in-memory bearer token (a JS closure,
-NOT cookies/localStorage), so a plain cookie-replay GET 401s. The fetch mirrors
-edge/data/dk_browser.py — a Camoufox stealth browser on the user's residential IP
-with their logged-in session — but adds the one thing DK doesn't need: it reads
-the bearer token off the app's OWN authenticated requests and reuses it for an
-in-page fetch of the odds API. It CANNOT run in CI (no browser, no session) and is
-never exercised by tests."""
+`fetch_onyxodds_board` is the LOCAL-ONLY live fetch. OnyxOdds authenticates with
+an in-memory bearer token (a JS closure, NOT cookies/localStorage), so a plain
+cookie-replay GET 401s. The fetch mirrors edge/data/dk_browser.py — a Camoufox
+stealth browser on the user's residential IP — but adds the one thing DK doesn't
+need: it reads the bearer token off the app's OWN authenticated requests and
+reuses it for an in-page fetch of the odds API.
+
+SESSION REALITY (verified live 2026-07-17): app.onyxodds.com is a hard login
+wall — an anonymous visitor is bounced to /login and the SPA never fires an
+authenticated API call, so the original ephemeral-profile launch could NEVER
+capture a bearer ("no bearer token seen" every run; the API 401s
+"You must be logged in" unauthenticated). The fix is a PERSISTENT Camoufox
+profile (`profile_dir()`): the user logs in ONCE via
+    python -m edge.onyx_login_cli
+(headful, same profile), the session persists on disk, and every later headless
+fetch re-authenticates from it and captures a fresh bearer. It CANNOT run in CI
+(no browser, no session) and is never exercised by tests."""
 import json
+import os
+from pathlib import Path
 
 from edge.sources import normalize_prop, canonical_stat
 
@@ -101,6 +112,27 @@ def parse_mainlines(payload, league_key=None):
 API_HOST = "api.onyxodds.com"
 
 
+def profile_dir():
+    """Directory of the persistent Camoufox profile that holds the user's
+    logged-in OnyxOdds session. Override with EDGE_ONYX_PROFILE; default lives
+    under the user's home so repo clones/worktrees all share one login."""
+    override = os.environ.get("EDGE_ONYX_PROFILE")
+    if override:
+        return Path(override)
+    return Path.home() / ".the-edge" / "onyx-profile"
+
+
+def _camoufox(headless):
+    """A Camoufox launcher bound to the persistent profile (created on first
+    use). Import inside so the module stays importable without camoufox."""
+    from camoufox.sync_api import Camoufox
+
+    pdir = profile_dir()
+    pdir.mkdir(parents=True, exist_ok=True)
+    return Camoufox(headless=headless, humanize=True,
+                    persistent_context=True, user_data_dir=str(pdir))
+
+
 def _make_bearer_grabber(holder):
     """Build the request listener that records the first `Authorization: Bearer …`
     header the app sends TO ITS OWN API host. Gating on `API_HOST` in the request
@@ -142,21 +174,17 @@ def _in_page_fetch(page, url, bearer):
 
 
 def fetch_onyxodds_board(league_key, settle_ms=6000):
-    """LOCAL-ONLY, UNVERIFIED live fetch. Returns the raw mainLines payload (dict)
-    for one league; pass it to parse_mainlines. Raises on hard failure so the local
-    runner's per-league try/except (edge/ev_run_cli._pull_into) marks the lane dead
-    rather than crashing the run.
-
-    VERIFICATION STATUS: NOT verified in CI or the build session — it needs the
-    user's live, logged-in OnyxOdds browser session, which cannot exist in CI (no
-    browser, no residential IP, no auth). Written against the DK precedent
-    (edge/data/dk_browser.fetch_dk_props_browser) plus the one Onyx-specific step
-    (bearer capture). Confirm with a local `python -m edge.ev_run_local` smoke test
-    before trusting its output. Unsupported leagues return {} (empty board).
+    """LOCAL-ONLY live fetch. Returns the raw mainLines payload (dict) for one
+    league; pass it to parse_mainlines. Raises on hard failure so the local
+    runner's per-league try/except (edge/ev_run_cli._pull_into) marks the lane
+    dead rather than crashing the run. Unsupported leagues return {} (empty
+    board). Requires a one-time `python -m edge.onyx_login_cli` (see module
+    docstring); without it the app is a login wall and no bearer ever appears.
 
     Mechanism (mirrors dk_browser, adapted to the in-memory bearer):
-      1. Launch Camoufox (stealth) on the user's residential IP + session.
-      2. Load app.onyxodds.com; the SPA authenticates and fires its own API calls.
+      1. Launch Camoufox (stealth) on the PERSISTENT logged-in profile.
+      2. Load app.onyxodds.com; the SPA re-authenticates from the stored session
+         and fires its own API calls.
       3. Capture the bearer token off those requests' Authorization header.
       4. In-page fetch api.onyxodds.com/api/odds/mainLines/<CODE> with that token
          (200 in-browser only), returning the JSON the app itself would receive."""
@@ -167,9 +195,7 @@ def fetch_onyxodds_board(league_key, settle_ms=6000):
     import truststore
     truststore.inject_into_ssl()  # honor Avast/OS trust store for TLS (see dk_browser).
 
-    from camoufox.sync_api import Camoufox
-
-    with Camoufox(headless=True, humanize=True) as browser:
+    with _camoufox(headless=True) as browser:
         page = browser.new_page()
         holder = {"bearer": None}
         grab = _make_bearer_grabber(holder)
@@ -182,8 +208,10 @@ def fetch_onyxodds_board(league_key, settle_ms=6000):
         bearer = holder["bearer"]
         if not bearer:
             raise RuntimeError(
-                "onyxodds: no api.onyxodds.com bearer token seen on app load — not "
-                "logged in, or the app changed how it attaches auth")
+                "onyxodds: no api.onyxodds.com bearer token seen on app load — the "
+                f"persistent profile ({profile_dir()}) has no live login (run "
+                "`python -m edge.onyx_login_cli` once), or the app changed how it "
+                "attaches auth")
         text = _in_page_fetch(page, API_URL.format(league=code), bearer)
 
     return json.loads(text)
