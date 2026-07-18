@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EvBoard, EvRow } from "@/lib/evBoard";
 import {
-  evSlipProb, isEdgedRow, isHighlighted, isNearMissRow, leaguesPresent, rowKey, rowLeague, samePlatform, tierLabel,
+  evSlipProb, isHighlighted, isNearMissRow, leaguesPresent, rankEdged, rowKey, rowLeague, samePlatform, tierLabel,
 } from "@/lib/evBoard";
 import { multiplierFor, potentialPayout } from "@/lib/ledger";
 import type { Platform } from "@/lib/betTypes";
@@ -33,7 +33,8 @@ export function MarketEv() {
 
   const leagues = useMemo(() => leaguesPresent(board?.props ?? []), [board]);
   const inFilter = (r: EvRow) => !leagueFilter || rowLeague(r) === leagueFilter;
-  const edged = useMemo(() => (board?.props ?? []).filter((r) => isEdgedRow(r) && inFilter(r)), [board, leagueFilter]);
+  // Ranked best bet → worst (trust-adjusted edge), not just filtered.
+  const edged = useMemo(() => rankEdged((board?.props ?? []).filter(inFilter)), [board, leagueFilter]);
   const near = useMemo(() => (board?.props ?? []).filter((r) => isNearMissRow(r) && inFilter(r)), [board, leagueFilter]);
   const platform = (selected[0]?.dfs_platform ?? "Underdog") as Platform;
   const mixOk = samePlatform(selected);
@@ -76,8 +77,8 @@ export function MarketEv() {
     <div className="mt-4 rounded border border-neutral-800 bg-neutral-950 p-4 text-sm">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs uppercase tracking-wide text-neutral-500"
-              title="pure market math: sportsbook consensus vs DFS breakevens — no model, no skill">
-          Market EV · as of {when}
+              title="pure market math: sportsbook consensus vs DFS breakevens — no model, no skill. Ranked best bet → worst by trust-adjusted edge.">
+          Market EV · ranked · as of {when}
         </span>
         <span className="flex gap-2 text-xs">
           {Object.entries(board.sources).map(([name, s]) => (
@@ -105,31 +106,44 @@ export function MarketEv() {
       )}
 
       {edged.length === 0 && <div className="mb-3 text-neutral-600">No exact-line matches right now{Object.values(board.sources).every((s) => !s.ok) ? " — all book sources are dark (stale list)" : ""}.</div>}
+      {edged.length > 0 && (
+        <div className="mb-1 flex items-center gap-2 px-1 text-[10px] uppercase tracking-wide text-neutral-600">
+          <span className="w-6">#</span>
+          <span className="w-20">Platform</span>
+          <span className="flex-1">Pick</span>
+          <span className="w-24 text-right">P vs BE</span>
+          <span className="w-12 text-right">Edge</span>
+        </div>
+      )}
       <div className="max-h-[28rem] overflow-y-auto">
-        {edged.map((r) => {
+        {edged.map((r, i) => {
           const on = selected.some((x) => rowKey(x) === rowKey(r));
           const hot = isHighlighted(r);
           const tier = tierLabel(r);
           return (
             <button key={rowKey(r)} onClick={() => toggle(r)}
-              className={`flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900 ${on ? "bg-neutral-900" : ""}`}>
-              <span>
-                <input type="checkbox" readOnly checked={on} className="mr-2 align-middle" />
-                {r.player} {r.prop_type} {r.side === "under" ? "u" : "o"}{r.line}
-                <span className="ml-2 text-neutral-500">{r.dfs_platform}</span>
-                {r.line_gap && <span className="ml-2 text-neutral-500">via {r.book_line}{r.discrepancy ? ` (Δ${r.gap})` : ""}</span>}
-              </span>
-              <span>
-                <span className="mr-3 text-neutral-500">{fmtPct(r.consensus_p)} vs {fmtPct(r.dfs_breakeven)}</span>
-                <span className={hot ? "font-medium text-emerald-400" : "text-neutral-300"}>
-                  {r.market_edge != null ? `${r.market_edge >= 0 ? "+" : ""}${(r.market_edge * 100).toFixed(1)}` : "—"}
+              className={`flex w-full items-center gap-2 border-b border-neutral-900 py-1.5 text-left hover:bg-neutral-900 ${on ? "bg-neutral-900" : ""}`}>
+              <span className="w-6 shrink-0 text-right font-mono text-xs text-neutral-500">{i + 1}</span>
+              <span className="w-20 shrink-0">
+                <span className="rounded bg-neutral-800 px-1.5 py-0.5 text-[11px] font-medium text-neutral-200" title="the app this bet lives on">
+                  {r.dfs_platform}
                 </span>
+              </span>
+              <span className="min-w-0 flex-1">
+                <input type="checkbox" readOnly checked={on} className="mr-2 align-middle" />
+                <span className="text-neutral-100">{r.player}</span>{" "}
+                <span className="text-neutral-400">{r.prop_type} {r.side === "under" ? "u" : "o"}{r.line}</span>
+                {r.line_gap && <span className="ml-2 text-[10px] text-neutral-600">via {r.book_line}{r.discrepancy ? ` (Δ${r.gap})` : ""}</span>}
                 <span className="ml-2 text-[10px] text-neutral-600" title={r.one_sided ? "one-sided price, vig estimated" : undefined}>
                   {r.books.join("+")}{r.one_sided ? "~" : ""}
                 </span>
-                {r.line_gap && <span className="ml-2 text-[10px] text-neutral-600" title={r.discrepancy ? `${r.translation} · discrepancy Δ${r.gap} (${r.gap_sigma}σ), shrunk toward breakeven` : r.translation}>{r.discrepancy ? "gap!" : "gap"}</span>}
-                {tier && <span className="ml-2 text-[10px] text-neutral-600" title="DFS-app-anchored consensus, not a two-sided sportsbook read">{tier}</span>}
-                {leagues.length > 1 && <span className="ml-2 text-[10px] text-neutral-600">{rowLeague(r).toUpperCase()}</span>}
+                {r.line_gap && <span className="ml-1 text-[10px] text-amber-500/80" title={r.discrepancy ? `${r.translation} · discrepancy Δ${r.gap} (${r.gap_sigma}σ), shrunk toward breakeven` : r.translation}>{r.discrepancy ? "gap!" : "gap"}</span>}
+                {tier && <span className="ml-1 text-[10px] text-neutral-600" title="DFS-app-anchored consensus, not a two-sided sportsbook read">{tier}</span>}
+                {leagues.length > 1 && <span className="ml-1 text-[10px] text-neutral-600">{rowLeague(r).toUpperCase()}</span>}
+              </span>
+              <span className="w-24 shrink-0 text-right text-neutral-500">{fmtPct(r.consensus_p)} vs {fmtPct(r.dfs_breakeven)}</span>
+              <span className={`w-12 shrink-0 text-right font-mono font-medium ${hot ? "text-emerald-400" : "text-neutral-300"}`}>
+                {r.market_edge != null ? `${r.market_edge >= 0 ? "+" : ""}${(r.market_edge * 100).toFixed(1)}` : "—"}
               </span>
             </button>
           );
