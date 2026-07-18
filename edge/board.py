@@ -5,7 +5,9 @@ data structure. Pure — timestamps and source counts are injected by the caller
   {projection, inputs, recent_form, splits, context, data_gaps}   # projectable
   {skip_reason: "..."}                                            # not projectable
 """
+import math
 import re
+from collections import Counter
 
 from edge.prerank import prerank_score, VARIANCE_WEIGHT
 from edge.odds import UD_BASE, PP_BASE, dfs_breakeven, compute_edge, american_to_implied
@@ -267,14 +269,73 @@ def _enrich_all(props, enrich, max_workers, budget_s, on_skip):
     return results
 
 
-def build_board(props, enrich, top_n=15, max_workers=1, budget_s=None, on_skip=None):
+def _default_prop_type_cap(top_n):
+    """Per-prop-type focus cap: at most this many focus slots may share one prop
+    type, so a slate of low, plus-money lines (MLB Total Bases 1.5 / Hits 0.5) can't
+    take the whole board. ceil(top_n/3) guarantees room for >=3 prop types, floored
+    at 3 so a small top_n (e.g. the golden's top_n=2) never binds."""
+    return max(3, math.ceil(top_n / 3))
+
+
+def _select_focus(scored, top_n, per_player, prop_type_cap):
+    """The set of 1-based ranks that get in_focus, diversity-aware. `scored` is the
+    score-sorted list (best first); ranking/order is NOT changed, only which props
+    are flagged in_focus.
+
+    Pass 1 walks best-first and grants focus under BOTH caps: at most `per_player`
+    picks share a player (kills correlated same-player legs — a star with 7 props no
+    longer floods focus) and at most `prop_type_cap` share a prop type. Passes 2-3
+    then fill any slots the caps left empty from the best remaining props — relaxing
+    the prop-type cap first, then the player cap — so focus still reaches top_n when
+    enough priced props exist (diversity is preferred, never forced past the point of
+    under-filling the board or displacing a real pick for a worse one)."""
+    top_n = min(top_n, len(scored))
+    chosen, player_ct, type_ct = [], Counter(), Counter()
+
+    def _pt(t):
+        return str((t[2].get("prop_type") or "")).lower()
+
+    def _pl(t):
+        return str((t[2].get("player") or "")).lower()
+
+    for rank, t in enumerate(scored, start=1):
+        if len(chosen) >= top_n:
+            break
+        if player_ct[_pl(t)] >= per_player:
+            continue
+        if prop_type_cap is not None and type_ct[_pt(t)] >= prop_type_cap:
+            continue
+        chosen.append(rank); player_ct[_pl(t)] += 1; type_ct[_pt(t)] += 1
+
+    taken = set(chosen)
+    for relax_player in (False, True):        # fill: relax prop-type cap, then player cap
+        if len(chosen) >= top_n:
+            break
+        for rank, t in enumerate(scored, start=1):
+            if len(chosen) >= top_n:
+                break
+            if rank in taken:
+                continue
+            if not relax_player and player_ct[_pl(t)] >= per_player:
+                continue
+            chosen.append(rank); taken.add(rank); player_ct[_pl(t)] += 1
+    return set(chosen)
+
+
+def build_board(props, enrich, top_n=15, max_workers=1, budget_s=None, on_skip=None,
+                per_player=1, prop_type_cap=None):
     """Build all board entries. Every prop is kept. Projectable props are ranked by
-    best available edge (prerank score breaks ties); the top `top_n` get in_focus.
-    Props whose leaned side has no price sort below priced ones, above unprojectable.
+    best available edge (prerank score breaks ties). in_focus goes to a
+    DIVERSITY-AWARE top_n (see `_select_focus`): capped at `per_player` picks per
+    player and `prop_type_cap` per prop type (default `_default_prop_type_cap`), with
+    fill passes so it still reaches top_n. Ranking/ordering is unchanged — only which
+    ranked props are flagged in_focus. Props whose leaned side has no price sort below
+    priced ones, above unprojectable.
 
     `max_workers`/`budget_s`/`on_skip` are gathering knobs handled entirely by
-    `_enrich_all`; the scoring/sorting below is unchanged and order-independent, so
-    the default (sequential, unbudgeted) path stays byte-identical to before."""
+    `_enrich_all`. With the defaults (per_player=1, cap>=3) and a slate carrying no
+    same-player/same-type over-concentration, the selected set is exactly the old
+    top_n-by-rank, so the MLB golden gate stays byte-identical."""
     props = list(props)
     results = _enrich_all(props, enrich, max_workers, budget_s, on_skip)
     scored, skipped = [], []
@@ -285,7 +346,10 @@ def build_board(props, enrich, top_n=15, max_workers=1, budget_s=None, on_skip=N
         else:
             scored.append(s)
     scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
-    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n),
+    if prop_type_cap is None:
+        prop_type_cap = _default_prop_type_cap(top_n)
+    focus_ranks = _select_focus(scored, top_n, per_player, prop_type_cap)
+    ranked = [build_board_entry(prop, e, rank=i, in_focus=(i in focus_ranks),
                                 prerank=round(pr, 4), edge=eb)
               for i, (be, pr, prop, e, eb) in enumerate(scored, start=1)]
     return ranked + skipped
