@@ -141,3 +141,70 @@ def test_feed1_selection_is_projector_present_in_season_leagues():
     assert LEAGUES["tennis"]["enabled"] is True   # Feed 2 enabled + Feed 1 projector
     assert LEAGUES["lol"]["enabled"] is False   # selected for Feed 1, off for Feed 2
     assert LEAGUES["cs2"]["enabled"] is False   # selected for Feed 1, off for Feed 2
+
+
+# ---- registry bet-target apps ride collect_props (focus-area ingestion) -----
+
+
+def test_collect_props_merges_app_sources_and_tags_league(monkeypatch):
+    monkeypatch.setattr(scan.prizepicks, "fetch_board", lambda **k: [
+        normalize_prop("A'ja Wilson", "Points", 22.5, "PrizePicks")])
+    monkeypatch.setattr(scan.underdog, "fetch_board", lambda **k: [])
+
+    seen = {}
+
+    def fake_parse(payload, league, cfg):
+        seen["args"] = (payload, league, cfg["mlb_team_names"])
+        return [normalize_prop("A'ja Wilson", "Points", 21.5, "parlayplay",
+                               odds={"over": {"american": -110, "multiplier": None},
+                                     "under": {"american": -120, "multiplier": None}})]
+
+    app_sources = [{"name": "parlayplay", "payload": {"players": []}, "parse_fn": fake_parse}]
+    props = scan.collect_props("wnba", LEAGUES["wnba"], app_sources)
+
+    assert seen["args"] == ({"players": []}, "wnba", False)
+    assert {(p["platform"], p["line"]) for p in props} == {("PrizePicks", 22.5),
+                                                           ("parlayplay", 21.5)}
+    assert all(p["league"] == "wnba" for p in props)
+
+
+def test_collect_props_app_failure_is_skipped_not_fatal(monkeypatch):
+    monkeypatch.setattr(scan.prizepicks, "fetch_board", lambda **k: [
+        normalize_prop("A'ja Wilson", "Points", 22.5, "PrizePicks")])
+    monkeypatch.setattr(scan.underdog, "fetch_board", lambda **k: [])
+
+    def boom(payload, league, cfg):
+        raise RuntimeError("app drifted")
+
+    app_sources = [{"name": "rebet", "payload": True, "parse_fn": boom}]
+    props = scan.collect_props("wnba", LEAGUES["wnba"], app_sources)
+    assert {p["platform"] for p in props} == {"PrizePicks"}   # loud skip, not a crash
+
+
+def test_fetch_app_payloads_keeps_live_payloads_and_drops_dead_ones():
+    fetchers = [
+        {"name": "parlayplay", "payload_fn": lambda: {"players": [1]},
+         "parse_fn": lambda payload, key, cfg: []},
+        {"name": "rebet", "payload_fn": lambda: True,   # sentinel: per-league fetch
+         "parse_fn": lambda payload, key, cfg: []},
+        {"name": "deadapp", "payload_fn": lambda: (_ for _ in ()).throw(RuntimeError("403")),
+         "parse_fn": lambda payload, key, cfg: []},
+    ]
+    sources = scan.fetch_app_payloads(fetchers)
+    assert [s["name"] for s in sources] == ["parlayplay", "rebet"]
+    assert sources[0]["payload"] == {"players": [1]}
+    assert sources[1]["payload"] is True
+
+
+def test_fetch_app_payloads_defaults_to_feed2_cloud_registry(monkeypatch):
+    """The canonical fetcher list is Feed 2's CLOUD_APP_FETCHERS (never the
+    local_only superset unless EDGE_SCAN_LOCAL_APPS=1) — monkeypatch each cloud
+    app's payload_fn to prove the default path resolves them, hermetically."""
+    import edge.ev_run_cli as ev_run_cli
+    monkeypatch.delenv("EDGE_SCAN_LOCAL_APPS", raising=False)
+    monkeypatch.setattr(ev_run_cli._parlayplay, "fetch_offering",
+                        lambda: {"players": []})
+    sources = scan.fetch_app_payloads()
+    names = [s["name"] for s in sources]
+    assert names == [f["name"] for f in ev_run_cli.CLOUD_APP_FETCHERS]
+    assert "onyxodds" not in names   # local_only never rides the CI default

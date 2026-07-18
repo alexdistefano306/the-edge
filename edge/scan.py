@@ -133,8 +133,34 @@ PROJECTABLE = {"Strikeouts", "Hits", "Total Bases"}
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def collect_props(league, cfg):
-    """Pull and merge both DFS boards for one league, sourcing each book with
+def fetch_app_payloads(app_fetchers=None):
+    """One whole-board pull per registry bet-target app, fetched ONCE per run and
+    shared by every league's collect_props (ParlayPlay's board is one ~6MB GET
+    behind a Cloudflare wall — per-league refetches would re-pay both). Reuses
+    Feed 2's fetcher registry verbatim (edge.ev_run_cli.CLOUD_APP_FETCHERS is the
+    canonical list; apps with no shared payload carry a truthy sentinel and fetch
+    per league inside parse_fn). Set EDGE_SCAN_LOCAL_APPS=1 on a LOCAL run to use
+    the superset with browser-session apps (onyxodds) — never in CI, which has no
+    browser/session. A dead payload is loud + skipped: the returned list only
+    carries sources whose payload arrived."""
+    if app_fetchers is None:
+        if os.environ.get("EDGE_SCAN_LOCAL_APPS") == "1":
+            from edge.ev_run_local import LOCAL_APP_FETCHERS as app_fetchers
+        else:
+            from edge.ev_run_cli import CLOUD_APP_FETCHERS as app_fetchers
+    sources = []
+    for af in app_fetchers:
+        try:
+            payload = af["payload_fn"]()
+        except Exception as e:
+            print(f"{af['name']}: FAILED ({type(e).__name__}: {str(e)[:90]}) — skipping")
+            continue
+        sources.append({"name": af["name"], "payload": payload, "parse_fn": af["parse_fn"]})
+    return sources
+
+
+def collect_props(league, cfg, app_sources=None):
+    """Pull and merge the DFS boards for one league, sourcing each book with
     THIS league's own ids from `cfg` (an `edge.leagues.LEAGUES` row): PrizePicks
     by `pp_league_id`, Underdog by `ud_sport_id`, both honoring `mlb_team_names`
     (False off-MLB so the MLB full_name abbreviation table can't mangle e.g. WNBA
@@ -144,7 +170,15 @@ def collect_props(league, cfg):
     tests/test_scan_golden_mlb.py). A board that fails is skipped loudly, not
     silently. Every sourced prop is tagged with `league` BEFORE the merge so the
     (league, player, prop_type, line, platform) dedupe key is populated —
-    normalize_prop creates the field, this loop fills its value."""
+    normalize_prop creates the field, this loop fills its value.
+
+    `app_sources` (fetch_app_payloads() output, default none) adds the registry
+    bet-target apps' boards: each source's parse_fn slices ITS one pre-fetched
+    payload for this league (per-league fetch for sentinel-payload apps),
+    fail-soft per app. PP/UD stay FIRST in the merge so a shared prop keeps the
+    primary boards' richer team/opponent fields as its base — apps then ride the
+    same dedupe (odds_by_platform keeps every app's price) and app-only lines
+    become their own candidates."""
     fetchers = []
     if cfg.get("pp_league_id"):
         fetchers.append(("PrizePicks", lambda: prizepicks.fetch_board(
@@ -153,6 +187,9 @@ def collect_props(league, cfg):
     if cfg.get("ud_sport_id"):
         fetchers.append(("Underdog", lambda: underdog.fetch_board(
             sport_id=cfg["ud_sport_id"], mlb_team_names=cfg["mlb_team_names"])))
+    for src in (app_sources or []):
+        fetchers.append((src["name"], lambda src=src: src["parse_fn"](
+            src["payload"], league, cfg)))
     boards = []
     for name, fn in fetchers:
         try:
@@ -1286,6 +1323,11 @@ def main(top_n=15, publish=False):
     # still skipped fail-soft rather than emitting un-enriched props.
     import time
     leagues = _feed1_leagues()
+    # Registry bet-target app boards (parlayplay/rebet/prophetx; + onyxodds when
+    # EDGE_SCAN_LOCAL_APPS=1 on a local run): whole-board payloads pulled once,
+    # sliced per league below. Their prices feed edge_block, so an app carrying
+    # the best predicted EV can put its prop in the focus set.
+    app_sources = fetch_app_payloads()
 
     all_entries = []
     counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
@@ -1302,7 +1344,7 @@ def main(top_n=15, publish=False):
         if enrich is None:
             print(f"[{key}] projector registered but no scan enricher — skipping")
             continue
-        props = dedupe_props(collect_props(key, cfg))
+        props = dedupe_props(collect_props(key, cfg, app_sources))
         print(f"[{key}] merged + deduped: {len(props)} props")
         # build_board ranks + marks in_focus WITHIN this call only (its `scored`/
         # `ranked` lists are local), so calling it once per league already gives

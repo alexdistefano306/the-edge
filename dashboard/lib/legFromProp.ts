@@ -11,7 +11,9 @@ export function legFromProp(p: Prop): Leg | null {
     line: p.line,
     side: e.side,
     american: e.best.american,
-    multiplier: e.best.multiplier,
+    // sportsbook-app legs price via `american` and carry no payout multiplier —
+    // 1.0 is the neutral leg weight the slip math expects for those
+    multiplier: e.best.multiplier ?? 1,
     edge: e.best.edge,
   };
 }

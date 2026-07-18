@@ -8,7 +8,8 @@ data structure. Pure — timestamps and source counts are injected by the caller
 import re
 
 from edge.prerank import prerank_score, VARIANCE_WEIGHT
-from edge.odds import UD_BASE, PP_BASE, dfs_breakeven, compute_edge
+from edge.odds import UD_BASE, PP_BASE, dfs_breakeven, compute_edge, american_to_implied
+from edge.apps import APPS
 from edge.projection.registry import PROJECTORS
 
 # prop_type -> the per-game gamelog stat key it maps to (sourced from the MLB
@@ -58,6 +59,11 @@ def _side_and_p(prob_over, lean):
 def edge_block(prop, prob_over):
     """Per-platform breakeven + edge for the model's leaned side, plus the best.
     PrizePicks is flat (1.0x); Underdog uses the leaned side's payout_multiplier.
+    Registry bet-target apps (edge.apps: parlayplay/rebet/onyxodds/...) price the
+    leaned side too — 'sportsbook' kind off its per-side American, 'pickem' off
+    its multiplier — so an app carrying the best predicted EV wins `best` and the
+    prop competes for the focus set on that app's price (mirrors ev._breakevens'
+    app branch; anchor-role apps are probability sources, never bet targets).
     Returns {my_p, side, best: {platform, breakeven, edge}|None, by_platform}."""
     side, my_p = _side_and_p(prob_over, _lean(prob_over))
     platforms = prop.get("platforms") or ([prop["platform"]] if prop.get("platform") else [])
@@ -68,6 +74,7 @@ def edge_block(prop, prob_over):
     by_platform = {}
     for platform in platforms:
         kind = _platform_kind(platform)
+        name = str(platform or "").lower()
         if kind == "pp":
             be = dfs_breakeven(PP_BASE, 1.0)
             source, american, mult = "prizepicks_assumed", None, 1.0
@@ -78,6 +85,23 @@ def edge_block(prop, prob_over):
                 continue
             be = dfs_breakeven(UD_BASE, mult)
             source, american = "underdog_real", side_odds.get("american")
+        elif name in APPS and APPS[name].get("enabled") and APPS[name].get("role") == "target":
+            cfg = APPS[name]
+            side_odds = (obp.get(platform) or {}).get(side) or {}
+            if cfg["kind"] == "sportsbook":
+                american = side_odds.get("american")
+                if american is None:
+                    continue        # leaned side not priced (one-sided market)
+                be = american_to_implied(american)
+                source, mult = f"{name}_real", None
+            elif cfg["kind"] == "pickem":
+                mult = side_odds.get("multiplier") or cfg.get("flat_multiplier")
+                if not mult:
+                    continue
+                be = dfs_breakeven(cfg["base_decimal"], mult)
+                source, american = f"{name}_real", side_odds.get("american")
+            else:
+                continue
         else:
             continue
         by_platform[platform] = {"breakeven": round(be, 4),

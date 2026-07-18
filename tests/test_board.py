@@ -266,3 +266,87 @@ def test_ranking_prefers_cal_p_when_present():
     by = {e["player"]: e for e in entries}
     assert by["B"]["rank"] == 1 and by["B"]["in_focus"]
     assert by["A"]["edge"]["my_p"] == 0.95          # displayed edge still raw
+
+
+# ---- registry bet-target apps price the leaned side (focus-area ingestion) ----
+
+
+def test_edge_block_sportsbook_app_prices_leaned_side():
+    prop = {"player": "x", "prop_type": "Points", "line": 18.5, "platform": "parlayplay",
+            "odds": {"over": {"american": -110, "multiplier": None},
+                     "under": {"american": -120, "multiplier": None}}}
+    eb = edge_block(prop, 0.62)            # leans OVER
+    assert eb["best"]["platform"] == "parlayplay"
+    assert eb["best"]["source"] == "parlayplay_real"
+    assert eb["best"]["breakeven"] == pytest.approx(110.0 / 210.0, abs=1e-4)
+    assert eb["best"]["edge"] == pytest.approx(0.62 - 110.0 / 210.0, abs=1e-3)
+    assert eb["best"]["american"] == -110
+    assert eb["best"]["multiplier"] is None
+
+
+def test_edge_block_app_with_best_price_wins_best_across_books():
+    prop = {"player": "x", "prop_type": "Points", "line": 18.5,
+            "platforms": ["PrizePicks", "parlayplay"],
+            "odds_by_platform": {
+                "PrizePicks": None,   # flat 0.5493
+                "parlayplay": {"over": {"american": -102, "multiplier": None},
+                               "under": {"american": -125, "multiplier": None}}}}
+    eb = edge_block(prop, 0.62)
+    # parlayplay -102 -> 0.5050 breakeven beats PP's flat 0.5493
+    assert eb["best"]["platform"] == "parlayplay"
+    assert set(eb["by_platform"]) == {"PrizePicks", "parlayplay"}
+    assert eb["by_platform"]["PrizePicks"]["edge"] < eb["by_platform"]["parlayplay"]["edge"]
+
+
+def test_edge_block_app_one_sided_leaned_side_unpriced_is_skipped():
+    prop = {"player": "x", "prop_type": "Points", "line": 18.5, "platform": "rebet",
+            "odds": {"over": {"american": None, "multiplier": None},
+                     "under": {"american": -130, "multiplier": None}}}
+    eb = edge_block(prop, 0.62)            # leans OVER; rebet only priced the under
+    assert eb["best"] is None
+    assert eb["by_platform"] == {}
+
+
+def test_edge_block_anchor_role_app_is_never_a_bet_target(monkeypatch):
+    import edge.board as board
+    monkeypatch.setitem(board.APPS, "fakeexchange",
+                        {"kind": "sportsbook", "role": "anchor", "enabled": True})
+    prop = {"player": "x", "prop_type": "Points", "line": 18.5, "platform": "fakeexchange",
+            "odds": {"over": {"american": -105, "multiplier": None}}}
+    eb = edge_block(prop, 0.62)
+    assert eb["best"] is None              # anchors are probability sources only
+
+
+def test_edge_block_pickem_app_uses_registry_payout_shape(monkeypatch):
+    import edge.board as board
+    monkeypatch.setitem(board.APPS, "fakepickem",
+                        {"kind": "pickem", "role": "target", "enabled": True,
+                         "base_decimal": 1.8, "flat_multiplier": 1.0})
+    prop = {"player": "x", "prop_type": "Points", "line": 18.5, "platform": "fakepickem",
+            "odds": None}
+    eb = edge_block(prop, 0.62)
+    assert eb["best"]["source"] == "fakepickem_real"
+    assert eb["best"]["breakeven"] == pytest.approx(1.0 / 1.8, abs=1e-4)
+
+
+def test_build_board_app_best_price_can_put_prop_in_focus():
+    """The point of the feature: at the SAME model probability, the prop carrying
+    a sharper app price out-ranks the PP-flat one and takes the focus slot."""
+    props = [
+        {"player": "PPOnly", "prop_type": "Points", "line": 18.5,
+         "platforms": ["PrizePicks"], "odds_by_platform": {"PrizePicks": None}},
+        {"player": "AppPriced", "prop_type": "Points", "line": 18.5,
+         "platforms": ["PrizePicks", "parlayplay"],
+         "odds_by_platform": {
+             "PrizePicks": None,
+             "parlayplay": {"over": {"american": 105, "multiplier": None},
+                            "under": {"american": -135, "multiplier": None}}}},
+    ]
+    E = {"inputs": {}, "recent_form": {}, "splits": {}, "context": {}, "data_gaps": []}
+    em = {p["player"]: {**E, "projection": {"mu": 20, "prob_over": 0.62,
+                                            "variance_class": "stable"}} for p in props}
+    entries = build_board(props, lambda p: em[p["player"]], top_n=1)
+    bp = {e["player"]: e for e in entries}
+    assert bp["AppPriced"]["rank"] == 1 and bp["AppPriced"]["in_focus"] is True
+    assert bp["AppPriced"]["edge"]["best"]["platform"] == "parlayplay"
+    assert bp["PPOnly"]["rank"] == 2 and bp["PPOnly"]["in_focus"] is False
