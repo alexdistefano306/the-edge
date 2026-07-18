@@ -101,7 +101,7 @@ export function BetForm({ boardProps, onSaved }: { boardProps: Prop[]; onSaved: 
         {pickable.map((p) => (
           <button key={p.id} onClick={() => addLeg(p)} className="flex w-full items-center justify-between border-b border-neutral-900 py-1 text-left hover:bg-neutral-900">
             <span>{p.player} {p.prop_type} {p.edge!.side === "over" ? "o" : "u"}{p.line}</span>
-            <span className="text-neutral-500">{p.edge!.best!.multiplier.toFixed(2)}×</span>
+            <span className="text-neutral-500">{(p.edge!.best!.multiplier ?? 1).toFixed(2)}×</span>
           </button>
         ))}
       </div>

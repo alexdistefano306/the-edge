@@ -28,8 +28,11 @@ export function PropRow({ prop, selected, onSelect }:
             title={
               prop.edge?.best
                 ? `edge ${fmtEdgePts(prop.edge.best.edge)} pts · breakeven ${fmtPct(prop.edge.best.breakeven)} · ${
-                    prop.edge.best.source === "underdog_real"
-                      ? `${fmtAmerican(prop.edge.best.american)} ${prop.edge.best.multiplier}x`
+                    // "<book>_real" = a real captured price (underdog_real, parlayplay_real, …);
+                    // anything else is PrizePicks' assumed flat slip
+                    prop.edge.best.source.endsWith("_real")
+                      ? [fmtAmerican(prop.edge.best.american), prop.edge.best.multiplier ? `${prop.edge.best.multiplier}x` : null]
+                          .filter(Boolean).join(" ") || "real price"
                       : "PP assumed"
                   } · ${prop.edge.best.platform}`
                 : "no priced side"

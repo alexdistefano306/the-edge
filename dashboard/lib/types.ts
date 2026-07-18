@@ -26,9 +26,11 @@ export interface Splits { home: SplitSide; away: SplitSide; }
 export interface PlatformEdge {
   breakeven: number;
   edge: number;
-  source: "underdog_real" | "prizepicks_assumed";
+  // "<book>_real" = a real captured price (underdog_real, parlayplay_real, rebet_real, …);
+  // "prizepicks_assumed" = PP's assumed flat slip. Registry apps make this open-ended.
+  source: string;
   american: number | null;
-  multiplier: number;
+  multiplier: number | null;
 }
 
 export interface Edge {
