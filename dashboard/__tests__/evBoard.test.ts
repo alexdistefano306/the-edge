@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
-  EV_HIGHLIGHT, LINE_GAP_HIGHLIGHT, evSlipProb, isEdgedRow, isHighlighted, isHotRow, isNearMissRow,
-  leaguesPresent, rowKey, rowLeague, samePlatform, tierLabel,
+  EV_HIGHLIGHT, LINE_GAP_HIGHLIGHT, bestBetScore, evSlipProb, isEdgedRow, isHighlighted, isHotRow, isNearMissRow,
+  leaguesPresent, rankEdged, rowKey, rowLeague, samePlatform, tierLabel,
 } from "@/lib/evBoard";
 import type { EvRow } from "@/lib/evBoard";
 
@@ -83,6 +83,37 @@ describe("line-gap and one-sided row classes", () => {
 
   it("rowKey is stable for the same row", () => {
     expect(rowKey(row(0.6))).toBe(rowKey(row(0.6)));
+  });
+});
+
+describe("best-bet ranking", () => {
+  it("orders same-tier rows by edge, highest first", () => {
+    const ranked = rankEdged([row(0.56), row(0.62), row(0.58)]);
+    expect(ranked.map((r) => r.consensus_p)).toEqual([0.62, 0.58, 0.56]);
+  });
+
+  it("demotes a translated line-gap row below an equal-edge sharp row", () => {
+    const sharp = row(0.53 + 0.08);             // +8pt sharp exact
+    const gap = gapRow(0.08);                    // +8pt translated (higher floor)
+    expect(bestBetScore(sharp)).toBeGreaterThan(bestBetScore(gap));
+    expect(rankEdged([gap, sharp])[0]).toBe(sharp);
+  });
+
+  it("penalizes wide-sigma discrepancy rows so a smaller-gap edge can outrank a bigger raw one", () => {
+    const wide: EvRow = { ...gapRow(0.14), discrepancy: true, gap: 12, gap_sigma: 3.5 };
+    const tight: EvRow = { ...gapRow(0.12), discrepancy: true, gap: 4, gap_sigma: 1.1 };
+    // raw edge favors `wide` (+14 vs +12) but the 3.5σ penalty pushes `tight` ahead
+    expect(bestBetScore(tight)).toBeGreaterThan(bestBetScore(wide));
+  });
+
+  it("drops null-edge informational rows out of the ranked list", () => {
+    expect(rankEdged([row(0.6), informationalRow])).toEqual([row(0.6)]);
+  });
+
+  it("is a stable sort for exactly-tied scores", () => {
+    const a = { ...row(0.6), player: "A" };
+    const b = { ...row(0.6), player: "B" };
+    expect(rankEdged([a, b]).map((r) => r.player)).toEqual(["A", "B"]);
   });
 });
 

@@ -90,6 +90,32 @@ export function isEdgedRow(r: EvRow): boolean {
   return r.line_match || !!r.line_gap;
 }
 
+/** Best-bet ranking score — how far a row's edge clears ITS OWN trust bar, so the
+ * board orders by bet quality, not raw edge. Same-tier rows therefore sort by edge
+ * (score = edge − a constant floor), while a shakier tier is discounted: a
+ * two-sided sharp read outranks an anchor/soft/translated row of equal edge. Wide
+ * line-gap discrepancies (already shrunk toward breakeven in edge.lines) take a
+ * further penalty scaled by how many sigmas past the trusted window they sit;
+ * one-sided (vig-estimated) rows a small flat one. Null-edge rows sink to the
+ * bottom. Mirrors the tier floors in isHighlighted so "ranked" and "highlighted"
+ * agree on what a good bet is. */
+export function bestBetScore(r: EvRow): number {
+  if (r.market_edge == null) return -Infinity;
+  const floor = r.line_gap ? LINE_GAP_HIGHLIGHT : (TIER_HIGHLIGHT[r.anchor_tier ?? "sharp"] ?? EV_HIGHLIGHT);
+  let score = r.market_edge - floor;
+  if (r.discrepancy && r.gap_sigma) score -= 0.02 * Math.max(0, r.gap_sigma - 1);
+  if (r.one_sided) score -= 0.01;
+  return score;
+}
+
+/** Actionable rows, ordered best bet → worst by bestBetScore (stable within ties). */
+export function rankEdged(rows: EvRow[]): EvRow[] {
+  return rows.filter(isEdgedRow)
+    .map((r, i) => [r, i] as const)
+    .sort((a, b) => (bestBetScore(b[0]) - bestBetScore(a[0])) || (a[1] - b[1]))
+    .map(([r]) => r);
+}
+
 /** Informational only: no book prices this line and no translation was attempted
  * (or it failed) — no side, no edge, no place in the slip. */
 export function isNearMissRow(r: EvRow): boolean {
