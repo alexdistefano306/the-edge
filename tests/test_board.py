@@ -1,3 +1,5 @@
+import collections
+
 from edge.board import slug, build_board_entry, build_board, board_envelope
 
 PROP = {
@@ -350,3 +352,67 @@ def test_build_board_app_best_price_can_put_prop_in_focus():
     assert bp["AppPriced"]["rank"] == 1 and bp["AppPriced"]["in_focus"] is True
     assert bp["AppPriced"]["edge"]["best"]["platform"] == "parlayplay"
     assert bp["PPOnly"]["rank"] == 2 and bp["PPOnly"]["in_focus"] is False
+
+
+# ---- diversity-aware focus selection (fix low-line / one-player domination) ---
+
+def _diverse_enrich(prob=0.66):
+    E = {"inputs": {}, "recent_form": {}, "splits": {}, "context": {}, "data_gaps": []}
+    return lambda p: {**E, "projection": {"mu": 10, "prob_over": prob,
+                                          "variance_class": "stable"}}
+
+
+def _priced(player, prop_type, line, platform="parlayplay", american=120):
+    return {"player": player, "prop_type": prop_type, "line": line,
+            "platforms": [platform],
+            "odds_by_platform": {platform: {"over": {"american": american, "multiplier": None},
+                                            "under": {"american": -150, "multiplier": None}}}}
+
+
+def test_focus_caps_one_pick_per_player_by_default():
+    # one star with 6 correlated props + 5 other players with 1 each
+    props = [_priced("Star", pt, 10.5) for pt in
+             ("Points", "Rebounds", "Assists", "Pts+Rebs", "Pts+Asts", "Rebs+Asts")]
+    props += [_priced(f"P{i}", "Points", 12.5) for i in range(5)]
+    entries = build_board(props, _diverse_enrich(), top_n=6)
+    focus = [e for e in entries if e["in_focus"]]
+    players = collections.Counter(e["player"] for e in focus)
+    assert len(focus) == 6
+    assert players["Star"] == 1              # 6 correlated Star legs collapse to her best one
+    assert len(players) == 6                 # six distinct players
+
+
+def test_focus_prop_type_cap_forces_variety():
+    # 12 Total Bases hitters + 4 Strikeouts pitchers; cap must let pitchers in
+    props = [_priced(f"H{i}", "Total Bases", 1.5) for i in range(12)]
+    props += [_priced(f"P{i}", "Strikeouts", 6.5, platform="Underdog", american=-115) for i in range(4)]
+    entries = build_board(props, _diverse_enrich(), top_n=9)   # cap = max(3, ceil(9/3)) = 3
+    focus = [e for e in entries if e["in_focus"]]
+    types = collections.Counter(e["prop_type"] for e in focus)
+    assert types["Strikeouts"] >= 1          # variety cap frees slots for the other type
+    assert types["Total Bases"] <= 6         # not the entire board
+
+
+def test_focus_fill_relaxes_caps_rather_than_underfill():
+    # only Total Bases available and all one player-per: fill must still reach top_n
+    props = [_priced(f"H{i}", "Total Bases", 1.5) for i in range(20)]
+    entries = build_board(props, _diverse_enrich(), top_n=15)
+    focus = [e for e in entries if e["in_focus"]]
+    assert len(focus) == 15                  # under-filling is worse than exceeding the type cap
+    assert len({e["player"] for e in focus}) == 15   # still 1 per player
+
+
+def test_focus_selection_keeps_score_order_ranking():
+    # in_focus never reorders the board; rank still strictly by score
+    props = [_priced(f"P{i}", "Points", 12.5) for i in range(5)]
+    entries = [e for e in build_board(props, _diverse_enrich(), top_n=3) if e["projectable"]]
+    ranks = [e["rank"] for e in entries]
+    assert ranks == sorted(ranks)            # 1..N in order
+    assert [e["in_focus"] for e in entries][:3] == [True, True, True]
+
+
+def test_focus_per_player_can_be_relaxed_explicitly():
+    props = [_priced("Star", pt, 10.5) for pt in ("Points", "Rebounds", "Assists")]
+    entries = build_board(props, _diverse_enrich(), top_n=3, per_player=99, prop_type_cap=99)
+    focus = [e for e in entries if e["in_focus"]]
+    assert sum(1 for e in focus if e["player"] == "Star") == 3   # opt back into concentration
