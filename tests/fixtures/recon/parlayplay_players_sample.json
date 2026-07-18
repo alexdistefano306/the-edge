@@ -1,0 +1,1871 @@
+{
+ "players": [
+  {
+   "id": 356766,
+   "match": {
+    "id": 1520034,
+    "sport": {
+     "id": 2,
+     "sportName": "Basketball",
+     "leagues": [
+      {
+       "id": 0,
+       "leagueName": "Women's NBA",
+       "leagueNameShort": "WNBA",
+       "slug": "wnba",
+       "sport": 2,
+       "popularity": 985.0,
+       "allowedPlayersPerMatch": 10
+      }
+     ]
+    },
+    "league": {
+     "id": 0,
+     "leagueName": "Women's NBA",
+     "leagueNameShort": "WNBA",
+     "slug": "wnba",
+     "sport": 2,
+     "popularity": 985.0,
+     "allowedPlayersPerMatch": 10
+    },
+    "season": null,
+    "slug": "phoenix-mercury-connecticut-sun-2026-07-18-bbcbce0f",
+    "homeTeam": {
+     "id": 374359,
+     "teamname": "Phoenix Mercury",
+     "teamnameAbbr": "Mercury",
+     "teamAbbreviation": "PHX"
+    },
+    "awayTeam": {
+     "id": 9802,
+     "teamname": "Connecticut Sun",
+     "teamnameAbbr": "Sun",
+     "teamAbbreviation": "CON"
+    },
+    "scoreHome": 0,
+    "scoreAway": 0,
+    "matchPeriod": "",
+    "matchType": "regular",
+    "homeWinProb": 0.0,
+    "awayWinProb": 0.0,
+    "drawProb": 0.0,
+    "matchId": 1520034,
+    "matchDate": "2026-07-17T22:00:00-04:00",
+    "matchStatus": 0,
+    "matchName": null,
+    "matchGroup": null,
+    "timeLeft": "",
+    "timeToStart": "6m",
+    "timeToStartMin": 6
+   },
+   "player": {
+    "id": 2438630,
+    "firstName": "Olivia",
+    "lastName": "Nelson-Ododa",
+    "fullName": "Olivia Nelson-Ododa",
+    "nameInitial": "O. Nelson-Ododa",
+    "image": "https://cdn.parlayplay.io/media/players/Olivia-Nelson-Ododa25.png",
+    "position": "C",
+    "popularity": 401.0,
+    "sport": {
+     "id": 2,
+     "sportName": "Basketball",
+     "leagues": [
+      {
+       "id": 0,
+       "leagueName": "Women's NBA",
+       "leagueNameShort": "WNBA",
+       "slug": "wnba",
+       "sport": 2,
+       "popularity": 985.0,
+       "allowedPlayersPerMatch": 10
+      }
+     ]
+    },
+    "team": {
+     "id": 9802,
+     "teamname": "Connecticut Sun",
+     "teamnameAbbr": "Sun",
+     "teamAbbreviation": "CON"
+    }
+   },
+   "stats": [
+    {
+     "challengeName": "Points",
+     "challengeOption": "bb_points",
+     "challengeUnits": "PTS",
+     "challengePopularity": "200.00",
+     "matchPeriods": [
+      "FG",
+      "H1",
+      "Q1"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 7,
+     "altLines": {
+      "market": "Player Points",
+      "values": [
+       {
+        "selectionPoints": 2.5,
+        "matchPeriod": "Q1",
+        "decimalPriceOver": 1.85,
+        "decimalPriceUnder": 1.72,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "1st Quarter Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       },
+       {
+        "selectionPoints": 7.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.1,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       },
+       {
+        "selectionPoints": 9.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.31,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       },
+       {
+        "selectionPoints": 11.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.84,
+        "decimalPriceUnder": 1.77,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       },
+       {
+        "selectionPoints": 14.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.9,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       },
+       {
+        "selectionPoints": 17.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 5.56,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       },
+       {
+        "selectionPoints": 19.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 6.8,
+        "decimalPriceUnder": 0.0,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Points",
+        "challengeType": {
+         "challengeName": "Points",
+         "challengeOption": "bb_points",
+         "challengeUnits": "PTS"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Rebounds",
+     "challengeOption": "bb_rebounds",
+     "challengeUnits": "REB",
+     "challengePopularity": "150.00",
+     "matchPeriods": [
+      "FG",
+      "H1",
+      "Q1"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 8,
+     "altLines": {
+      "market": "Player Rebounds",
+      "values": [
+       {
+        "selectionPoints": 4.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.06,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 5.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.26,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 6.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.57,
+        "decimalPriceUnder": 2.02,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 7.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.1,
+        "decimalPriceUnder": 1.54,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 8.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.79,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 9.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 3.62,
+        "decimalPriceUnder": 0.0,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 10.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 5.71,
+        "decimalPriceUnder": 0.0,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       },
+       {
+        "selectionPoints": 11.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 6.54,
+        "decimalPriceUnder": 0.0,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Rebounds",
+        "challengeType": {
+         "challengeName": "Rebounds",
+         "challengeOption": "bb_rebounds",
+         "challengeUnits": "REB"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Assists",
+     "challengeOption": "bb_assists",
+     "challengeUnits": "AST",
+     "challengePopularity": "120.00",
+     "matchPeriods": [
+      "FG",
+      "H1",
+      "Q1"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 4,
+     "altLines": {
+      "market": "Player Assists",
+      "values": [
+       {
+        "selectionPoints": 1.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.46,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Assists",
+        "challengeType": {
+         "challengeName": "Assists",
+         "challengeOption": "bb_assists",
+         "challengeUnits": "AST"
+        }
+       },
+       {
+        "selectionPoints": 2.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.3,
+        "decimalPriceUnder": 1.44,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Assists",
+        "challengeType": {
+         "challengeName": "Assists",
+         "challengeOption": "bb_assists",
+         "challengeUnits": "AST"
+        }
+       },
+       {
+        "selectionPoints": 3.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 4.22,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Assists",
+        "challengeType": {
+         "challengeName": "Assists",
+         "challengeOption": "bb_assists",
+         "challengeUnits": "AST"
+        }
+       },
+       {
+        "selectionPoints": 4.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 6.98,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Assists",
+        "challengeType": {
+         "challengeName": "Assists",
+         "challengeOption": "bb_assists",
+         "challengeUnits": "AST"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Pts + Reb + Ast",
+     "challengeOption": "bb_ptsRebAst",
+     "challengeUnits": "P+R+A",
+     "challengePopularity": "99.00",
+     "matchPeriods": [
+      "FG",
+      "H1",
+      "Q1"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 4,
+     "altLines": {
+      "market": "Player Points + Rebounds + Assists",
+      "values": [
+       {
+        "selectionPoints": 19.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.55,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Reb + Ast",
+         "challengeOption": "bb_ptsRebAst",
+         "challengeUnits": "P+R+A"
+        }
+       },
+       {
+        "selectionPoints": 20.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.74,
+        "decimalPriceUnder": 1.86,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Points + Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Reb + Ast",
+         "challengeOption": "bb_ptsRebAst",
+         "challengeUnits": "P+R+A"
+        }
+       },
+       {
+        "selectionPoints": 24.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 3.0,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Reb + Ast",
+         "challengeOption": "bb_ptsRebAst",
+         "challengeUnits": "P+R+A"
+        }
+       },
+       {
+        "selectionPoints": 29.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 6.78,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Reb + Ast",
+         "challengeOption": "bb_ptsRebAst",
+         "challengeUnits": "P+R+A"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Pts + Reb",
+     "challengeOption": "bb_ptsReb",
+     "challengeUnits": "P+R",
+     "challengePopularity": "98.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 5,
+     "altLines": {
+      "market": "Player Points + Rebounds",
+      "values": [
+       {
+        "selectionPoints": 14.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.19,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds",
+        "challengeType": {
+         "challengeName": "Pts + Reb",
+         "challengeOption": "bb_ptsReb",
+         "challengeUnits": "P+R"
+        }
+       },
+       {
+        "selectionPoints": 18.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.78,
+        "decimalPriceUnder": 1.82,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Points + Rebounds",
+        "challengeType": {
+         "challengeName": "Pts + Reb",
+         "challengeOption": "bb_ptsReb",
+         "challengeUnits": "P+R"
+        }
+       },
+       {
+        "selectionPoints": 19.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.08,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds",
+        "challengeType": {
+         "challengeName": "Pts + Reb",
+         "challengeOption": "bb_ptsReb",
+         "challengeUnits": "P+R"
+        }
+       },
+       {
+        "selectionPoints": 24.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 4.36,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds",
+        "challengeType": {
+         "challengeName": "Pts + Reb",
+         "challengeOption": "bb_ptsReb",
+         "challengeUnits": "P+R"
+        }
+       },
+       {
+        "selectionPoints": 29.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 10.0,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Rebounds",
+        "challengeType": {
+         "challengeName": "Pts + Reb",
+         "challengeOption": "bb_ptsReb",
+         "challengeUnits": "P+R"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Pts + Ast",
+     "challengeOption": "bb_ptsAst",
+     "challengeUnits": "P+A",
+     "challengePopularity": "97.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 4,
+     "altLines": {
+      "market": "Player Points + Assists",
+      "values": [
+       {
+        "selectionPoints": 9.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.1,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Ast",
+         "challengeOption": "bb_ptsAst",
+         "challengeUnits": "P+A"
+        }
+       },
+       {
+        "selectionPoints": 13.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.78,
+        "decimalPriceUnder": 1.82,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Points + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Ast",
+         "challengeOption": "bb_ptsAst",
+         "challengeUnits": "P+A"
+        }
+       },
+       {
+        "selectionPoints": 14.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.09,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Ast",
+         "challengeOption": "bb_ptsAst",
+         "challengeUnits": "P+A"
+        }
+       },
+       {
+        "selectionPoints": 19.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 5.05,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Points + Assists",
+        "challengeType": {
+         "challengeName": "Pts + Ast",
+         "challengeOption": "bb_ptsAst",
+         "challengeUnits": "P+A"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Reb + Ast",
+     "challengeOption": "bb_rebAst",
+     "challengeUnits": "R+A",
+     "challengePopularity": "96.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 4,
+     "altLines": {
+      "market": "Player Rebounds + Assists",
+      "values": [
+       {
+        "selectionPoints": 7.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.25,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Reb + Ast",
+         "challengeOption": "bb_rebAst",
+         "challengeUnits": "R+A"
+        }
+       },
+       {
+        "selectionPoints": 9.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.96,
+        "decimalPriceUnder": 1.66,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Reb + Ast",
+         "challengeOption": "bb_rebAst",
+         "challengeUnits": "R+A"
+        }
+       },
+       {
+        "selectionPoints": 11.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 3.31,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Reb + Ast",
+         "challengeOption": "bb_rebAst",
+         "challengeUnits": "R+A"
+        }
+       },
+       {
+        "selectionPoints": 14.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 7.79,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Rebounds + Assists",
+        "challengeType": {
+         "challengeName": "Reb + Ast",
+         "challengeOption": "bb_rebAst",
+         "challengeUnits": "R+A"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Double Double",
+     "challengeOption": "bb_dd",
+     "challengeUnits": "DD",
+     "challengePopularity": "65.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 1,
+     "altLines": {
+      "market": "Player Double Double",
+      "values": [
+       {
+        "selectionPoints": 0.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 4.5,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Double Double",
+        "challengeType": {
+         "challengeName": "Double Double",
+         "challengeOption": "bb_dd",
+         "challengeUnits": "DD"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "First Point Scorer",
+     "challengeOption": "bb_firstBasket",
+     "challengeUnits": "1st Pts",
+     "challengePopularity": "53.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 1,
+     "altLines": {
+      "market": "First Basket Including FT",
+      "values": [
+       {
+        "selectionPoints": 0.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 5.34,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "First Basket Including FT",
+        "challengeType": {
+         "challengeName": "First Point Scorer",
+         "challengeOption": "bb_firstBasket",
+         "challengeUnits": "1st Pts"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "hasSlashedLine": false,
+   "hasPayoutBoost": false,
+   "altLineCount": 38
+  },
+  {
+   "id": 356351,
+   "match": {
+    "id": 1461817,
+    "sport": {
+     "id": 6,
+     "sportName": "Baseball",
+     "leagues": [
+      {
+       "id": 0,
+       "leagueName": "Major League Baseball",
+       "leagueNameShort": "MLB",
+       "slug": "mlb",
+       "sport": 6,
+       "popularity": 987.0,
+       "allowedPlayersPerMatch": 3
+      }
+     ]
+    },
+    "league": {
+     "id": 0,
+     "leagueName": "Major League Baseball",
+     "leagueNameShort": "MLB",
+     "slug": "mlb",
+     "sport": 6,
+     "popularity": 987.0,
+     "allowedPlayersPerMatch": 3
+    },
+    "season": null,
+    "slug": "seattle-mariners-san-francisco-giants-2026-07-17-10078752",
+    "homeTeam": {
+     "id": 6191,
+     "teamname": "Seattle Mariners",
+     "teamnameAbbr": "Mariners",
+     "teamAbbreviation": "SEA"
+    },
+    "awayTeam": {
+     "id": 6193,
+     "teamname": "San Francisco Giants",
+     "teamnameAbbr": "Giants",
+     "teamAbbreviation": "SF"
+    },
+    "scoreHome": 0,
+    "scoreAway": 0,
+    "matchPeriod": "",
+    "matchType": "regular",
+    "homeWinProb": 0.626,
+    "awayWinProb": 0.374,
+    "drawProb": 0.0,
+    "matchId": 1461817,
+    "matchDate": "2026-07-17T22:10:00-04:00",
+    "matchStatus": 0,
+    "matchName": null,
+    "matchGroup": null,
+    "timeLeft": "",
+    "timeToStart": "30m",
+    "timeToStartMin": 30
+   },
+   "player": {
+    "id": 2662817,
+    "firstName": "Landen",
+    "lastName": "Roupp",
+    "fullName": "Landen Roupp",
+    "nameInitial": "L. Roupp",
+    "image": "https://cdn.parlayplay.io/media/players/Landen_Roupp.png",
+    "position": "SP",
+    "popularity": 900.0,
+    "sport": {
+     "id": 6,
+     "sportName": "Baseball",
+     "leagues": [
+      {
+       "id": 0,
+       "leagueName": "Major League Baseball",
+       "leagueNameShort": "MLB",
+       "slug": "mlb",
+       "sport": 6,
+       "popularity": 987.0,
+       "allowedPlayersPerMatch": 3
+      }
+     ]
+    },
+    "team": {
+     "id": 6193,
+     "teamname": "San Francisco Giants",
+     "teamnameAbbr": "Giants",
+     "teamAbbreviation": "SF"
+    }
+   },
+   "stats": [
+    {
+     "challengeName": "SO (K)",
+     "challengeOption": "bab_pitchingStrikeouts",
+     "challengeUnits": "SO (K)",
+     "challengePopularity": "900.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 5.5,
+     "originalValue": 0.0,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": true,
+     "isPlayerPromo": true,
+     "promoDeadline": "2026-07-18T02:10:00+00:00",
+     "promoMaxEntry": 250.0,
+     "playerPromoId": 8735,
+     "playerPromoType": "payout_boost",
+     "altLineCount": 7,
+     "altLines": {
+      "market": "Player Strikeouts",
+      "values": [
+       {
+        "selectionPoints": 3.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.06,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       },
+       {
+        "selectionPoints": 4.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.28,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       },
+       {
+        "selectionPoints": 5.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.96,
+        "decimalPriceUnder": 1.83,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       },
+       {
+        "selectionPoints": 6.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.66,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       },
+       {
+        "selectionPoints": 7.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 4.04,
+        "decimalPriceUnder": 0.0,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       },
+       {
+        "selectionPoints": 8.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 6.01,
+        "decimalPriceUnder": 0.0,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       },
+       {
+        "selectionPoints": 9.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 9.04,
+        "decimalPriceUnder": 0.0,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Strikeouts",
+        "challengeType": {
+         "challengeName": "SO (K)",
+         "challengeOption": "bab_pitchingStrikeouts",
+         "challengeUnits": "SO (K)"
+        }
+       }
+      ]
+     },
+     "promoMultiplier": 1.96,
+     "payoutBoostSelection": "more",
+     "isPublic": true
+    },
+    {
+     "challengeName": "Hits Allowed",
+     "challengeOption": "bab_hitsAllowed",
+     "challengeUnits": "H",
+     "challengePopularity": "64.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 6,
+     "altLines": {
+      "market": "Player Hits Allowed",
+      "values": [
+       {
+        "selectionPoints": 1.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 7.84,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Player Hits Allowed",
+        "challengeType": {
+         "challengeName": "Hits Allowed",
+         "challengeOption": "bab_hitsAllowed",
+         "challengeUnits": "H"
+        }
+       },
+       {
+        "selectionPoints": 2.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 4.42,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Hits Allowed",
+        "challengeType": {
+         "challengeName": "Hits Allowed",
+         "challengeOption": "bab_hitsAllowed",
+         "challengeUnits": "H"
+        }
+       },
+       {
+        "selectionPoints": 3.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 2.8,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Hits Allowed",
+        "challengeType": {
+         "challengeName": "Hits Allowed",
+         "challengeOption": "bab_hitsAllowed",
+         "challengeUnits": "H"
+        }
+       },
+       {
+        "selectionPoints": 4.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.75,
+        "decimalPriceUnder": 1.85,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Hits Allowed",
+        "challengeType": {
+         "challengeName": "Hits Allowed",
+         "challengeOption": "bab_hitsAllowed",
+         "challengeUnits": "H"
+        }
+       },
+       {
+        "selectionPoints": 5.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 1.29,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Hits Allowed",
+        "challengeType": {
+         "challengeName": "Hits Allowed",
+         "challengeOption": "bab_hitsAllowed",
+         "challengeUnits": "H"
+        }
+       },
+       {
+        "selectionPoints": 6.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 1.07,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Hits Allowed",
+        "challengeType": {
+         "challengeName": "Hits Allowed",
+         "challengeOption": "bab_hitsAllowed",
+         "challengeUnits": "H"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Outs",
+     "challengeOption": "bab_pitchingOuts",
+     "challengeUnits": "PO",
+     "challengePopularity": "60.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 1,
+     "altLines": {
+      "market": "Player Outs",
+      "values": [
+       {
+        "selectionPoints": 16.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.91,
+        "decimalPriceUnder": 1.7,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Outs",
+        "challengeType": {
+         "challengeName": "Outs",
+         "challengeOption": "bab_pitchingOuts",
+         "challengeUnits": "PO"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Walks Allowed",
+     "challengeOption": "bab_walksAllowed",
+     "challengeUnits": "BB",
+     "challengePopularity": "52.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 3,
+     "altLines": {
+      "market": "Player Walks",
+      "values": [
+       {
+        "selectionPoints": 1.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 2.79,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Walks",
+        "challengeType": {
+         "challengeName": "Walks Allowed",
+         "challengeOption": "bab_walksAllowed",
+         "challengeUnits": "BB"
+        }
+       },
+       {
+        "selectionPoints": 2.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.99,
+        "decimalPriceUnder": 1.65,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Walks",
+        "challengeType": {
+         "challengeName": "Walks Allowed",
+         "challengeOption": "bab_walksAllowed",
+         "challengeUnits": "BB"
+        }
+       },
+       {
+        "selectionPoints": 3.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 0.0,
+        "decimalPriceUnder": 1.12,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Player Walks",
+        "challengeType": {
+         "challengeName": "Walks Allowed",
+         "challengeOption": "bab_walksAllowed",
+         "challengeUnits": "BB"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Pitches Thrown",
+     "challengeOption": "bab_pitchesThrown",
+     "challengeUnits": "P",
+     "challengePopularity": "51.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 1,
+     "altLines": {
+      "market": "Player Pitches Thrown",
+      "values": [
+       {
+        "selectionPoints": 93.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.78,
+        "decimalPriceUnder": 1.78,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Pitches Thrown",
+        "challengeType": {
+         "challengeName": "Pitches Thrown",
+         "challengeOption": "bab_pitchesThrown",
+         "challengeUnits": "P"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "hasSlashedLine": false,
+   "hasPayoutBoost": true,
+   "altLineCount": 18,
+   "promoStats": [
+    {
+     "player": {
+      "id": 2662817,
+      "firstName": "Landen",
+      "lastName": "Roupp",
+      "fullName": "Landen Roupp",
+      "nameInitial": "L. Roupp",
+      "image": "https://cdn.parlayplay.io/media/players/Landen_Roupp.png",
+      "position": "SP",
+      "popularity": 900.0,
+      "sport": {
+       "id": 6,
+       "sportName": "Baseball",
+       "leagues": [
+        {
+         "id": 0,
+         "leagueName": "Major League Baseball",
+         "leagueNameShort": "MLB",
+         "slug": "mlb",
+         "sport": 6,
+         "popularity": 987.0,
+         "allowedPlayersPerMatch": 3
+        }
+       ]
+      },
+      "team": {
+       "id": 6193,
+       "teamname": "San Francisco Giants",
+       "teamnameAbbr": "Giants",
+       "teamAbbreviation": "SF"
+      }
+     },
+     "match": {
+      "id": 1461817,
+      "sport": {
+       "id": 6,
+       "sportName": "Baseball",
+       "leagues": [
+        {
+         "id": 0,
+         "leagueName": "Major League Baseball",
+         "leagueNameShort": "MLB",
+         "slug": "mlb",
+         "sport": 6,
+         "popularity": 987.0,
+         "allowedPlayersPerMatch": 3
+        }
+       ]
+      },
+      "league": {
+       "id": 0,
+       "leagueName": "Major League Baseball",
+       "leagueNameShort": "MLB",
+       "slug": "mlb",
+       "sport": 6,
+       "popularity": 987.0,
+       "allowedPlayersPerMatch": 3
+      },
+      "season": null,
+      "slug": "seattle-mariners-san-francisco-giants-2026-07-17-10078752",
+      "homeTeam": {
+       "id": 6191,
+       "teamname": "Seattle Mariners",
+       "teamnameAbbr": "Mariners",
+       "teamAbbreviation": "SEA"
+      },
+      "awayTeam": {
+       "id": 6193,
+       "teamname": "San Francisco Giants",
+       "teamnameAbbr": "Giants",
+       "teamAbbreviation": "SF"
+      },
+      "scoreHome": 0,
+      "scoreAway": 0,
+      "matchPeriod": "",
+      "matchType": "regular",
+      "homeWinProb": 0.626,
+      "awayWinProb": 0.374,
+      "drawProb": 0.0,
+      "matchId": 1461817,
+      "matchDate": "2026-07-17T22:10:00-04:00",
+      "matchStatus": 0,
+      "matchName": null,
+      "matchGroup": null,
+      "timeLeft": "",
+      "timeToStart": "30m",
+      "timeToStartMin": 30
+     },
+     "stats": {
+      "challengeName": "SO (K)",
+      "challengeOption": "bab_pitchingStrikeouts",
+      "challengeUnits": "SO (K)",
+      "challengePopularity": "900.00",
+      "matchPeriods": [
+       "FG"
+      ],
+      "statValue": 5.5,
+      "originalValue": 0.0,
+      "liveStatValue": 0.0,
+      "defaultMultiplier": 1.77,
+      "slideRange": [],
+      "isBoostedPayout": true,
+      "isPlayerPromo": true,
+      "promoDeadline": "2026-07-18T02:10:00+00:00",
+      "promoMaxEntry": 250.0,
+      "playerPromoId": 8735,
+      "playerPromoType": "payout_boost",
+      "altLineCount": 7,
+      "altLines": {
+       "market": "Player Strikeouts",
+       "values": [
+        {
+         "selectionPoints": 3.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 1.06,
+         "decimalPriceUnder": 0.0,
+         "showDefault": true,
+         "isMainLine": false,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        },
+        {
+         "selectionPoints": 4.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 1.28,
+         "decimalPriceUnder": 0.0,
+         "showDefault": true,
+         "isMainLine": false,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        },
+        {
+         "selectionPoints": 5.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 1.96,
+         "decimalPriceUnder": 1.83,
+         "showDefault": true,
+         "isMainLine": true,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        },
+        {
+         "selectionPoints": 6.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 2.66,
+         "decimalPriceUnder": 0.0,
+         "showDefault": true,
+         "isMainLine": false,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        },
+        {
+         "selectionPoints": 7.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 4.04,
+         "decimalPriceUnder": 0.0,
+         "showDefault": true,
+         "isMainLine": false,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        },
+        {
+         "selectionPoints": 8.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 6.01,
+         "decimalPriceUnder": 0.0,
+         "showDefault": false,
+         "isMainLine": false,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        },
+        {
+         "selectionPoints": 9.5,
+         "matchPeriod": "FG",
+         "decimalPriceOver": 9.04,
+         "decimalPriceUnder": 0.0,
+         "showDefault": false,
+         "isMainLine": false,
+         "marketName": "Player Strikeouts",
+         "challengeType": {
+          "challengeName": "SO (K)",
+          "challengeOption": "bab_pitchingStrikeouts",
+          "challengeUnits": "SO (K)"
+         }
+        }
+       ]
+      },
+      "promoMultiplier": 1.96,
+      "payoutBoostSelection": "more",
+      "isPublic": true
+     }
+    }
+   ]
+  },
+  {
+   "id": 357253,
+   "match": {
+    "id": 1523609,
+    "sport": {
+     "id": 238,
+     "sportName": "Tennis",
+     "leagues": [
+      {
+       "id": 0,
+       "leagueName": "WTA",
+       "leagueNameShort": "WTA",
+       "slug": "wta",
+       "sport": 238,
+       "popularity": 749.0,
+       "allowedPlayersPerMatch": 1
+      }
+     ]
+    },
+    "league": {
+     "id": 0,
+     "leagueName": "WTA",
+     "leagueNameShort": "WTA",
+     "slug": "wta",
+     "sport": 238,
+     "popularity": 749.0,
+     "allowedPlayersPerMatch": 1
+    },
+    "season": null,
+    "slug": "wqf1-srsport_event72668630-2026",
+    "homeTeam": {
+     "id": 33060,
+     "teamname": "Mayar Sherif",
+     "teamnameAbbr": "Sherif Ahmed Abdelaziz",
+     "teamAbbreviation": "SHE"
+    },
+    "awayTeam": {
+     "id": 33312,
+     "teamname": "Oleksandra Oliynykova",
+     "teamnameAbbr": "Oliynykova",
+     "teamAbbreviation": "OLI"
+    },
+    "scoreHome": 0,
+    "scoreAway": 0,
+    "matchPeriod": "",
+    "matchType": "best_of_3",
+    "homeWinProb": 0.0,
+    "awayWinProb": 0.0,
+    "drawProb": 0.0,
+    "matchId": 1523609,
+    "matchDate": "2026-07-18T10:00:00-04:00",
+    "matchStatus": 0,
+    "matchName": null,
+    "matchGroup": null,
+    "timeLeft": "",
+    "timeToStart": "14h 28m",
+    "timeToStartMin": 868
+   },
+   "player": {
+    "id": 2833962,
+    "firstName": "Maiar",
+    "lastName": "Sherif Ahmed Abdelaziz",
+    "fullName": "Maiar Sherif Ahmed Abdelaziz",
+    "nameInitial": "M. Sherif Ahmed Abdelaziz",
+    "image": "https://cdn.parlayplay.io/media/players/mayar_sherif.png",
+    "position": "PL",
+    "popularity": 228.0,
+    "sport": {
+     "id": 238,
+     "sportName": "Tennis",
+     "leagues": [
+      {
+       "id": 0,
+       "leagueName": "WTA",
+       "leagueNameShort": "WTA",
+       "slug": "wta",
+       "sport": 238,
+       "popularity": 749.0,
+       "allowedPlayersPerMatch": 1
+      }
+     ]
+    },
+    "team": {
+     "id": 33060,
+     "teamname": "Mayar Sherif",
+     "teamnameAbbr": "Sherif Ahmed Abdelaziz",
+     "teamAbbreviation": "SHE"
+    }
+   },
+   "stats": [
+    {
+     "challengeName": "Total Games",
+     "challengeOption": "ten_totalGames",
+     "challengeUnits": "TG",
+     "challengePopularity": "130.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 7,
+     "altLines": {
+      "market": "Total Games",
+      "values": [
+       {
+        "selectionPoints": 18.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.3,
+        "decimalPriceUnder": 2.38,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       },
+       {
+        "selectionPoints": 19.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.52,
+        "decimalPriceUnder": 2.01,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       },
+       {
+        "selectionPoints": 20.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.71,
+        "decimalPriceUnder": 1.84,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       },
+       {
+        "selectionPoints": 21.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.84,
+        "decimalPriceUnder": 1.68,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       },
+       {
+        "selectionPoints": 22.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.01,
+        "decimalPriceUnder": 1.52,
+        "showDefault": true,
+        "isMainLine": false,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       },
+       {
+        "selectionPoints": 23.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.15,
+        "decimalPriceUnder": 1.43,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       },
+       {
+        "selectionPoints": 24.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.28,
+        "decimalPriceUnder": 1.33,
+        "showDefault": false,
+        "isMainLine": false,
+        "marketName": "Total Games",
+        "challengeType": {
+         "challengeName": "Total Games",
+         "challengeOption": "ten_totalGames",
+         "challengeUnits": "TG"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Sets Won",
+     "challengeOption": "ten_setsWon",
+     "challengeUnits": "SW",
+     "challengePopularity": "120.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 1,
+     "altLines": {
+      "market": "Player Sets Won",
+      "values": [
+       {
+        "selectionPoints": 0.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 1.19,
+        "decimalPriceUnder": 3.1,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Sets Won",
+        "challengeType": {
+         "challengeName": "Sets Won",
+         "challengeOption": "ten_setsWon",
+         "challengeUnits": "SW"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "challengeName": "Games Won",
+     "challengeOption": "ten_gamesWon",
+     "challengeUnits": "GW",
+     "challengePopularity": "110.00",
+     "matchPeriods": [
+      "FG"
+     ],
+     "statValue": 0.0,
+     "originalValue": null,
+     "liveStatValue": 0.0,
+     "defaultMultiplier": 1.77,
+     "slideRange": [],
+     "isBoostedPayout": false,
+     "isPlayerPromo": false,
+     "promoDeadline": null,
+     "promoMaxEntry": 0.0,
+     "playerPromoId": 0,
+     "playerPromoType": null,
+     "altLineCount": 1,
+     "altLines": {
+      "market": "Player Games Won",
+      "values": [
+       {
+        "selectionPoints": 12.5,
+        "matchPeriod": "FG",
+        "decimalPriceOver": 2.1,
+        "decimalPriceUnder": 1.52,
+        "showDefault": true,
+        "isMainLine": true,
+        "marketName": "Player Games Won",
+        "challengeType": {
+         "challengeName": "Games Won",
+         "challengeOption": "ten_gamesWon",
+         "challengeUnits": "GW"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "hasSlashedLine": false,
+   "hasPayoutBoost": false,
+   "altLineCount": 9
+  }
+ ],
+ "comboPackages": []
+}
