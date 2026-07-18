@@ -133,29 +133,133 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
     return base
 
 
-def build_board(props, enrich, top_n=15):
+def _score_prop(prop, e):
+    """Turn one prop + its enrich result into a scored tuple for ranking, or
+    None if the prop is unprojectable (belongs in `skipped`). Pure — no ordering
+    dependence on other props — so it produces the identical result whether the
+    enrich results were gathered sequentially or on a thread pool."""
+    if "projection" not in e:
+        return None
+    prob_over = e["projection"]["prob_over"]
+    # cal_p (learned calibration) is the ranking brain when present; raw prob_over
+    # remains the model's displayed statement. Missing/null cal_p => rank on raw.
+    cal_p = e["projection"].get("cal_p")
+    rank_p = cal_p if cal_p is not None else prob_over
+    eb = edge_block(prop, prob_over)
+    prerank = prerank_score(rank_p, e["projection"]["variance_class"])
+    clamped = min(max(rank_p, 0.5 - RANK_PROB_CLAMP), 0.5 + RANK_PROB_CLAMP)
+    rank_eb = edge_block(prop, clamped)
+    rank_edge = rank_eb["best"]["edge"] if rank_eb["best"] else -999.0
+    weight = VARIANCE_WEIGHT.get(e["projection"]["variance_class"], 0.85)
+    rank_score = rank_edge * weight if rank_edge > -999.0 else -999.0
+    return (rank_score, prerank, prop, e, eb)
+
+
+def _enrich_all(props, enrich, max_workers, budget_s, on_skip):
+    """Return a list of enrich() results aligned 1:1 with `props` (same order).
+
+    `max_workers <= 1` and no budget => a plain in-order sequential map: the exact
+    pre-concurrency code path, byte-identical for the golden gate. Otherwise enrich
+    runs on a pool of DAEMON worker threads (threads are correct here: every
+    per-prop cost is network I/O that releases the GIL). Results are placed BY
+    ORIGINAL INDEX, never completion order, so downstream ranking/ordering is
+    independent of which thread finished first.
+
+    `budget_s` is a HARD wall-clock wall on the whole enrichment: the caller waits
+    at most `budget_s` for completions, then STOPS — including when a single enrich
+    is wedged inside a slow/hung bulk fetch (the esports bo3.gg/Leaguepedia case a
+    per-future timeout would miss). Un-enriched props are recorded as
+    {'skip_reason': 'budget_exceeded'} (never silently dropped) with a loud log and
+    an `on_skip(count)` callback, so one slow league can't sink the whole board. The
+    workers are daemons, so any fetch still running when we walk away is abandoned
+    and reaped at interpreter exit — the process never hangs joining a stuck
+    socket, which is what keeps the cloud run from blowing its 20-min timeout."""
+    import queue
+    import threading
+    import time
+
+    props = list(props)
+    n = len(props)
+    if max_workers <= 1 and budget_s is None:
+        return [enrich(p) for p in props]
+
+    results = [None] * n
+    work = queue.Queue()
+    for i in range(n):
+        work.put(i)
+    done = threading.Semaphore(0)
+    stop = threading.Event()
+    lock = threading.Lock()   # guards the results-write / budget-freeze boundary
+
+    def _worker():
+        while not stop.is_set():
+            try:
+                i = work.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                r = enrich(props[i])
+            except Exception:
+                # Enrichers catch internally and return a skip_reason; this guards an
+                # unexpected raise (strictly safer than the sequential path).
+                r = {"skip_reason": "enrich_error"}
+            with lock:
+                if stop.is_set():      # budget tripped while we fetched — drop it
+                    return
+                results[i] = r
+            done.release()
+
+    threads = [threading.Thread(target=_worker, daemon=True, name=f"enrich-{k}")
+               for k in range(min(max(1, int(max_workers)), n))]
+    for t in threads:
+        t.start()
+
+    deadline = (time.monotonic() + budget_s) if budget_s is not None else None
+    got = 0
+    while got < n:
+        if deadline is None:
+            done.acquire()
+            got += 1
+        else:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not done.acquire(timeout=remaining):
+                break
+            got += 1
+
+    # Freeze under the lock so no worker writes a late result while we fill the
+    # budget_exceeded skips — after this, any in-flight worker sees stop and drops.
+    skipped_n = 0
+    with lock:
+        stop.set()
+        for i in range(n):
+            if results[i] is None:
+                results[i] = {"skip_reason": "budget_exceeded"}
+                skipped_n += 1
+    if skipped_n:
+        print(f"[build_board] budget {budget_s}s exceeded: "
+              f"{skipped_n}/{n} props skipped (budget_exceeded)")
+        if on_skip is not None:
+            on_skip(skipped_n)
+    return results
+
+
+def build_board(props, enrich, top_n=15, max_workers=1, budget_s=None, on_skip=None):
     """Build all board entries. Every prop is kept. Projectable props are ranked by
     best available edge (prerank score breaks ties); the top `top_n` get in_focus.
-    Props whose leaned side has no price sort below priced ones, above unprojectable."""
+    Props whose leaned side has no price sort below priced ones, above unprojectable.
+
+    `max_workers`/`budget_s`/`on_skip` are gathering knobs handled entirely by
+    `_enrich_all`; the scoring/sorting below is unchanged and order-independent, so
+    the default (sequential, unbudgeted) path stays byte-identical to before."""
+    props = list(props)
+    results = _enrich_all(props, enrich, max_workers, budget_s, on_skip)
     scored, skipped = [], []
-    for prop in props:
-        e = enrich(prop)
-        if "projection" not in e:
+    for prop, e in zip(props, results):
+        s = _score_prop(prop, e)
+        if s is None:
             skipped.append(build_board_entry(prop, e))
-            continue
-        prob_over = e["projection"]["prob_over"]
-        # cal_p (learned calibration) is the ranking brain when present; raw prob_over
-        # remains the model's displayed statement. Missing/null cal_p => rank on raw.
-        cal_p = e["projection"].get("cal_p")
-        rank_p = cal_p if cal_p is not None else prob_over
-        eb = edge_block(prop, prob_over)
-        prerank = prerank_score(rank_p, e["projection"]["variance_class"])
-        clamped = min(max(rank_p, 0.5 - RANK_PROB_CLAMP), 0.5 + RANK_PROB_CLAMP)
-        rank_eb = edge_block(prop, clamped)
-        rank_edge = rank_eb["best"]["edge"] if rank_eb["best"] else -999.0
-        weight = VARIANCE_WEIGHT.get(e["projection"]["variance_class"], 0.85)
-        rank_score = rank_edge * weight if rank_edge > -999.0 else -999.0
-        scored.append((rank_score, prerank, prop, e, eb))
+        else:
+            scored.append(s)
     scored.sort(key=lambda t: (t[0], t[1]), reverse=True)
     ranked = [build_board_entry(prop, e, rank=i, in_focus=(i <= top_n),
                                 prerank=round(pr, 4), edge=eb)
@@ -163,10 +267,15 @@ def build_board(props, enrich, top_n=15):
     return ranked + skipped
 
 
-def board_envelope(entries, source_counts, season, generated_at, slate=None):
+def board_envelope(entries, source_counts, season, generated_at, slate=None, health=None):
     """Top-level board.json document. `generated_at` is injected (ISO-8601 string)
-    so this stays pure and testable."""
-    return {
+    so this stays pure and testable.
+
+    `health` (optional) records per-league degradation this run, e.g.
+    `{"cs2": {"budget_exceeded": 12}}`, so the dashboard can show a partial/stale
+    indicator. It is OMITTED entirely when falsy, keeping a clean run's envelope
+    byte-identical to before (the MLB golden gate)."""
+    env = {
         "schema_version": 2,
         "generated_at": generated_at,
         "season": season,
@@ -174,3 +283,6 @@ def board_envelope(entries, source_counts, season, generated_at, slate=None):
         "source_counts": source_counts,
         "props": entries,
     }
+    if health:
+        env["health"] = health
+    return env
