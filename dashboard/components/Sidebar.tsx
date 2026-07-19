@@ -4,7 +4,7 @@ import type { Feed } from "@/lib/nav";
 const ITEMS: { feed: Feed; label: string; accent: string; short: string }[] = [
   { feed: "reasoning", label: "Reasoning", accent: "border-emerald-400 text-emerald-400", short: "RSN" },
   { feed: "market", label: "Market EV", accent: "border-sky-400 text-sky-400", short: "MKT" },
-  { feed: "discrepancy", label: "Line Disc.", accent: "border-amber-400 text-amber-400", short: "DISC" },
+  { feed: "discrepancy", label: "Line Disc.", accent: "border-violet-400 text-violet-400", short: "DISC" },
   { feed: "live", label: "Live", accent: "border-amber-400 text-amber-400", short: "LIVE" },
 ];
 const SHARED: { feed: Feed; label: string; short: string }[] = [

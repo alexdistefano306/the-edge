@@ -4,6 +4,7 @@ import {
   directionPill, fmtLine, clusterPoints, isOutlierCell, pillToneClass,
 } from "@/lib/discrepancy";
 import type { LineDiscrepancy, Outlier } from "@/lib/discrepancy";
+import { chipInk } from "@/components/BookLogo";
 
 const entry = (overrides: Partial<LineDiscrepancy> = {}): LineDiscrepancy => ({
   league: "mlb",
@@ -159,6 +160,16 @@ describe("pillToneClass", () => {
 
   it("maps sharp -> amber", () => {
     expect(pillToneClass("sharp")).toBe("border-amber-500/40 bg-amber-500/15 text-amber-300");
+  });
+});
+
+describe("chipInk", () => {
+  it("returns white ink for a dark background (Pinnacle red)", () => {
+    expect(chipInk(BOOK_META.pinnacle.color)).toBe("#ffffff");
+  });
+
+  it("returns dark ink for a light background (DraftKings green)", () => {
+    expect(chipInk(BOOK_META.dk.color)).toBe("#0e0f12");
   });
 });
 
