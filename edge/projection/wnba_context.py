@@ -98,23 +98,48 @@ def shrink_rate(obs_count, minutes_played, prior_per_min, k):
 
 def expected_minutes(season_min_mean, games, proj_margin=None,
                      starter_promotion=False, starter_mean_min=None,
+                     recent_min_mean=None, recent_games=0,
                      prior=MIN_ROLE_PRIOR, pseudo=MIN_PSEUDO_GAMES):
-    """E[min] = shrink(season mean min among played -> role prior) minus the
-    blowout haircut (spec Sec 4.2.2).
+    """E[min] = (recent-window re-projection of minutes) minus the blowout
+    haircut (spec Sec 4.2.2).
 
-    On starter promotion (a top-rotation teammate OUT -> this player starts) the
-    minutes are re-projected off the player's own starter-game mean when supplied
-    (`starter_mean_min`), replacing the overall season mean before shrink; the
-    per-minute rates are unchanged (only the opportunity term moves), matching the
-    spec's "re-project minutes to the player's starter-game distribution."
+    Minutes are the single most reliable projection input, but a WHOLE-season
+    mean lags a mid-season role change: a bench->starter riser keeps a stale-low
+    average and gets phantom UNDERs. So the primary role signal is the recent
+    window: `recent_min_mean` (the mean minutes over the last few games, from
+    edge.data.wnba.recent_minutes) is treated as the OBSERVATION and the season
+    mean as the PRIOR, in a SINGLE shrink --
+
+        E[min] = shrink(recent_min_mean, recent_games, prior=season_min_mean,
+                        pseudo=MIN_PSEUDO_GAMES)
+
+    A stable role (recent ~= season) is ~unchanged; a small/noisy window leans
+    the season mean; a genuine riser lifts E[min] toward the recent role. The
+    season mean is NOT additionally shrunk toward the neutral role prior here --
+    that would double-shrink (recent is the observation, season is already the
+    prior).
+
+    `recent_min_mean is None` (no games, so no recent signal) falls back to the
+    original whole-season path -- shrink(season_min_mean, games, MIN_ROLE_PRIOR,
+    MIN_PSEUDO_GAMES) -- byte-identical to pre-fix behavior.
+
+    On an EXPLICIT starter promotion with a supplied starter-game mean
+    (`starter_mean_min`), that override still wins (re-project off the player's
+    own starter-game distribution, shrunk to the neutral role prior as before);
+    the recent-window path is the default when starter_mean_min is None (which it
+    always is at the current scan layer). Per-minute rates are unchanged either
+    way -- only the opportunity term moves.
 
     The blowout haircut -min(3.5, 0.20*max(0, |proj_margin| - 10)) keys off the
     signed pre-game spread (|.| since proj_margin is signed). It is GATED on odds
     availability by the caller: proj_margin is None when the ESPN slate has no
     odds yet, and then no haircut is applied (and the caller flags a data_gap)."""
-    base = starter_mean_min if (starter_promotion and starter_mean_min is not None) \
-        else season_min_mean
-    e = shrink(base, games, prior, pseudo)
+    if starter_promotion and starter_mean_min is not None:
+        e = shrink(starter_mean_min, games, prior, pseudo)
+    elif recent_min_mean is not None:
+        e = shrink(recent_min_mean, recent_games, season_min_mean, pseudo)
+    else:
+        e = shrink(season_min_mean, games, prior, pseudo)
     if proj_margin is not None:
         e -= min(3.5, 0.20 * max(0.0, abs(proj_margin) - 10.0))
     return max(0.0, e)

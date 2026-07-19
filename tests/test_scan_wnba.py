@@ -56,8 +56,24 @@ FAKE_INJURIES = {"Las Vegas Aces": [
 ]}
 
 
+def _season_dict(flat, recent_min_mean=None, recent_games=0):
+    """Wrap a flat reduce_season_games() dict in the richer season_to_date_rates
+    envelope (reduced `rates` + recent-minutes summary) that scan now consumes.
+    Default recent_min_mean=None keeps a fixture player on the season-mean path,
+    so the existing scan assertions stay byte-stable (this fixture has no
+    per-game list to derive a real recent window from)."""
+    sub = next((s for s in flat.values() if s), None)
+    games = int((sub or {}).get("games", 0) or 0)
+    minutes = float((sub or {}).get("minutes_played", 0.0) or 0.0)
+    return {"rates": flat,
+            "recent_min_mean": recent_min_mean,
+            "recent_games": recent_games,
+            "season_min_mean": minutes / games if games else 0.0,
+            "games_played": games}
+
+
 def _fake_rates_fn(player, as_of_date):
-    return dict(FAKE_RATES.get(player, reduce_season_games([])))
+    return _season_dict(dict(FAKE_RATES.get(player, reduce_season_games([]))))
 
 
 def _fake_lines_fn(date):
@@ -132,6 +148,29 @@ def test_wnba_not_projectable_prop_skips(monkeypatch):
     enrich = scan._enricher_for("wnba", None)
     unprojectable = _prop("Aja Star", "Double Doubles", 0.5, "PrizePicks", team="Las Vegas Aces")
     assert enrich(unprojectable) == {"skip_reason": "not_projectable"}
+
+
+def test_wnba_enricher_passes_recent_window_through_to_projector(monkeypatch):
+    """Wiring guard (Step 4): the enricher must forward recent_min_mean/
+    recent_games from season_to_date_rates into the projector. A role-riser
+    (recent minutes 28 >> season mean 16) must price a HIGHER mu than the
+    identical player with no recent-window signal (recent None -> season path)."""
+    flat = _rates(games=15, minutes_played=240.0)   # season mean = 16 min
+    monkeypatch.setattr(scan, "fetch_game_lines", _fake_lines_fn)
+    monkeypatch.setattr(scan, "fetch_injuries", _fake_injuries_fn)
+    prop = _prop("Riser Guard", "Points", 15.5, "PrizePicks",
+                 team="Las Vegas Aces", opponent="Seattle Storm")
+
+    monkeypatch.setattr(scan, "season_to_date_rates",
+                        lambda p, d: _season_dict(dict(flat), recent_min_mean=28.0,
+                                                  recent_games=5))
+    mu_recent = scan._enricher_for("wnba", None)(prop)["projection"]["mu"]
+
+    monkeypatch.setattr(scan, "season_to_date_rates",
+                        lambda p, d: _season_dict(dict(flat)))   # recent None
+    mu_season = scan._enricher_for("wnba", None)(prop)["projection"]["mu"]
+
+    assert mu_recent > mu_season
 
 
 # ---- board assembly: league tag + clean projection shape --------------------

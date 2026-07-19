@@ -519,7 +519,11 @@ def make_wnba_enricher(cal_weights=None):
         game log is exposed at this layer). Per wnba_context.expected_minutes,
         starter_promotion is a no-op on E[min] when starter_mean_min is None —
         so an imprecise promotion flag is inert, not a guess dressed up as
-        signal.
+        signal. The PRIMARY role signal instead comes from the recent-minutes
+        window (recent_min_mean/recent_games out of season_to_date_rates): a
+        mid-season bench->starter riser's higher recent minutes re-project E[min]
+        even while the whole-season average still lags (defeats phantom unders),
+        with no per-teammate roster-minutes index needed.
       - opp_drtg is always None — no defensive-rating feed exists yet (spec
         Sec 4.2.2); the projector already runs that multiplier neutral and logs
         its own data_gap for it.
@@ -563,7 +567,13 @@ def make_wnba_enricher(cal_weights=None):
         team = prop.get("team")
         gaps = []
 
-        rates = _rates(player)
+        # season_to_date_rates now returns a richer dict: the reduced per-minute
+        # `rates` plus a recent-minutes summary (recent_min_mean/recent_games)
+        # so the projector can re-project a role-riser's E[min]. Fail-soft: a
+        # failed fetch is {} -> rates_dict {} -> the projector's games<=0 guard
+        # neutralizes it (skip_reason: insufficient_history), unchanged.
+        rates_out = _rates(player)
+        rates_dict = rates_out.get("rates") or {}
 
         team_line = _lines().get(team) if team else None
         implied_team_total = (team_line or {}).get("implied_team_total")
@@ -581,7 +591,9 @@ def make_wnba_enricher(cal_weights=None):
         starter_promotion = teammates_out > 0
 
         stats = {
-            "rates": rates,
+            "rates": rates_dict,
+            "recent_min_mean": rates_out.get("recent_min_mean"),
+            "recent_games": rates_out.get("recent_games") or 0,
             "implied_team_total": implied_team_total,
             "proj_margin": proj_margin,
             "opp_drtg": None,
@@ -601,7 +613,7 @@ def make_wnba_enricher(cal_weights=None):
         # untouched, exactly as MLB.
         apply_calibration(projection, prop_type, cal_weights)
 
-        games_sampled = next((sub.get("games") for sub in rates.values() if sub), None)
+        games_sampled = next((sub.get("games") for sub in rates_dict.values() if sub), None)
         inputs = {"model": "wnba_v1", "season": SEASON, "games_sampled": games_sampled,
                  "team_line_available": team_line is not None,
                  "teammates_out": teammates_out, "starter_promotion": starter_promotion}

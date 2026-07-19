@@ -6,6 +6,7 @@ import math
 
 import pytest
 
+from edge.data.wnba import reduce_season_games
 from edge.intake import variance_class
 from edge.lines import dispersion_c
 from edge.projection import count, wnba
@@ -73,6 +74,59 @@ def test_expected_minutes_blowout_haircut_capped_at_3_5():
     base = ctx.expected_minutes(30.0, 10, proj_margin=None)
     e = ctx.expected_minutes(30.0, 10, proj_margin=40.0)    # 0.20*30=6 -> cap 3.5
     assert abs(base - e - 3.5) < 1e-9
+
+
+# --- E[min]: recent-window re-projection (stale-mu fix) ----------------------
+def test_expected_minutes_recent_window_riser_lifts_toward_recent():
+    # Riser: recent 28, season 16, many games. E[min] = shrink(recent, recent_n,
+    # prior=season, pseudo) -> between season and recent, leaning recent; and
+    # strictly above the pre-fix whole-season path.
+    e = ctx.expected_minutes(16.0, 40, recent_min_mean=28.0, recent_games=5)
+    assert e == pytest.approx((28.0 * 5 + 16.0 * 2) / (5 + 2))   # 24.571...
+    season_only = ctx.expected_minutes(16.0, 40)
+    assert e > season_only + 5.0
+
+
+def test_expected_minutes_recent_window_stable_role_unchanged():
+    # Stable role: recent == season -> shrink is a no-op (obs == prior), so
+    # E[min] equals the season mean exactly regardless of window size.
+    e = ctx.expected_minutes(22.0, 30, recent_min_mean=22.0, recent_games=5)
+    assert e == pytest.approx(22.0)
+
+
+def test_expected_minutes_recent_window_small_window_leans_season():
+    # A 1-game window barely moves off the season prior (pseudo=2 dominates n=1).
+    e = ctx.expected_minutes(16.0, 40, recent_min_mean=28.0, recent_games=1)
+    assert e == pytest.approx((28.0 * 1 + 16.0 * 2) / (1 + 2))   # 20.0
+    # closer to season (16) than to recent (28)
+    assert abs(e - 16.0) < abs(e - 28.0)
+
+
+def test_expected_minutes_none_recent_is_byte_identical_to_season_path():
+    # No recent signal -> exactly the original whole-season shrink (pre-fix).
+    for margin in (None, -5.0, -25.0, 40.0):
+        assert ctx.expected_minutes(18.0, 12, proj_margin=margin,
+                                    recent_min_mean=None, recent_games=0) == \
+            ctx.expected_minutes(18.0, 12, proj_margin=margin)
+
+
+def test_expected_minutes_recent_window_still_takes_blowout_haircut():
+    base = ctx.expected_minutes(16.0, 40, recent_min_mean=28.0, recent_games=5,
+                                proj_margin=None)
+    e = ctx.expected_minutes(16.0, 40, recent_min_mean=28.0, recent_games=5,
+                             proj_margin=-25.0)    # 0.20*(25-10)=3.0
+    assert abs(base - e - 3.0) < 1e-9
+
+
+def test_expected_minutes_explicit_starter_override_beats_recent_window():
+    # When starter_mean_min IS supplied, the explicit starter re-projection wins
+    # over the recent window (recent is the default only when starter_mean_min
+    # is None). Matches the original starter path: shrink toward the role prior.
+    e = ctx.expected_minutes(16.0, 40, starter_promotion=True,
+                             starter_mean_min=32.0,
+                             recent_min_mean=28.0, recent_games=5)
+    assert e == pytest.approx(ctx.shrink(32.0, 40, ctx.MIN_ROLE_PRIOR,
+                                         ctx.MIN_PSEUDO_GAMES))
 
 
 # --- clamps ------------------------------------------------------------------
@@ -209,6 +263,48 @@ def test_unprojectable_prop_returns_none():
 def test_no_rate_data_returns_none():
     assert get_projector("wnba").project(
         {"prop_type": "Points", "line": 17.5}, {"rates": {}}) is None
+
+
+# --- Step 0 repro: stale whole-season minutes -> phantom UNDER for a role-riser
+def test_role_riser_recent_window_lifts_minutes_and_mu():
+    """Rae Burrell-like regression (stale-mu root cause): a bench player early in
+    the season (low minutes) who has recently moved into a starter role (high
+    minutes) with a STABLE per-minute scoring rate. The old whole-season minutes
+    average stays stale-low, manufacturing a phantom UNDER; the recent-window
+    re-projection must lift E[min] (and mu) toward the current ~28-min role so a
+    line set for that role is NOT priced as an under.
+
+    recent_min_mean/recent_games are computed inline here (rather than via
+    edge.data.wnba.recent_minutes) so the repro runs and fails MEANINGFULLY on
+    pre-fix code -- it must show mu ~= the stale season blend, not an ImportError."""
+    games = ([{"points": 5, "minutes": 10.0} for _ in range(10)]
+             + [{"points": 14, "minutes": 28.0} for _ in range(5)])
+    rates = reduce_season_games(games)
+    recent_games = 5
+    recent_min_mean = sum(g["minutes"] for g in games[-recent_games:]) / recent_games
+
+    stats = {"rates": rates,
+             "recent_min_mean": recent_min_mean, "recent_games": recent_games,
+             "implied_team_total": None, "proj_margin": None, "opp_drtg": None,
+             "teammates_out": 0, "starter_promotion": False}
+    res = get_projector("wnba").project({"prop_type": "Points", "line": 10.5}, stats)
+
+    pts = rates["points"]
+    rate = ctx.shrink_rate(pts["count"], pts["minutes_played"],
+                           ctx.PER_MIN_PRIOR["points"], ctx.K_STAT["points"])
+    season_min_mean = pts["minutes_played"] / pts["games"]
+
+    # stale (pre-fix) minutes: whole-season average shrunk to the neutral role
+    # prior -> a low mu -> phantom under.
+    stale_mu = rate * ctx.shrink(season_min_mean, pts["games"],
+                                 ctx.MIN_ROLE_PRIOR, ctx.MIN_PSEUDO_GAMES)
+    # fixed minutes: recent window is the observation, the season mean the prior.
+    fixed_mu = rate * ctx.shrink(recent_min_mean, recent_games,
+                                 season_min_mean, ctx.MIN_PSEUDO_GAMES)
+
+    assert res["mu"] == pytest.approx(fixed_mu, rel=1e-9)
+    assert res["mu"] > stale_mu + 2.0     # materially higher than the stale blend
+    assert res["prob_over"] > 0.5         # a line set for the current role is NOT an under
 
 
 # --- variance classes registered ---------------------------------------------

@@ -10,7 +10,9 @@ from pathlib import Path
 import pytest
 
 from edge.data.wnba import (
+    RECENT_WINDOW,
     parse_boxscore_stats,
+    recent_minutes,
     reduce_season_games,
     parse_injuries,
     parse_game_lines,
@@ -161,6 +163,46 @@ def test_reduce_season_games_real_fixture_rows_end_to_end():
     assert out["points"]["count"] == 2 + 4
     assert out["points"]["minutes_played"] == 13.0 + 17.0
     assert out["points"]["games"] == 2
+
+
+# ---- recent-minutes window (mid-season role re-projection) -----------------
+
+
+def test_recent_minutes_last_n_mean_and_count():
+    # 7 games; default window RECENT_WINDOW=5 -> mean of the LAST 5 minutes.
+    games = [{"minutes": m} for m in (10.0, 10.0, 24.0, 26.0, 28.0, 30.0, 32.0)]
+    mean, used = recent_minutes(games)
+    assert used == RECENT_WINDOW == 5
+    assert mean == pytest.approx((24.0 + 26.0 + 28.0 + 30.0 + 32.0) / 5)
+
+
+def test_recent_minutes_fewer_than_window_uses_all_games():
+    games = [{"minutes": 20.0}, {"minutes": 30.0}]
+    mean, used = recent_minutes(games)
+    assert used == 2
+    assert mean == pytest.approx(25.0)
+
+
+def test_recent_minutes_empty_is_none():
+    assert recent_minutes([]) == (None, 0)
+
+
+def test_recent_minutes_ordering_last_games_win():
+    # Same minutes values, opposite order: the window keys off the TAIL, so a
+    # riser (low->high) reads high and a fader (high->low) reads low.
+    riser = [{"minutes": m} for m in (8.0, 9.0, 10.0, 27.0, 29.0)]
+    fader = [{"minutes": m} for m in (29.0, 27.0, 10.0, 9.0, 8.0)]
+    # window = 3 to isolate the tail from the shared full-list mean.
+    assert recent_minutes(riser, n=3)[0] == pytest.approx((10.0 + 27.0 + 29.0) / 3)
+    assert recent_minutes(fader, n=3)[0] == pytest.approx((10.0 + 9.0 + 8.0) / 3)
+    assert recent_minutes(riser, n=3)[0] > recent_minutes(fader, n=3)[0]
+
+
+def test_recent_minutes_missing_minutes_key_treated_as_zero():
+    games = [{"minutes": 20.0}, {}, {"minutes": 10.0}]
+    mean, used = recent_minutes(games, n=3)
+    assert used == 3
+    assert mean == pytest.approx((20.0 + 0.0 + 10.0) / 3)
 
 
 # ---- Task W1: game-line odds (scoreboard) ----------------------------------
