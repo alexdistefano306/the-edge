@@ -196,7 +196,7 @@ def test_ev_rows_line_gap_translates_big_over_edge():
 
 def test_ev_rows_line_gap_prices_with_league_threaded():
     # A league-tagged WNBA line-gap: ev threads the row's league into
-    # translate_p_over, so the 'wnba' Points c (1.35) is used. Pricing must be
+    # translate_p_over, so the 'wnba' Points c (1.683) is used. Pricing must be
     # byte-identical to the untagged path (which resolves the same c) -> Feed 2
     # unperturbed, now league-scoped.
     market = consensus(WNBA_BOOKS)

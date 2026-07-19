@@ -1,0 +1,264 @@
+{
+ "window": {
+  "start": "2026-07-09",
+  "end": "2026-07-19"
+ },
+ "generated_at": "2026-07-19T16:29:13.618894+00:00",
+ "n_graded": 6121,
+ "fits": {
+  "mlb": {
+   "Hits": {
+    "c": 1.077,
+    "n": 1249,
+    "iterations": 6,
+    "ci90": [
+     1.025,
+     1.127
+    ]
+   },
+   "Hits+Runs+RBIs": {
+    "c": 1.445,
+    "n": 1168,
+    "iterations": 5,
+    "ci90": [
+     1.379,
+     1.516
+    ]
+   },
+   "Singles": {
+    "c": 0.926,
+    "n": 665,
+    "iterations": 2,
+    "ci90": [
+     0.873,
+     0.978
+    ]
+   },
+   "Stolen Bases": {
+    "c": 0.978,
+    "n": 309,
+    "iterations": 2,
+    "ci90": [
+     0.815,
+     1.142
+    ]
+   },
+   "Strikeouts": {
+    "c": 1.492,
+    "n": 251,
+    "iterations": 3,
+    "ci90": [
+     1.413,
+     1.57
+    ]
+   },
+   "Total Bases": {
+    "c": 1.376,
+    "n": 879,
+    "iterations": 1,
+    "ci90": [
+     1.309,
+     1.443
+    ]
+   }
+  },
+  "wnba": {
+   "3-Pointers Made": {
+    "c": 1.102,
+    "n": 152,
+    "iterations": 5,
+    "ci90": [
+     0.984,
+     1.222
+    ]
+   },
+   "Assists": {
+    "c": 1.097,
+    "n": 156,
+    "iterations": 3,
+    "ci90": [
+     0.996,
+     1.198
+    ]
+   },
+   "Points": {
+    "c": 1.683,
+    "n": 327,
+    "iterations": 2,
+    "ci90": [
+     1.548,
+     1.817
+    ]
+   },
+   "Pts+Asts": {
+    "c": 1.627,
+    "n": 165,
+    "iterations": 3,
+    "ci90": [
+     1.448,
+     1.797
+    ]
+   },
+   "Pts+Rebs": {
+    "c": 1.611,
+    "n": 215,
+    "iterations": 3,
+    "ci90": [
+     1.46,
+     1.755
+    ]
+   },
+   "Pts+Rebs+Asts": {
+    "c": 1.523,
+    "n": 239,
+    "iterations": 2,
+    "ci90": [
+     1.389,
+     1.648
+    ]
+   },
+   "Rebounds": {
+    "c": 1.057,
+    "n": 212,
+    "iterations": 2,
+    "ci90": [
+     0.97,
+     1.139
+    ]
+   },
+   "Rebs+Asts": {
+    "c": 1.007,
+    "n": 114,
+    "iterations": 2,
+    "ci90": [
+     0.893,
+     1.11
+    ],
+    "provisional": true
+   }
+  }
+ },
+ "validation": {
+  "prior": {
+   "mlb": {
+    "Strikeouts": {
+     "n": 77,
+     "log_loss": 0.7225
+    },
+    "Hits+Runs+RBIs": {
+     "n": 301,
+     "log_loss": 0.6658
+    },
+    "Hits": {
+     "n": 222,
+     "log_loss": 0.7074
+    },
+    "Total Bases": {
+     "n": 56,
+     "log_loss": 0.5888
+    },
+    "Singles": {
+     "n": 56,
+     "log_loss": 0.6964
+    }
+   },
+   "wnba": {
+    "Pts+Asts": {
+     "n": 93,
+     "log_loss": 0.6972
+    },
+    "Pts+Rebs+Asts": {
+     "n": 165,
+     "log_loss": 0.6802
+    },
+    "Points": {
+     "n": 202,
+     "log_loss": 0.6822
+    },
+    "Pts+Rebs": {
+     "n": 111,
+     "log_loss": 0.6867
+    },
+    "Rebs+Asts": {
+     "n": 40,
+     "log_loss": 0.6664
+    },
+    "Assists": {
+     "n": 65,
+     "log_loss": 0.7083
+    },
+    "Rebounds": {
+     "n": 78,
+     "log_loss": 0.653
+    },
+    "3-Pointers Made": {
+     "n": 47,
+     "log_loss": 0.7467
+    }
+   }
+  },
+  "fitted": {
+   "mlb": {
+    "Strikeouts": {
+     "n": 77,
+     "log_loss": 0.705
+    },
+    "Hits+Runs+RBIs": {
+     "n": 301,
+     "log_loss": 0.664
+    },
+    "Hits": {
+     "n": 222,
+     "log_loss": 0.714
+    },
+    "Total Bases": {
+     "n": 56,
+     "log_loss": 0.5888
+    },
+    "Singles": {
+     "n": 56,
+     "log_loss": 0.6775
+    }
+   },
+   "wnba": {
+    "Pts+Asts": {
+     "n": 93,
+     "log_loss": 0.691
+    },
+    "Pts+Rebs+Asts": {
+     "n": 165,
+     "log_loss": 0.6802
+    },
+    "Points": {
+     "n": 202,
+     "log_loss": 0.6807
+    },
+    "Pts+Rebs": {
+     "n": 111,
+     "log_loss": 0.6834
+    },
+    "Rebs+Asts": {
+     "n": 40,
+     "log_loss": 0.6661
+    },
+    "Assists": {
+     "n": 65,
+     "log_loss": 0.7173
+    },
+    "Rebounds": {
+     "n": 78,
+     "log_loss": 0.6541
+    },
+    "3-Pointers Made": {
+     "n": 47,
+     "log_loss": 0.7635
+    }
+   }
+  }
+ },
+ "misses": {
+  "prop_unmapped": 6075,
+  "player_missing": 3527,
+  "stat_missing": 103
+ }
+}
