@@ -1,10 +1,12 @@
 import type { Prop } from "@/lib/types";
 import { ConfidenceMeter } from "./ConfidenceMeter";
+import { displayEdge } from "@/lib/board";
 import { leanColor, signedEdge, fmtSigned, skipReasonLabel, fmtEdgePts, fmtPct, fmtAmerican } from "@/lib/format";
 
 export function PropRow({ prop, selected, onSelect }:
   { prop: Prop; selected: boolean; onSelect: (id: string) => void }) {
   const p = prop.projection;
+  const de = displayEdge(prop);   // headline edge: calibrated where present, else raw
   return (
     <button
       onClick={() => onSelect(prop.id)}
@@ -23,22 +25,25 @@ export function PropRow({ prop, selected, onSelect }:
           </span>
           <span
             className={`w-14 text-right font-mono text-xs ${
-              prop.edge?.best ? (prop.edge.best.edge >= 0 ? "text-over" : "text-under") : "text-faint"
+              de ? (de.best.edge >= 0 ? "text-over" : "text-under") : "text-faint"
             }`}
             title={
-              prop.edge?.best
-                ? `edge ${fmtEdgePts(prop.edge.best.edge)} pts · breakeven ${fmtPct(prop.edge.best.breakeven)} · ${
+              de
+                ? `${de.calibrated ? "calibrated edge" : "raw (uncalibrated) edge"} ${fmtEdgePts(de.best.edge)} pts · breakeven ${fmtPct(de.best.breakeven)} · ${
                     // "<book>_real" = a real captured price (underdog_real, parlayplay_real, …);
                     // anything else is PrizePicks' assumed flat slip
-                    prop.edge.best.source.endsWith("_real")
-                      ? [fmtAmerican(prop.edge.best.american), prop.edge.best.multiplier ? `${prop.edge.best.multiplier}x` : null]
+                    de.best.source.endsWith("_real")
+                      ? [fmtAmerican(de.best.american), de.best.multiplier ? `${de.best.multiplier}x` : null]
                           .filter(Boolean).join(" ") || "real price"
                       : "PP assumed"
-                  } · ${prop.edge.best.platform}`
+                  } · ${de.best.platform}`
                 : "no priced side"
             }
           >
-            {prop.edge?.best ? fmtEdgePts(prop.edge.best.edge) : "—"}
+            {de ? fmtEdgePts(de.best.edge) : "—"}
+            {de && !de.calibrated && (
+              <span className="ml-0.5 align-super text-[8px] font-normal uppercase text-faint">r</span>
+            )}
           </span>
         </>
       ) : (

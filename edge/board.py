@@ -117,9 +117,16 @@ def edge_block(prop, prob_over):
     return {"my_p": round(my_p, 4), "side": side, "best": best, "by_platform": by_platform}
 
 
-def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, edge=None):
+def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, edge=None,
+                      cal_edge=None):
     """One board.json prop entry. Projectable entries carry the rating + inputs;
-    others carry only a skip_reason. Reserves slots for later-phase data."""
+    others carry only a skip_reason. Reserves slots for later-phase data.
+
+    `cal_edge` (additive, nullable) is `edge_block(prop, cal_p)` computed with the
+    UNCLAMPED calibrated probability — the model's calibrated betting edge, which the
+    dashboard shows as the headline where calibration exists. It is `None` when the
+    projection has no `cal_p` (uncalibrated leagues) and on skipped entries. Ranking
+    and the raw `edge` field are unchanged; this only adds a display field."""
     base = {
         "id": slug(prop),
         "league": prop.get("league"),
@@ -135,7 +142,8 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
     if "projection" not in enriched:
         base.update({
             "projectable": False, "in_focus": False, "rank": None, "prerank_score": None,
-            "projection": None, "edge": None, "inputs": None, "recent_form": None, "splits": None,
+            "projection": None, "edge": None, "cal_edge": None, "inputs": None,
+            "recent_form": None, "splits": None,
             "opponent_context": None, "conditions": None, "matchup": None, "line_history": [],
             "data_gaps": [], "skip_reason": enriched.get("skip_reason", "not_projectable"),
         })
@@ -146,6 +154,7 @@ def build_board_entry(prop, enriched, rank=None, in_focus=False, prerank=None, e
         "projectable": True, "in_focus": in_focus, "rank": rank, "prerank_score": prerank,
         "projection": proj,
         "edge": edge,
+        "cal_edge": cal_edge,
         "inputs": enriched["inputs"],
         "recent_form": enriched.get("recent_form"),
         "splits": enriched.get("splits"),
@@ -172,13 +181,17 @@ def _score_prop(prop, e):
     cal_p = e["projection"].get("cal_p")
     rank_p = cal_p if cal_p is not None else prob_over
     eb = edge_block(prop, prob_over)
+    # Calibrated betting edge for display: UNCLAMPED cal_p (unlike ranking, which
+    # clamps) through the same edge_block, so re-lean + off-side breakeven are correct
+    # when cal_p flips the lean. None when uncalibrated. Never touches ranking.
+    cal_eb = edge_block(prop, cal_p) if cal_p is not None else None
     prerank = prerank_score(rank_p, e["projection"]["variance_class"])
     clamped = min(max(rank_p, 0.5 - RANK_PROB_CLAMP), 0.5 + RANK_PROB_CLAMP)
     rank_eb = edge_block(prop, clamped)
     rank_edge = rank_eb["best"]["edge"] if rank_eb["best"] else -999.0
     weight = VARIANCE_WEIGHT.get(e["projection"]["variance_class"], 0.85)
     rank_score = rank_edge * weight if rank_edge > -999.0 else -999.0
-    return (rank_score, prerank, prop, e, eb)
+    return (rank_score, prerank, prop, e, eb, cal_eb)
 
 
 def _enrich_all(props, enrich, max_workers, budget_s, on_skip):
@@ -350,8 +363,8 @@ def build_board(props, enrich, top_n=15, max_workers=1, budget_s=None, on_skip=N
         prop_type_cap = _default_prop_type_cap(top_n)
     focus_ranks = _select_focus(scored, top_n, per_player, prop_type_cap)
     ranked = [build_board_entry(prop, e, rank=i, in_focus=(i in focus_ranks),
-                                prerank=round(pr, 4), edge=eb)
-              for i, (be, pr, prop, e, eb) in enumerate(scored, start=1)]
+                                prerank=round(pr, 4), edge=eb, cal_edge=cal_eb)
+              for i, (be, pr, prop, e, eb, cal_eb) in enumerate(scored, start=1)]
     return ranked + skipped
 
 

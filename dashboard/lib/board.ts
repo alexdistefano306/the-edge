@@ -1,4 +1,4 @@
-import type { Board } from "./types";
+import type { Board, Edge, PlatformEdge, Prop } from "./types";
 import sample from "@/fixtures/sample_board.json";
 
 export interface LoadedBoard {
@@ -21,6 +21,31 @@ export async function loadBoard(): Promise<LoadedBoard> {
     }
   }
   return { board: sample as unknown as Board, live: false };
+}
+
+/** The edge block the dashboard should show as the HEADLINE for an entry: the
+ *  calibrated edge (`cal_edge`) when it carries a priced side, otherwise the raw
+ *  `edge`, with a `calibrated` flag so callers can mark the raw (uncalibrated) case.
+ *
+ *  Reuses the server-computed block wholesale — it must NOT be re-derived client-side,
+ *  because when cal_p flips the lean the off-side breakeven only exists server-side.
+ *  `side`/`my_p` are surfaced alongside `best` so the whole headline (side label,
+ *  my-P, edge, breakeven, platform) stays internally consistent with the block shown.
+ *  Returns null when neither block has a priced side. P(over) stays on the raw
+ *  `projection.prob_over` — this only changes the betting-edge headline. */
+export function displayEdge(entry: Prop): {
+  best: { platform: string } & PlatformEdge;
+  side: Edge["side"];
+  my_p: number;
+  calibrated: boolean;
+} | null {
+  const pick =
+    entry.cal_edge?.best ? { block: entry.cal_edge, calibrated: true } :
+    entry.edge?.best ? { block: entry.edge, calibrated: false } :
+    null;
+  if (!pick) return null;
+  return { best: pick.block.best!, side: pick.block.side, my_p: pick.block.my_p,
+           calibrated: pick.calibrated };
 }
 
 /** Drop non-projectable entries before shipping to the client. They're ~85% of the
