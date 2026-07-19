@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   BOOK_META, UNKNOWN_BOOK, bookMeta, booksInBoard, discLeagues, primaryOutlier,
-  directionPill, fmtLine, clusterPoints,
+  directionPill, fmtLine, clusterPoints, isOutlierCell, pillToneClass,
 } from "@/lib/discrepancy";
 import type { LineDiscrepancy, Outlier } from "@/lib/discrepancy";
 
@@ -127,6 +127,38 @@ describe("clusterPoints", () => {
     const points = clusterPoints(e);
     const other = points.find((p) => p.value === 16.8);
     expect(other).toEqual({ value: 16.8, x: (16.8 - 16.5) / (18.5 - 16.5), role: "other", count: 1 });
+  });
+});
+
+describe("isOutlierCell", () => {
+  it("is true for a book that appears in outliers", () => {
+    expect(isOutlierCell(entry(), "prizepicks")).toBe(true);
+  });
+
+  it("is false for a book that agrees with consensus (not an outlier)", () => {
+    expect(isOutlierCell(entry(), "fanduel")).toBe(false);
+  });
+
+  it("is false for a book absent from the entry entirely", () => {
+    expect(isOutlierCell(entry(), "onyxodds")).toBe(false);
+  });
+
+  it("is false when there are no outliers", () => {
+    expect(isOutlierCell(entry({ outliers: [] }), "prizepicks")).toBe(false);
+  });
+});
+
+describe("pillToneClass", () => {
+  it("maps under -> emerald (green)", () => {
+    expect(pillToneClass("under")).toBe("border-emerald-500/40 bg-emerald-500/15 text-emerald-300");
+  });
+
+  it("maps over -> rose (red)", () => {
+    expect(pillToneClass("over")).toBe("border-rose-500/40 bg-rose-500/15 text-rose-300");
+  });
+
+  it("maps sharp -> amber", () => {
+    expect(pillToneClass("sharp")).toBe("border-amber-500/40 bg-amber-500/15 text-amber-300");
   });
 });
 

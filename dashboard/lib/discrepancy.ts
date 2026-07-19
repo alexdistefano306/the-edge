@@ -94,6 +94,12 @@ export function primaryOutlier(entry: LineDiscrepancy): Outlier | null {
   return entry.outliers.find((o) => o.kind === "bet") ?? entry.outliers[0] ?? null;
 }
 
+/** True iff `book` is one of this entry's outlier books -- the matrix paints
+ * those cells amber to flag the off-market quote. */
+export function isOutlierCell(entry: LineDiscrepancy, book: string): boolean {
+  return entry.outliers.some((o) => o.book === book);
+}
+
 /** Trim a trailing .0 (16.5 -> "16.5", 2.0 -> "2"); keeps half-points.
  * Rounds to the nearest tenth first so float drift (16.500000000002) can't
  * leak a stray decimal into the UI. No existing format.ts helper does this --
@@ -118,6 +124,20 @@ export function directionPill(entry: LineDiscrepancy): DirectionPill | null {
   const tone: PillTone = outlier.side === "under" ? "under" : "over";
   const verb = tone === "under" ? "UNDER" : "OVER";
   return { text: `${verb} ${fmtLine(outlier.line)} @ ${bookMeta(outlier.book).name}`, tone };
+}
+
+/** Tailwind classes for a PLAY pill by tone, matching the mockup:
+ * under -> emerald (green, the value side), over -> rose (red), sharp -> amber.
+ * Returned as one full class string so the mapping is asserted in one place. */
+export function pillToneClass(tone: PillTone): string {
+  switch (tone) {
+    case "under":
+      return "border-emerald-500/40 bg-emerald-500/15 text-emerald-300";
+    case "over":
+      return "border-rose-500/40 bg-rose-500/15 text-rose-300";
+    case "sharp":
+      return "border-amber-500/40 bg-amber-500/15 text-amber-300";
+  }
 }
 
 export interface ClusterPoint {

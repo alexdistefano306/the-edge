@@ -1,10 +1,10 @@
 // Feed-workspace navigation, synced to the URL hash so views are linkable and
 // survive reloads. `sub` only applies inside the Reasoning workspace.
-export type Feed = "reasoning" | "market" | "live" | "ledger" | "eval";
+export type Feed = "reasoning" | "market" | "discrepancy" | "live" | "ledger" | "eval";
 export type ReasoningSub = "focus" | "board" | "builder";
 export interface NavState { feed: Feed; sub: ReasoningSub; }
 
-const FEEDS: Feed[] = ["reasoning", "market", "live", "ledger", "eval"];
+const FEEDS: Feed[] = ["reasoning", "market", "discrepancy", "live", "ledger", "eval"];
 const SUBS: ReasoningSub[] = ["focus", "board", "builder"];
 
 export const DEFAULT_NAV: NavState = { feed: "reasoning", sub: "focus" };

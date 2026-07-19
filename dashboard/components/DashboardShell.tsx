@@ -19,6 +19,7 @@ import { Builder } from "./Builder";
 import { ClvPanel } from "./ClvPanel";
 import { EvalPanel } from "./EvalPanel";
 import { MarketEv } from "./MarketEv";
+import { LineDiscrepancy } from "./LineDiscrepancy";
 import { LiveBoard } from "./LiveBoard";
 
 export function DashboardShell({ board, live, scorecard = null }:
@@ -80,6 +81,7 @@ export function DashboardShell({ board, live, scorecard = null }:
             </>
           )}
           {nav.feed === "market" && <MarketEv />}
+          {nav.feed === "discrepancy" && <LineDiscrepancy />}
           {nav.feed === "live" && <LiveBoard />}
           {nav.feed === "ledger" && (
             <div className="mt-2 grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
