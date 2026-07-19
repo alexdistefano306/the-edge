@@ -55,11 +55,15 @@ DISPERSION = {
         "Hits": 1.102,
         "Singles": 0.83,
     },
-    # WNBA priors (Task W3, pending calibration ~2026-07-25): the projector reads
-    # these as its NB dispersion c (Assists/Rebounds NB per spec §4.2.2; 3PM mild
-    # NB; Points/PRA are the highest-confidence single/combo).
+    # WNBA: Points/Pts+Asts/Pts+Rebs are FITTED from realized data (docs/calibration/
+    # dispersion-2026-07-19: trusted n, 90% CI excludes the prior, cross-line log-loss
+    # improves). Rebounds/Assists/3-Pointers Made/Pts+Rebs+Asts HELD at conservative
+    # priors (fitted point moved but its CI covered the prior or validation didn't
+    # improve). Projector reads these as its NB dispersion c (Points/PRA highest-confidence).
     "wnba": {
-        "Points": 1.35,
+        "Points": 1.683,
+        "Pts+Asts": 1.627,
+        "Pts+Rebs": 1.611,
         "Pts+Rebs+Asts": 1.45,
         "Rebounds": 1.15,
         "Assists": 1.25,

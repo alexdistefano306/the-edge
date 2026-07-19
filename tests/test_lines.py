@@ -48,15 +48,18 @@ def test_two_point_normal_interpolates():
 
 
 def test_gap_guard_rejects_beyond_sigma_cap():
-    # 25.5 -> 2.5 is 23 pts (~3.4 sigma for a WNBA points c=1.35): past the
-    # discrepancy sigma cap, genuinely unpriceable -> None.
-    assert translate_p_over([(25.5, 0.52)], 2.5, "Points") is None
+    # A role player booked at 8.5, DFS lists a star-level 25.5 -> 17 pts (~3.5 sigma
+    # for a WNBA points c=1.683): past the discrepancy sigma cap, genuinely
+    # unpriceable -> None. (At the old c=1.35 the canonical 25.5 -> 2.5 drop was
+    # ~3.4 sigma; the wider calibrated c pushes a same-source drop back inside the
+    # cap, so we re-hit the >3-sigma zone with an equivalent low-source extrapolation.)
+    assert translate_p_over([(8.5, 0.52)], 25.5, "Points") is None
 
 
 def test_wide_gap_surfaces_as_shrunk_discrepancy():
-    # 25.5 -> 10.5 (15 pts, ~2.2 sigma) is past the trusted LINE-unit gate but within
-    # the sigma cap: it used to return None (invisible); now it translates but is
-    # shrunk toward the 0.5 breakeven and flagged '-discrepancy'.
+    # 25.5 -> 10.5 (15 pts, ~1.8 sigma at c=1.683) is past the trusted LINE-unit gate
+    # but within the sigma cap: it used to return None (invisible); now it translates
+    # but is shrunk toward the 0.5 breakeven and flagged '-discrepancy'.
     res = translate_p_over([(25.5, 0.52)], 10.5, "Points")
     assert res is not None
     p, method = res
@@ -71,9 +74,9 @@ def test_discrepancy_shrink_is_monotone_in_gap_and_prior_quality():
     # Three targets all in the discrepancy zone (source 25.5, trusted gate ~8.9 pts):
     # a wider gap shrinks harder toward 0.5 even though the raw translation grows more
     # extreme, so the net |p - 0.5| falls monotonically.
-    near, nm = translate_p_over([(25.5, 0.35)], 16.5, "Points")   # gap 9, ~1.3 sigma
-    mid, mm = translate_p_over([(25.5, 0.35)], 13.5, "Points")    # gap 12, ~1.8 sigma
-    far, fm = translate_p_over([(25.5, 0.35)], 10.5, "Points")    # gap 15, ~2.2 sigma
+    near, nm = translate_p_over([(25.5, 0.35)], 14.5, "Points")   # gap 11, ~1.3 sigma (c=1.683)
+    mid, mm = translate_p_over([(25.5, 0.35)], 10.5, "Points")    # gap 15, ~1.8 sigma (c=1.683)
+    far, fm = translate_p_over([(25.5, 0.35)], 6.5, "Points")     # gap 19, ~2.2 sigma (c=1.683)
     assert nm.endswith("-discrepancy") and mm.endswith("-discrepancy") and fm.endswith("-discrepancy")
     assert abs(near - 0.5) > abs(mid - 0.5) > abs(far - 0.5)
     # A calibrated MLB prior shrinks LESS than an uncalibrated one at the same sigma-gap.
@@ -110,12 +113,14 @@ def test_guards_reject_tail_prices_and_bad_targets():
 
 def test_degenerate_two_point_falls_back_to_one_point():
     # Live Kahleah Copper shape: two adjacent WNBA points lines devigged independently to
-    # near-.50 imply sigma ~ 18 (a real WNBA points sd is ~6) -> the two-point solve is
-    # rejected and we fall back to the one-point Normal from the nearest line (20.5). The
-    # buggy code returned ~0.40 here (a fabricated +19.7 edge at the top of the board).
+    # near-.50 imply sigma ~ 18 (a real WNBA points sd is ~7 at c=1.683) -> the two-point
+    # solve is rejected and we fall back to the one-point Normal from the nearest line
+    # (20.5). The buggy code returned ~0.40 here (a fabricated +19.7 edge at the top of the
+    # board); the honest fall-back is a small over-prob at the far 29.5 target (~0.11 at the
+    # calibrated c=1.683, vs ~0.09 at the old c=1.35 -- both far below the buggy ~0.40).
     p, method = translate_p_over([(19.5, 0.50), (20.5, 0.4785)], 29.5, "Points")
     assert method == "one-point-normal"
-    assert p < 0.10
+    assert p < 0.15                                                 # small, NOT the buggy ~0.40
     exact, _ = translate_p_over([(20.5, 0.4785)], 29.5, "Points")   # nearest-line one-point
     assert abs(p - exact) < 1e-12
 
@@ -205,7 +210,11 @@ def test_dispersion_c_scopes_by_league_no_cross_league_collision():
 
 
 def test_dispersion_c_wnba_and_tennis_buckets():
-    assert dispersion_c("Points", "wnba") == 1.35
+    # Points/Pts+Asts/Pts+Rebs FITTED from the 2026-07-19 calibration; Pts+Rebs+Asts
+    # HELD at its conservative prior (fitted 1.523 but its 90% CI covered the 1.45 prior).
+    assert dispersion_c("Points", "wnba") == 1.683
+    assert dispersion_c("Pts+Asts", "wnba") == 1.627
+    assert dispersion_c("Pts+Rebs", "wnba") == 1.611
     assert dispersion_c("Pts+Rebs+Asts", "wnba") == 1.45
     assert dispersion_c("Total Games", "tennis") == 1.15
 
@@ -217,7 +226,7 @@ def test_dispersion_c_unknown_prop_or_league_falls_to_default():
 
 def test_dispersion_c_normalizes_league_like_variance_class():
     # League is normalized (strip + lowercase) exactly as intake.variance_class does.
-    assert dispersion_c("Points", "WNBA") == 1.35
+    assert dispersion_c("Points", "WNBA") == 1.683
     assert dispersion_c("Kills (Map 1)", " LoL ") == 1.10
 
 
