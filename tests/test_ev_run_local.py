@@ -118,7 +118,7 @@ def test_rows_are_league_tagged_and_dk_health_folds_per_league(tmp_path, monkeyp
     assert dk["ok"] is True and dk["props"] == 2
     assert dk["leagues"] == {"mlb": {"ok": True, "props": 1},
                              "wnba": {"ok": True, "props": 1}}
-    assert board["schema_version"] == 2
+    assert board["schema_version"] == 3
 
 
 def test_dk_session_death_is_fail_soft_across_all_leagues(tmp_path, monkeypatch):

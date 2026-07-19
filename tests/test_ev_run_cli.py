@@ -281,3 +281,52 @@ def test_build_board_kalshi_fetch_failure_is_fail_soft(monkeypatch):
     assert "kalshi 503" in ksrc["leagues"]["wnba"]["error"]
     row = next(r for r in env["props"] if r["prop_type"] == "Points")
     assert row["books"] == ["pinnacle"] and "kalshi" not in row["books"]
+
+
+def test_build_board_attaches_line_board_with_app_outlier():
+    """A (player, prop_type) quoted by 3 sharp books at one line and by one app
+    0.5+ off yields a qualifying line_board entry: sharp consensus, one 'bet'
+    outlier on the app side. Confirms build_board fed compute_line_board the raw
+    per-book lines (book_rows incl. DK + platform-keyed DFS props) and attached the
+    result to the schema-v3 envelope. Kalshi is intentionally never a line_board book."""
+    from edge import ev_run_cli as cli
+    leagues = [("mlb", {"pinnacle_league": 1, "pp_league_id": "2", "ud_sport_id": "MLB",
+                        "mlb_team_names": True,
+                        "fd": {"event_type": 1, "tabs": ("t",), "competition_ids": None,
+                               "market_style": "player-dash-stat"}})]
+    pin = [{"book": "pinnacle", "player": "A", "prop_type": "Strikeouts", "line": 6.5,
+            "over_american": -120, "under_american": 100}]
+    fd = [{"book": "fanduel", "player": "A", "prop_type": "Strikeouts", "line": 6.5,
+           "over_american": -115, "under_american": -105}]
+    dk = [{"book": "dk", "player": "A", "prop_type": "Strikeouts", "line": 6.5,
+           "over_american": -130, "under_american": 100}]
+    pp_props = [{"player": "A", "prop_type": "Strikeouts", "line": 8.5, "platform": "PrizePicks",
+                 "team": None, "opponent": None, "odds": None}]
+    env, failing = cli.build_board(
+        leagues, {"mlb": dk}, {"mlb": {"ok": True, "props": 1}},
+        pinnacle_fn=lambda _lg: pin, fanduel_fn=lambda **k: fd,
+        pp_fn=lambda **k: pp_props, ud_payload_fn=lambda: {"ok": True},
+        ud_parse_fn=lambda payload, sport_id, mlb_team_names: [],
+        pacing_s=0, now_fn=lambda: "T")
+    assert failing == []
+    assert env["schema_version"] == 3
+    lb = env["line_board"]
+    assert lb, "line_board should be non-empty for a qualifying app outlier"
+    e = lb[0]
+    assert e["league"] == "mlb"
+    assert e["player"] == "A" and e["prop_type"] == "Strikeouts"
+    assert e["consensus"] == 6.5
+    assert e["agree"] == 3                       # pinnacle + fanduel + dk hold 6.5
+    assert len(e["outliers"]) == 1
+    o = e["outliers"][0]
+    assert o["book"] == "prizepicks"             # platform lowercased to the book key
+    assert o["side"] == "under"                  # app line 8.5 above consensus -> bet under
+    assert o["kind"] == "bet"
+
+
+def test_build_board_line_board_empty_without_discrepancy(tmp_path, monkeypatch):
+    """A run whose every source agrees (all 6.5) has no qualifying outlier, so the
+    additive line_board field is present but empty on a schema-v3 envelope."""
+    board = _run(tmp_path, monkeypatch, leagues=("mlb",))
+    assert board["schema_version"] == 3
+    assert board["line_board"] == []
