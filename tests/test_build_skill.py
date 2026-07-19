@@ -33,7 +33,11 @@ def test_build_skill_frontmatter_is_v3_8_0_and_lists_wnba_lol_cs2_and_tennis(tmp
     text = verify(bundle=bundle)
 
     frontmatter = text.split("---", 2)[1]
-    assert re.search(r'^version:\s*"3\.8\.0"', frontmatter, re.MULTILINE)
+    # `name` must be kebab-case per the Agent Skills spec (Cowork / the skill
+    # validator reject "The Edge"); version + other metadata now nest under
+    # `metadata:` so only spec-allowed top-level keys remain.
+    assert re.search(r'^name:\s*the-edge\s*$', frontmatter, re.MULTILINE)
+    assert re.search(r'^\s+version:\s*"3\.8\.0"', frontmatter, re.MULTILINE)
     assert "WNBA" in frontmatter
     assert "LoL" in frontmatter
     assert "CS2" in frontmatter

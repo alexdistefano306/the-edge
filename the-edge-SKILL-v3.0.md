@@ -1,33 +1,34 @@
 ---
-name: The Edge
-version: "3.8.0"
+name: the-edge
 description: >
   AI-first sports reasoning system for NBA, NHL, MLB, WNBA, LoL, CS2, and Tennis player
   props. Reasons BLIND over a line-withheld focus list exported from the dashboard, reveals
   the book line only at the verdict, and logs every pick (with Bet Status) to Supabase.
   Built on the foundation of Prop Edge Model v3.2.
-author: Alex
-sports:
-  - NBA
-  - NHL
-  - MLB
-  - WNBA
-  - LoL
-  - CS2
-  - Tennis
-markets:
-  - player_props
-tags:
-  - props
-  - sports betting
-  - player props
-  - AI reasoning
-  - NBA
-  - NHL
-  - MLB
-  - sharp betting
-last_updated: July 2026 (v3.8 — pick log moved from Airtable to Supabase)
-predecessor: The Edge v2.1
+metadata:
+  version: "3.8.0"
+  author: Alex
+  sports:
+    - NBA
+    - NHL
+    - MLB
+    - WNBA
+    - LoL
+    - CS2
+    - Tennis
+  markets:
+    - player_props
+  tags:
+    - props
+    - sports betting
+    - player props
+    - AI reasoning
+    - NBA
+    - NHL
+    - MLB
+    - sharp betting
+  last_updated: July 2026 (v3.8 — pick log moved from Airtable to Supabase)
+  predecessor: The Edge v2.1
 ---
 
 # THE EDGE
