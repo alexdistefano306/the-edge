@@ -65,6 +65,11 @@ export interface Prop {
   data_gaps: string[];
   skip_reason: string | null;
   edge?: Edge | null;
+  // Calibrated betting edge: edge_block(prop, cal_p) computed server-side with the
+  // UNCLAMPED calibrated prob. Null on uncalibrated leagues (e.g. WNBA) and skipped
+  // entries. The dashboard shows this as the headline edge where present (see
+  // displayEdge in lib/board.ts); bets still settle on the raw `edge`.
+  cal_edge?: Edge | null;
 }
 
 export interface Board {

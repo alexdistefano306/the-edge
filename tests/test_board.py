@@ -254,6 +254,36 @@ def test_skipped_entry_matchup_none():
     assert entry["matchup"] is None
 
 
+def test_cal_edge_present_and_differs_from_raw_when_cal_p_differs():
+    # A projectable, priced prop whose enrich carries prob_over AND a different cal_p.
+    # cal_edge is edge_block(prop, cal_p) (unclamped) and must differ from the raw
+    # edge (edge_block(prop, prob_over)) it is displayed alongside.
+    prop = {"player": "Cal", "prop_type": "Hits", "line": 1.5, "platform": "PrizePicks",
+            "platforms": ["PrizePicks"], "team": "DET"}
+    enrich = lambda p: {**_E, "projection": {"mu": 1.0, "prob_over": 0.70, "cal_p": 0.58,
+                                             "variance_class": "stable"}}
+    entry = build_board([prop], enrich, top_n=1)[0]
+    assert entry["cal_edge"] is not None
+    assert entry["cal_edge"]["best"]["edge"] == edge_block(prop, 0.58)["best"]["edge"]
+    assert entry["cal_edge"]["best"]["edge"] != entry["edge"]["best"]["edge"]
+    # raw edge still reflects the raw prob_over (unchanged display statement)
+    assert entry["edge"]["best"]["edge"] == edge_block(prop, 0.70)["best"]["edge"]
+
+
+def test_cal_edge_none_when_cal_p_absent():
+    prop = {"player": "NoCal", "prop_type": "Hits", "line": 1.5, "platform": "PrizePicks",
+            "platforms": ["PrizePicks"], "team": "DET"}
+    enrich = lambda p: {**_E, "projection": {"mu": 1.0, "prob_over": 0.70,
+                                             "variance_class": "stable"}}  # no cal_p
+    entry = build_board([prop], enrich, top_n=1)[0]
+    assert entry["cal_edge"] is None
+
+
+def test_unprojectable_entry_has_null_cal_edge():
+    e = build_board_entry(PROP, {"skip_reason": "player_id_unresolved"})
+    assert e["cal_edge"] is None
+
+
 def test_ranking_prefers_cal_p_when_present():
     # raw prob says extreme (0.95) but cal_p says coin flip -> a modest cal_p prop outranks it
     def mk(player, prob, cal):

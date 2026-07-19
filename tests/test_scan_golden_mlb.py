@@ -18,7 +18,7 @@ test_live.
 
 The baseline is captured PRE-refactor (no `league` key). The assertion is a deep
 structural diff in both directions:
-  - `_strip_league(current) == baseline`  (nothing else added/changed/removed)
+  - `_strip_additive(current) == baseline`  (nothing else added/changed/removed)
   - every board entry and reasoning packet carries `league == "mlb"`  (the key IS there)
 
 So PRE-refactor this test FAILS on the second assertion only (league absent),
@@ -157,12 +157,17 @@ def _generate():
     return {"board": env, "focus": focus}
 
 
-def _strip_league(doc):
-    """Return a deep copy with the additive `league` key removed everywhere it is
-    allowed to appear (each board entry, each reasoning packet's reasoning_view)."""
+def _strip_additive(doc):
+    """Return a deep copy with the ADDITIVE keys removed everywhere they are allowed
+    to appear, so the remainder can be compared byte-for-byte to the pre-refactor
+    baseline. Two additive keys exist today:
+      - `league` on each board entry AND each reasoning packet's reasoning_view
+      - `cal_edge` on each board entry (display-only calibrated edge; never in the
+        reasoning packet — the blind skill input stays unchanged)."""
     d = copy.deepcopy(doc)
     for entry in d["board"]["props"]:
         entry.pop("league", None)
+        entry.pop("cal_edge", None)
     for pkt in d["focus"]:
         pkt["reasoning_view"].pop("league", None)
     return d
@@ -173,10 +178,10 @@ def test_mlb_output_is_baseline_plus_exactly_the_league_key():
         baseline = json.load(f)
     current = _generate()
 
-    # Direction 1: with `league` stripped, output is byte-identical to the
-    # pre-refactor baseline — NOTHING else changed (mu/prob_over/cal_p/edge/
-    # ranking/ordering/packet shape all intact).
-    assert (json.dumps(_strip_league(current), sort_keys=True)
+    # Direction 1: with the additive keys (`league`, `cal_edge`) stripped, output is
+    # byte-identical to the pre-refactor baseline — NOTHING else changed
+    # (mu/prob_over/cal_p/edge/ranking/ordering/packet shape all intact).
+    assert (json.dumps(_strip_additive(current), sort_keys=True)
             == json.dumps(baseline, sort_keys=True))
 
     # Direction 2: the additive key IS present and equals "mlb" on every board
@@ -189,6 +194,27 @@ def test_mlb_output_is_baseline_plus_exactly_the_league_key():
     assert focus, "expected focus packets"
     for pkt in focus:
         assert pkt["reasoning_view"].get("league") == "mlb", "reasoning packet missing league"
+
+    # Direction 3 (additive cal_edge): every projectable entry that has a cal_p
+    # carries a non-null cal_edge; where cal_p re-leans/re-prices vs raw prob_over and
+    # the raw edge has a priced side, the calibrated edge is a DIFFERENT number than
+    # the displayed raw edge (Skubal/Cole/Judge/Betts all differ). Entries with no
+    # cal_p (or no projection) carry cal_edge = None. cal_edge lives on board entries
+    # only — it is NEVER in a reasoning packet (blindness).
+    for entry in entries:
+        proj = entry["projection"]
+        if proj is not None and proj.get("cal_p") is not None:
+            assert entry["cal_edge"] is not None, f"{entry['id']} missing cal_edge for cal_p"
+            raw_best = entry["edge"] and entry["edge"]["best"]
+            if proj["cal_p"] != proj["prob_over"] and raw_best:
+                cal_best = entry["cal_edge"]["best"]
+                assert cal_best is not None, f"{entry['id']} cal_edge has no priced side"
+                assert cal_best["edge"] != raw_best["edge"], \
+                    f"{entry['id']} cal_edge equals raw edge despite cal_p != prob_over"
+        else:
+            assert entry["cal_edge"] is None, f"{entry['id']} has cal_edge without cal_p"
+    for pkt in focus:
+        assert "cal_edge" not in pkt["reasoning_view"], "cal_edge leaked into reasoning packet"
 
 
 if __name__ == "__main__":   # regeneration entry point (run PRE-refactor)

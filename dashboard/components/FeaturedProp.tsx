@@ -1,6 +1,7 @@
 import type { Prop } from "@/lib/types";
 import { RecentFormChart } from "./RecentFormChart";
 import { StatTile } from "./StatTile";
+import { displayEdge } from "@/lib/board";
 import { leanColor, fmtSigned, signedEdge, fmtPct, fmtProb, fmtEdgePts, fmtAmerican } from "@/lib/format";
 
 export function FeaturedProp({ prop }: { prop: Prop | null }) {
@@ -14,6 +15,7 @@ export function FeaturedProp({ prop }: { prop: Prop | null }) {
   const rf = prop.recent_form;
   const inp = (prop.inputs ?? {}) as Record<string, unknown>;
   const edge = signedEdge(p.prob_over);
+  const de = displayEdge(prop);   // headline betting edge: calibrated where present, else raw
   return (
     <div className="rounded-lg border border-line bg-panel p-5">
       <div className="flex items-start justify-between gap-4">
@@ -51,29 +53,37 @@ export function FeaturedProp({ prop }: { prop: Prop | null }) {
         {"model" in inp && <StatTile label="Model" value={String(inp.model)} />}
       </div>
 
-      {prop.edge?.best && (
+      {de && (
         <div className="mt-4 border-t border-line pt-3">
-          <div className="mb-2 text-[11px] uppercase tracking-wider text-faint">
-            Betting edge · bet the {prop.edge.side === "over" ? "Over" : "Under"} · {prop.edge.best.platform}
-            {prop.edge.best.source === "prizepicks_assumed" ? " (assumed slip rate)" : ""}
+          <div className="mb-2 flex items-center gap-2 text-[11px] uppercase tracking-wider text-faint">
+            <span>
+              Betting edge · bet the {de.side === "over" ? "Over" : "Under"} · {de.best.platform}
+              {de.best.source === "prizepicks_assumed" ? " (assumed slip rate)" : ""}
+            </span>
+            {!de.calibrated && (
+              <span className="rounded px-1 text-[9px] normal-case tracking-normal text-faint ring-1 ring-line"
+                    title="uncalibrated — raw model prob">raw</span>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <StatTile
               label="Edge"
-              value={fmtEdgePts(prop.edge.best.edge)}
-              accent={prop.edge.best.edge >= 0 ? "text-over" : "text-under"}
-              sub="my P − breakeven"
+              value={fmtEdgePts(de.best.edge)}
+              accent={de.best.edge >= 0 ? "text-over" : "text-under"}
+              sub={de.calibrated ? "calibrated · my P − breakeven" : "raw · my P − breakeven"}
             />
-            <StatTile label="My P (side)" value={fmtProb(prop.edge.my_p)} />
-            <StatTile label="Breakeven" value={fmtPct(prop.edge.best.breakeven)} />
-            {prop.edge.best.source === "underdog_real" ? (
-              <StatTile label="Odds" value={fmtAmerican(prop.edge.best.american)} sub={`${prop.edge.best.multiplier}x mult`} />
+            <StatTile label="My P (side)" value={fmtProb(de.my_p)} />
+            <StatTile label="Breakeven" value={fmtPct(de.best.breakeven)} />
+            {de.best.source === "underdog_real" ? (
+              <StatTile label="Odds" value={fmtAmerican(de.best.american)} sub={`${de.best.multiplier}x mult`} />
             ) : (
               <StatTile label="Price" value="≈ -122" sub="optimal PP slip" />
             )}
           </div>
           <div className="mt-2 text-[11px] text-faint">
-            Bet only when edge is positive. Model-estimated until the grading loop calibrates it.
+            Bet only when edge is positive. {de.calibrated
+              ? "Calibrated from graded picks (learned P over)."
+              : "Model-estimated until the grading loop calibrates it."}
           </div>
         </div>
       )}
