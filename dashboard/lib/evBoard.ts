@@ -1,5 +1,6 @@
 // Feed 2 (Market EV) board: pure market math, no model/skill values anywhere.
 // Loaded from Blob (EV_BLOB_URL); null = honest emptiness, never a fixture.
+import type { LineDiscrepancy } from "./discrepancy";
 
 export interface EvRow {
   player: string; prop_type: string; line: number;
@@ -22,7 +23,7 @@ export interface EvRow {
 }
 
 export interface EvBoard {
-  schema_version: number;          // 1 = MLB-only single-league boards; 2 = multi-league, both load fine
+  schema_version: number;          // 1 = MLB-only single-league boards; 2 = multi-league; 3 = adds line_board; all load fine
   generated_at: string;
   sources: Record<string, {
     ok: boolean; fetched_at?: string; props?: number; error?: string;
@@ -30,11 +31,12 @@ export interface EvBoard {
   }>;
   unmatched_count: number;
   props: EvRow[];
+  line_board?: LineDiscrepancy[];   // schema_version 3+; cross-book line disagreement (edge/discrepancy.py)
 }
 
 // Chip/sort order for known leagues; anything else (future registry adds) falls
 // back to alphabetical after these so the UI never needs a code change to cope.
-const LEAGUE_ORDER = ["mlb", "wnba", "tennis", "nfl", "nba", "nhl"];
+export const LEAGUE_ORDER = ["mlb", "wnba", "tennis", "nfl", "nba", "nhl"];
 
 /** Rows from pre-multi-sport boards have no `league` — they were always MLB. */
 export function rowLeague(r: EvRow): string {
