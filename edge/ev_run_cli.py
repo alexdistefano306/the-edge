@@ -25,6 +25,7 @@ import time
 from datetime import datetime, timezone
 
 from edge.ev import consensus, ev_rows, ev_envelope, match_failure
+from edge.discrepancy import compute_line_board
 from edge.leagues import active_leagues
 from edge.sources import merge_boards, dedupe_props
 from edge.anchor import app_book_rows
@@ -172,6 +173,7 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
 
     src = {name: {"leagues": {}} for name in ("pinnacle", "fanduel", "prizepicks", "underdog")}
     all_rows, total_unmatched, failing = [], 0, []
+    disc_records = []   # raw per-book lines fed to the cross-book line-discrepancy view
     pp_started = False
 
     for key, cfg in leagues:
@@ -207,6 +209,20 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
                 continue
             app_props += _pull_into(lane, af["name"], key,
                                     lambda af=af, payload=payload: af["parse_fn"](payload, key, cfg))
+
+        # Cross-book line-discrepancy records: one per book/platform per quoted line,
+        # from the raw lines already in scope (book_rows now includes DK; every DFS/app
+        # prop keyed by its platform). Kalshi is intentionally excluded — it lives in
+        # prob_rows and prices lines rather than setting its own. compute_line_board
+        # (after the loop) collapses these into the discrepancy view; the EV rows below
+        # are untouched by it.
+        for r in book_rows:
+            disc_records.append({"league": key, "player": r["player"],
+                                 "prop_type": r["prop_type"], "line": r["line"], "book": r["book"]})
+        for prop in pp_props + ud_props + app_props:
+            disc_records.append({"league": key, "player": prop["player"],
+                                 "prop_type": prop["prop_type"], "line": prop["line"],
+                                 "book": prop["platform"]})
         dfs = dedupe_props(merge_boards(pp_props, ud_props, app_props))
 
         # Kalshi prices the DFS lines, so it runs AFTER dfs is built: per-(player,
@@ -244,7 +260,9 @@ def build_board(leagues, dk_rows_by_league, dk_leagues_health, *,
     sources = {"dk": _finalize({"leagues": dk_leagues_health}, now)}
     for name in src:                                              # includes dynamic app lanes
         sources[name] = _finalize(src[name], now)
-    return ev_envelope(all_rows, total_unmatched, sources, now), failing
+    env = ev_envelope(all_rows, total_unmatched, sources, now)
+    env["line_board"] = compute_line_board(disc_records)
+    return env, failing
 
 
 def _publish(env, failing):

@@ -109,9 +109,9 @@ def test_envelope_shape_and_sorting():
     assert env["sources"]["dk"]["ok"] is True
 
 
-def test_envelope_is_schema_v2():
+def test_envelope_is_schema_v3():
     env = ev_envelope([], 0, {}, "2026-07-06T22:00:00Z")
-    assert env["schema_version"] == 2
+    assert env["schema_version"] == 3
 
 
 # --- one-sided price usage (measured overround, gating, flag propagation) ---

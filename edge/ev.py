@@ -298,6 +298,8 @@ def match_failure(rows, market, dfs_props):
 
 def ev_envelope(rows, unmatched, sources, generated_at):
     """Top-level ev_board.json document. generated_at injected for purity. v2: rows
-    may carry league/line_gap/one_sided fields; sources carry per-league detail."""
-    return {"schema_version": 2, "generated_at": generated_at,
+    may carry league/line_gap/one_sided fields; sources carry per-league detail. v3:
+    the envelope additionally carries a line_board (cross-book line-discrepancy view),
+    attached by build_board after this call."""
+    return {"schema_version": 3, "generated_at": generated_at,
             "sources": sources, "unmatched_count": unmatched, "props": rows}
