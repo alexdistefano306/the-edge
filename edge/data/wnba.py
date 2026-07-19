@@ -68,6 +68,12 @@ _KEY_FOULS = "fouls"
 SEASON_COUNTING_KEYS = ("points", "rebounds", "assists", "threes",
                         "steals", "blocks", "turnovers", "personalFouls")
 
+# Recent-form minutes window (games): the number of most-recent games whose mean
+# minutes re-projects a player's CURRENT role, defeating a stale whole-season
+# minutes average for mid-season role-risers (bench->starter). See recent_minutes
+# and edge/projection/wnba_context.expected_minutes.
+RECENT_WINDOW = 5
+
 
 def _yyyymmdd(date):
     """Accept 'YYYY-MM-DD', a date, or 'YYYYMMDD' -> ESPN's 'YYYYMMDD'."""
@@ -171,6 +177,24 @@ def reduce_season_games(games):
                    "minutes_played": minutes_played,
                    "games": n}
             for stat in SEASON_COUNTING_KEYS}
+
+
+def recent_minutes(games, n=RECENT_WINDOW):
+    """Mean minutes over the LAST `n` games of `games` (a chronologically ordered
+    per-game stat list for ONE player, DNP-dropped -- same input contract as
+    reduce_season_games), plus the count actually used (`min(n, len(games))`).
+
+    Empty list -> `(None, 0)` (no recent signal; the projector then falls back to
+    the whole-season minutes mean, unchanged). Because the list is ordered oldest
+    -> newest, `games[-n:]` are the most recent games; a mid-season role-riser's
+    higher current minutes therefore dominate this window even while the
+    whole-season average still lags."""
+    if not games:
+        return None, 0
+    window = games[-n:]
+    used = len(window)
+    total = sum(g.get("minutes", 0.0) or 0.0 for g in window)
+    return total / used, used
 
 
 def final_game_ids(scoreboard):
@@ -316,8 +340,23 @@ def season_game_ids(as_of_date, season_start=None):
 def season_to_date_rates(player, as_of_date, season_start=None):
     """Live fetch: `player`'s (name, case/whitespace-insensitive) per-game
     stats across every FINAL game from `season_start` up to (exclusive of)
-    `as_of_date`, reduced via reduce_season_games -- the season-to-date rate
-    input for the WNBA projection model (§4.2.2).
+    `as_of_date` -- the season-to-date rate input for the WNBA projection model
+    (§4.2.2).
+
+    Returns a dict that carries BOTH the whole-season reduction and a recent
+    minutes summary (so recency survives the reduction without a second fetch):
+
+      {"rates":          reduce_season_games(games)  -- {stat: {count,
+                             minutes_played, games}} (the per-minute rate inputs),
+       "recent_min_mean": mean minutes over the last RECENT_WINDOW games | None,
+       "recent_games":    games actually in that window (<= RECENT_WINDOW),
+       "season_min_mean": whole-season mean minutes among played games (0.0 if
+                             none) -- the recent-window shrink's prior,
+       "games_played":    total games this player logged minutes in}
+
+    The recent fields defeat a stale whole-season minutes average for a
+    mid-season role-riser (see recent_minutes / expected_minutes). The games list
+    is fetched ONCE and both the reduction and the recent summary derive from it.
 
     NAME SPELLING: join on lower().strip(), same convention as
     parse_boxscore_stats/wnba_day_stats. ESPN strips diacritics to ASCII (e.g.
@@ -330,7 +369,14 @@ def season_to_date_rates(player, as_of_date, season_start=None):
         day = parse_boxscore_stats(fetch_boxscore(gid))
         if name in day:
             games.append(day[name])
-    return reduce_season_games(games)
+    recent_min_mean, recent_games = recent_minutes(games)
+    games_played = len(games)
+    season_minutes = sum(g.get("minutes", 0.0) or 0.0 for g in games)
+    return {"rates": reduce_season_games(games),
+            "recent_min_mean": recent_min_mean,
+            "recent_games": recent_games,
+            "season_min_mean": season_minutes / games_played if games_played else 0.0,
+            "games_played": games_played}
 
 
 def fetch_injuries(as_of_date):

@@ -122,6 +122,9 @@ def project(prop, stats):
       teammates_out:      int            (top-rotation teammates OUT; default 0)
       starter_promotion:  bool           (default False)
       starter_mean_min:   float | None   (player's starter-game mean min)
+      recent_min_mean:    float | None   (mean min over the last few games; the
+                             recent-window role signal -- None -> season-mean path)
+      recent_games:       int            (games in that recent window; default 0)
       minutes_sd:         float | None   (combo minutes std; default MINUTES_SD)
       expansion:          bool | None    (None -> auto: games < EXPANSION_GAMES)
     """
@@ -145,6 +148,8 @@ def project(prop, stats):
     n_out = int(stats.get("teammates_out") or 0)
     starter_promotion = bool(stats.get("starter_promotion"))
     starter_mean_min = stats.get("starter_mean_min")
+    recent_min_mean = stats.get("recent_min_mean")
+    recent_games = int(stats.get("recent_games") or 0)
     minutes_sd = stats.get("minutes_sd") or MINUTES_SD
     expansion = stats.get("expansion")
     if expansion is None:
@@ -160,7 +165,9 @@ def project(prop, stats):
     season_min_mean = minutes_played / games if games else 0.0
     e_min = ctx.expected_minutes(season_min_mean, games, proj_margin=proj_margin,
                                  starter_promotion=starter_promotion,
-                                 starter_mean_min=starter_mean_min)
+                                 starter_mean_min=starter_mean_min,
+                                 recent_min_mean=recent_min_mean,
+                                 recent_games=recent_games)
     drtg_mult = ctx.drtg_factor(opp_drtg)
     teammate_mult = ctx.teammate_out_mult(n_out)
 
