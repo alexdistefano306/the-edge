@@ -36,6 +36,12 @@ jobs:
       - name: Install Python deps
         run: pip install -r requirements.txt
 
+      - name: Restore LoL match cache from Blob (fail-soft)
+        env:
+          BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+        continue-on-error: true
+        run: python -m edge.lol_cache_cli restore
+
       - name: Run the scan (writes board.json)
         env:
           ML_CALIBRATION_URL: ${{ secrets.ML_CALIBRATION_URL }}
