@@ -23,6 +23,7 @@ from edge.data import prizepicks, underdog
 from edge.data import lol as lol_data
 from edge.data import cs2 as cs2_data
 from edge.data import tennis as tennis_data
+from edge.data import thunderpick as tp
 from edge.projection import tennis as tennis_proj
 from edge.data.mlb import (
     fetch_player_id, fetch_pitcher_gamelog, fetch_hitter_gamelog,
@@ -759,7 +760,6 @@ def make_lol_enricher(cal_weights=None):
         # keeps today's neutral-favorite path (series_p=None), byte-identical. Never
         # raises into the scan loop.
         try:
-            from edge.data import thunderpick as tp
             return tp.matches_by_team(tp.parse_thunderpick_matches(tp.fetch_thunderpick_lol()))
         except Exception as e:
             print(f"  lol thunderpick fetch failed: {type(e).__name__} — neutral favorite this run")
@@ -831,7 +831,12 @@ def make_lol_enricher(cal_weights=None):
             # explicit bestOf as best_of (overriding the flaky schedule join). When
             # absent/empty/failed, fall back UNCHANGED to today's neutral path
             # (series_p=None + _resolve_best_of) -> byte-identical stats.
-            tp_entry = _thunderpick().get(team_key) if team_key else None
+            # Look up through tp._normalize_team so BOTH sides of the join use the
+            # SAME normalization (whitespace-collapse + alias) — team_key here is only
+            # .strip().lower(), so a double-spaced org name would otherwise miss the
+            # tp-normalized map keys. team_key's other uses (player-row/winner joins vs
+            # Cargo data, above) keep their own normalization unchanged.
+            tp_entry = _thunderpick().get(tp._normalize_team(team_key)) if team_key else None
             if tp_entry:
                 series_p = tp_entry["series_p"]
                 best_of = tp_entry["best_of"]
