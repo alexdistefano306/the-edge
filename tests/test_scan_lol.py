@@ -12,7 +12,10 @@ This drives the REAL LoL enricher (`edge.scan._enricher_for("lol", ...)` /
 numeric output (populated mu/prob_over, cal_p=None, the neutral-series-price
 data_gap, the unknown-role skip) must come out of the real wiring this task
 adds."""
+import pytest
+
 import edge.data.lol as lol_data
+import edge.data.thunderpick as tp_data
 import edge.scan as scan
 from edge.board import build_board
 from edge.sources import canonical_stat, dedupe_props, normalize_prop
@@ -80,9 +83,36 @@ def _fake_schedule_fn(league_id=None):
     return {"100001": {"best_of": 3, "is_bestof": True}}
 
 
+def _empty_thunderpick():
+    """Default: no Thunderpick odds -> neutral favorite (byte-identical to the
+    pre-series-moneyline behavior). Patched so existing tests never launch the
+    LOCAL-ONLY Camoufox fetch."""
+    return {"data": {"upcoming": []}}
+
+
 def _patch_lol_fetchers(monkeypatch):
     monkeypatch.setattr(lol_data, "matches", _fake_matches_fn)
     monkeypatch.setattr(lol_data, "fetch_schedule", _fake_schedule_fn)
+    monkeypatch.setattr(tp_data, "fetch_thunderpick_lol", _empty_thunderpick)
+
+
+def _spy_lol_projector(monkeypatch):
+    """Wrap the REAL lol projector so tests can assert the `stats` dict the
+    enricher hands it (series_p/best_of), which the enricher result doesn't
+    surface directly. Returns a dict later populated with {'stats': ...}."""
+    orig_get = scan.get_projector
+    real = orig_get("lol")
+    captured = {}
+
+    def _spy(prop, stats):
+        captured["stats"] = dict(stats)
+        return real.project(prop, stats)
+
+    patched = real._replace(project=_spy)
+    monkeypatch.setattr(
+        scan, "get_projector",
+        lambda league: patched if str(league).strip().lower() == "lol" else orig_get(league))
+    return captured
 
 
 MID_KILLS_MAP1 = _prop("Mid Star", "Kills (Map 1)", 4.5, "Underdog",
@@ -136,6 +166,93 @@ def test_lol_no_series_price_runs_neutral_and_flags_data_gap(monkeypatch):
     enrich = scan._enricher_for("lol", None)
     result = enrich(MID_KILLS_MAP1)
     assert any("series" in g.lower() for g in result["data_gaps"])
+
+
+# ---- Thunderpick series-moneyline wiring ------------------------------------
+
+
+def _thunderpick_alpha_favorite():
+    """Team Alpha priced the favorite over Team Gamma, Bo5. Devig:
+    (1/1.20)/((1/1.20)+(1/4.50)) = 0.7895 for Team Alpha."""
+    return {"data": {"upcoming": [
+        {"id": 500001, "gameId": 3, "bestOf": 5,
+         "teams": {"home": {"name": "Team Alpha"}, "away": {"name": "Team Gamma"}},
+         "market": {"name": "Match Winner", "type": 0,
+                    "home": {"name": "Team Alpha", "odds": 1.20},
+                    "draw": None,
+                    "away": {"name": "Team Gamma", "odds": 4.50}}},
+    ]}}
+
+
+def _thunderpick_other_match():
+    """A LoL match not involving any fixture team -> unmatched lookup."""
+    return {"data": {"upcoming": [
+        {"id": 500002, "gameId": 3, "bestOf": 3,
+         "teams": {"home": {"name": "Team Zeta"}, "away": {"name": "Team Omega"}},
+         "market": {"home": {"name": "Team Zeta", "odds": 1.5},
+                    "away": {"name": "Team Omega", "odds": 2.5}}},
+    ]}}
+
+
+def test_lol_thunderpick_sets_series_p_and_best_of(monkeypatch):
+    """A prop whose team matches a Thunderpick match gets series_p = that team's
+    OWN devigged series price and best_of = Thunderpick's explicit bestOf
+    (overriding the schedule join); the neutral 'no series_p' gap is gone."""
+    _patch_lol_fetchers(monkeypatch)
+    monkeypatch.setattr(tp_data, "fetch_thunderpick_lol", _thunderpick_alpha_favorite)
+    captured = _spy_lol_projector(monkeypatch)
+    enrich = scan._enricher_for("lol", None)
+    result = enrich(MID_KILLS_MAP1)   # Mid Star, team="Team Alpha"
+
+    assert captured["stats"]["series_p"] == pytest.approx(0.7895, abs=1e-3)
+    assert captured["stats"]["best_of"] == 5     # Thunderpick's explicit bestOf
+    assert result["inputs"]["best_of"] == 5
+    assert result["matchup"]["best_of"] == 5
+    # The projector received a real series_p, so it does NOT flag the neutral gap.
+    assert not any("series" in g.lower() for g in result["data_gaps"])
+
+
+def test_lol_thunderpick_unmatched_team_stays_neutral(monkeypatch):
+    """A Thunderpick slate that doesn't include this team leaves series_p None
+    and the neutral 'no series_p' data_gap intact."""
+    _patch_lol_fetchers(monkeypatch)
+    monkeypatch.setattr(tp_data, "fetch_thunderpick_lol", _thunderpick_other_match)
+    captured = _spy_lol_projector(monkeypatch)
+    enrich = scan._enricher_for("lol", None)
+    result = enrich(MID_KILLS_MAP1)
+
+    assert captured["stats"]["series_p"] is None
+    assert any("series" in g.lower() for g in result["data_gaps"])
+
+
+def test_lol_empty_thunderpick_keeps_neutral_series_p_none(monkeypatch):
+    """Empty Thunderpick (CI/cloud/Cloudflare) -> series_p None + schedule best_of;
+    identical to the pre-series-moneyline neutral path."""
+    _patch_lol_fetchers(monkeypatch)   # thunderpick defaults to empty
+    captured = _spy_lol_projector(monkeypatch)
+    enrich = scan._enricher_for("lol", None)
+    result = enrich(MID_KILLS_MAP1)
+
+    assert captured["stats"]["series_p"] is None
+    assert captured["stats"]["best_of"] == 3   # from the single-entry fake schedule
+    assert any("series" in g.lower() for g in result["data_gaps"])
+
+
+def test_lol_empty_and_failed_thunderpick_collapse_to_identical_neutral(monkeypatch):
+    """MANDATORY byte-identical fail-soft: an empty Thunderpick payload and a
+    Thunderpick fetch that RAISES both produce the exact same neutral enricher
+    output (the fetch never propagates an exception into the scan loop)."""
+    _patch_lol_fetchers(monkeypatch)   # empty payload
+    res_empty = scan._enricher_for("lol", None)(MID_KILLS_MAP1)
+
+    def _boom():
+        raise RuntimeError("Cloudflare 403 (expected from CI)")
+
+    monkeypatch.setattr(tp_data, "fetch_thunderpick_lol", _boom)
+    res_failed = scan._enricher_for("lol", None)(MID_KILLS_MAP1)
+
+    assert res_empty == res_failed
+    assert any("series" in g.lower() for g in res_empty["data_gaps"])
 
 
 def test_lol_team_kpw_kpl_computed_from_deduped_team_history(monkeypatch):
