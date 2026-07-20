@@ -12,6 +12,9 @@ This drives the REAL LoL enricher (`edge.scan._enricher_for("lol", ...)` /
 numeric output (populated mu/prob_over, cal_p=None, the neutral-series-price
 data_gap, the unknown-role skip) must come out of the real wiring this task
 adds."""
+import json
+from pathlib import Path
+
 import pytest
 
 import edge.data.lol as lol_data
@@ -19,6 +22,14 @@ import edge.data.thunderpick as tp_data
 import edge.scan as scan
 from edge.board import build_board
 from edge.sources import canonical_stat, dedupe_props, normalize_prop
+
+# Real live Thunderpick payload (POST {gameIds:[3]} -> data.upcoming), captured
+# 2026-07-20 via a Cloudflare-cleared browser and committed for a hermetic test.
+_LIVE_FIXTURE_PATH = Path(__file__).parent / "data" / "fixtures" / "thunderpick_lol_live.json"
+
+
+def _thunderpick_live_fixture():
+    return json.loads(_LIVE_FIXTURE_PATH.read_text(encoding="utf-8"))
 
 
 def _prop(player, prop_type, line, platform, **kw):
@@ -209,6 +220,41 @@ def test_lol_thunderpick_sets_series_p_and_best_of(monkeypatch):
     assert result["inputs"]["best_of"] == 5
     assert result["matchup"]["best_of"] == 5
     # The projector received a real series_p, so it does NOT flag the neutral gap.
+    assert not any("series" in g.lower() for g in result["data_gaps"])
+
+
+# Historical maps for a FearX player -- lets the AWAY-side test drive the real
+# enricher (which skips a player with no history) against the live fixture.
+FEARX_ROWS = [
+    _row("Fear Carry", "FearX", "Nongshim RedForce", "Bot", kills=5, assists=4,
+         team_kills=18, winner="FearX", game_id="FX1", match_id="FM1",
+         date="2026-06-10", game_number=1, team1_kills=18, team2_kills=10),
+    _row("Fear Carry", "FearX", "Nongshim RedForce", "Bot", kills=6, assists=3,
+         team_kills=20, winner="FearX", game_id="FX2", match_id="FM1",
+         date="2026-06-10", game_number=2, team1_kills=20, team2_kills=12),
+]
+
+
+def test_lol_thunderpick_away_side_series_p_from_live_fixture(monkeypatch):
+    """AWAY-side coverage against the REAL captured payload: a prop for FearX
+    (the away team, favorite) gets series_p = the AWAY side's OWN devigged price
+    (~0.57, the higher one), NOT the home (Nongshim) side's ~0.43, and best_of
+    from Thunderpick's explicit bestOf (the Bo1 that matches_by_team keeps).
+    Complements the home-side test above."""
+    monkeypatch.setattr(lol_data, "matches",
+                        lambda since, source="cargo": [dict(r) for r in FEARX_ROWS])
+    monkeypatch.setattr(lol_data, "fetch_schedule", _fake_schedule_fn)
+    monkeypatch.setattr(tp_data, "fetch_thunderpick_lol", _thunderpick_live_fixture)
+    captured = _spy_lol_projector(monkeypatch)
+    enrich = scan._enricher_for("lol", None)
+    prop = _prop("Fear Carry", "Kills (Map 1)", 4.5, "Underdog",
+                 team="FearX", opponent="Nongshim RedForce", odds=_UD_ODDS)
+    result = enrich(prop)
+
+    assert captured["stats"]["series_p"] == pytest.approx(0.5699, abs=1e-3)
+    assert captured["stats"]["series_p"] > 0.5   # the AWAY favorite, not home ~0.43
+    assert captured["stats"]["best_of"] == 1     # Thunderpick's explicit Bo1
+    assert result["inputs"]["best_of"] == 1
     assert not any("series" in g.lower() for g in result["data_gaps"])
 
 

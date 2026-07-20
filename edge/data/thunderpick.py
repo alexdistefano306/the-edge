@@ -23,14 +23,27 @@ edge/devig_series.py); Thunderpick's explicit `bestOf` supplies `best_of`.
 """
 import json
 import math
+import re
 
 LOL_GAME_ID = 3  # Thunderpick's gameId for League of Legends (confirmed live 2026-07-19)
 
 # Hook for known Thunderpick <-> Leaguepedia org-name diffs. The user's join is
 # by team NAME, so a Thunderpick display name that differs from the historical
 # (Cargo/OE) team name is reconciled here. Keys and values are both already
-# lowercased+stripped (the alias is applied AFTER _normalize_team's lowercasing).
-# Start empty/minimal -- add entries only when a real name mismatch is observed.
+# lowercased + internal-whitespace-collapsed + stripped (the alias is applied
+# AFTER _normalize_team's normalization, so casing/spacing variants never need
+# an entry -- they're already unified).
+#
+# Deliberately (near-)empty: the Cargo/Leaguepedia team-name vocabulary is not
+# confirmable from CI (the base LoL history pull is residential-gated), so we do
+# NOT guess canonical spellings. A wrong alias would ACTIVELY break an otherwise
+# correct join, whereas an UNmapped name that misses simply fails soft to the
+# neutral favorite (series_p=None) -- the safe outcome. Fix 2's whitespace
+# collapse plus lowercasing already handle the common display diffs (e.g.
+# "Weibo  Gaming" -> "weibo gaming"). Add an entry ONLY when a real Cargo-side
+# join miss is observed on a residential run and the canonical spelling is known.
+# Intended format (key/value both already normalized), e.g.:
+#     "thunderpick display name": "canonical cargo name",
 TEAM_ALIASES = {}
 
 # In-page fetch endpoints (same-origin once the page has navigated to thunderpick.io).
@@ -103,6 +116,13 @@ def parse_thunderpick_matches(payload):
         away_odds = _num(away.get("odds"))
         if home_odds is None or away_odds is None:
             continue
+        # Placeholder / suspended market: a REAL decimal price is always > 1.0.
+        # Thunderpick ships home.odds==away.odds==1 for a suspended series (seen
+        # live on "LUA Gaming vs UB Alma Mater"). Devigging 1.0/1.0 would assert
+        # a fake 0.5/0.5 series_p; skip instead so the team is simply absent and
+        # the enricher stays neutral (honest "no data"), which is correct.
+        if home_odds <= 1.0 or away_odds <= 1.0:
+            continue
 
         teams = m.get("teams") or {}
         home_team = str((teams.get("home") or {}).get("name") or home.get("name") or "").strip()
@@ -132,8 +152,12 @@ def series_win_probs(home_odds, away_odds):
 
 
 def _normalize_team(name):
-    """Team-name join key: lowercased + stripped, then TEAM_ALIASES-remapped."""
-    key = str(name).strip().lower()
+    """Team-name join key: internal whitespace runs collapsed to a single space,
+    lowercased + stripped, then TEAM_ALIASES-remapped. Collapsing internal runs
+    (not just outer strip) unifies Thunderpick's occasional double-space display
+    names with the single-space Cargo/Leaguepedia name -- e.g. "Weibo  Gaming"
+    -> "weibo gaming" (would otherwise never join a single-space "Weibo Gaming")."""
+    key = re.sub(r"\s+", " ", str(name)).strip().lower()
     return TEAM_ALIASES.get(key, key)
 
 
@@ -179,15 +203,22 @@ def fetch_thunderpick_lol():
         page = browser.new_page()
         page.goto(PAGE_URL, wait_until="domcontentloaded")
         page.wait_for_timeout(3000)  # settle for the Cloudflare challenge + hydration.
-        # Same-origin POST -> {"data":{"upcoming":[...]}}. (The GET-by-ids form,
-        # `${MATCHES_URL}?matchesIds=<id>...` -> {"data":{"matches":[...]}}, is the
-        # fallback the parser also accepts, but the POST returns the full slate.)
+        # Same-origin POST with a JSON body `{"gameIds":[3]}` -> the LoL slate
+        # `{"data":{"upcoming":[...]}}` (confirmed live 2026-07-20). The body is
+        # REQUIRED: a bodyless POST (or the singular `{gameId:3}`) returns 0
+        # matches. `gameIds` is a plural ARRAY. (The GET-by-ids form,
+        # `${MATCHES_URL}?matchesIds=<id>...` -> {"data":{"matches":[...]}}, is a
+        # fallback the parser also accepts.)
         text = page.evaluate(
-            """async (u) => {
-                const r = await fetch(u, {method: 'POST'});
+            """async ([u, gid]) => {
+                const r = await fetch(u, {
+                    method: 'POST',
+                    headers: {'content-type': 'application/json'},
+                    body: JSON.stringify({gameIds: [gid]}),
+                });
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 return await r.text();
             }""",
-            MATCHES_URL,
+            [MATCHES_URL, LOL_GAME_ID],
         )
     return json.loads(text)

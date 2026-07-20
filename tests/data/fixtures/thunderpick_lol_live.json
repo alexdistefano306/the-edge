@@ -1,0 +1,34 @@
+{
+  "_note": "Real thunderpick.io POST /api/matches {gameIds:[3]} -> data.upcoming, captured 2026-07-20 via a Cloudflare-cleared browser. Trimmed to parser-relevant fields + one synthetic non-LoL row (gameId 32) to prove the filter. Covers real edge cases: market:null placeholder (league-vs-Specials), 1.0/1.0 placeholder odds, trailing-space and double-space team names.",
+  "data": {
+    "upcoming": [
+      {"id": 2349543, "gameId": 3, "bestOf": 3, "name": "Nongshim RedForce vs FearX",
+       "teams": {"home": {"name": "Nongshim RedForce"}, "away": {"name": "FearX"}},
+       "competition": {"name": "LCK 2026 Rounds 3-4"},
+       "market": {"name": "Match Winner", "type": 0, "home": {"odds": 2.4}, "draw": null, "away": {"odds": 1.5}}},
+      {"id": 2375795, "gameId": 3, "bestOf": 1, "name": "Nongshim RedForce vs FearX",
+       "teams": {"home": {"name": "Nongshim RedForce"}, "away": {"name": "FearX"}},
+       "competition": {"name": "KeSPA Cup 2026"},
+       "market": {"name": "Match Winner", "type": 0, "home": {"odds": 2.16}, "draw": null, "away": {"odds": 1.63}}},
+      {"id": 2359250, "gameId": 3, "bestOf": 3, "name": "Invictus Gaming vs Weibo  Gaming",
+       "teams": {"home": {"name": "Invictus Gaming"}, "away": {"name": "Weibo  Gaming"}},
+       "competition": {"name": "LPL 2026 Split 3"},
+       "market": {"name": "Match Winner", "type": 0, "home": {"odds": 1.75}, "draw": null, "away": {"odds": 1.95}}},
+      {"id": 2366966, "gameId": 3, "bestOf": 1, "name": "Team Solid  vs RMD Gaming",
+       "teams": {"home": {"name": "Team Solid "}, "away": {"name": "RMD Gaming"}},
+       "competition": {"name": "CD 2026 Split 2"},
+       "market": {"name": "Match Winner", "type": 0, "home": {"odds": 2.21}, "draw": null, "away": {"odds": 1.59}}},
+      {"id": 2367007, "gameId": 3, "bestOf": 3, "name": "LUA Gaming vs UB Alma Mater",
+       "teams": {"home": {"name": "LUA Gaming"}, "away": {"name": "UB Alma Mater"}},
+       "competition": {"name": "LES 2026 Summer"},
+       "market": {"name": "Match Winner", "type": 0, "home": {"odds": 1}, "draw": null, "away": {"odds": 1}}},
+      {"id": 2367449, "gameId": 3, "name": "CD 2026 Split 2 vs Specials",
+       "teams": {"home": {"name": "CD 2026 Split 2"}, "away": {"name": "Specials"}},
+       "competition": {"name": "CD 2026 Split 2"}, "market": null},
+      {"id": 9999999, "gameId": 32, "bestOf": 3, "name": "Titan Esports Club vs All Gamers",
+       "teams": {"home": {"name": "Titan Esports Club"}, "away": {"name": "All Gamers"}},
+       "competition": {"name": "VCT 2026: China Stage 2"},
+       "market": {"name": "Match Winner", "type": 0, "home": {"odds": 2.86}, "draw": null, "away": {"odds": 1.39}}}
+    ]
+  }
+}
