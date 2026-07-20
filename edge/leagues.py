@@ -75,7 +75,8 @@ LEAGUES = {
     # pp_league_id stays None (UD-only; no PrizePicks LoL league id captured).
     "lol": {"label": "LoL", "enabled": False, "season": ((1, 1), (12, 31)),
             "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": "LOL", "mlb_team_names": False,
-            "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},
+            "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None,
+            "thunderpick_game_id": 3},
     "soccer": {"label": "Soccer", "enabled": False, "season": ((1, 1), (12, 31)),
                "pinnacle_league": None, "pp_league_id": None, "ud_sport_id": None, "mlb_team_names": False,
                "kalshi_series": [], "rebet": None, "fd": None, "dk_browser": None},

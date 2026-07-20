@@ -753,6 +753,19 @@ def make_lol_enricher(cal_weights=None):
             return {}
     _schedule = _memoize_once(_fetch_schedule)
 
+    def _fetch_thunderpick():
+        # LOCAL-ONLY series-moneyline source (Cloudflare-blocked from CI/datacenter,
+        # same posture as edge/data/dk_browser.py). ANY failure -> {} -> the enricher
+        # keeps today's neutral-favorite path (series_p=None), byte-identical. Never
+        # raises into the scan loop.
+        try:
+            from edge.data import thunderpick as tp
+            return tp.matches_by_team(tp.parse_thunderpick_matches(tp.fetch_thunderpick_lol()))
+        except Exception as e:
+            print(f"  lol thunderpick fetch failed: {type(e).__name__} — neutral favorite this run")
+            return {}
+    _thunderpick = _memoize_once(_fetch_thunderpick)
+
     def _resolve_best_of(gaps):
         schedule = _schedule()
         if len(schedule) == 1:
@@ -813,7 +826,20 @@ def make_lol_enricher(cal_weights=None):
             team_kpl = (sum(lost) / len(lost)) if lost else None
             team_maps = len(team_maps_seen)
 
-            best_of = _resolve_best_of(gaps)
+            # Thunderpick series moneyline (LOCAL-ONLY; {} in CI/cloud). When this
+            # team is found, use its devigged series win prob as series_p and its
+            # explicit bestOf as best_of (overriding the flaky schedule join). When
+            # absent/empty/failed, fall back UNCHANGED to today's neutral path
+            # (series_p=None + _resolve_best_of) -> byte-identical stats.
+            tp_entry = _thunderpick().get(team_key) if team_key else None
+            if tp_entry:
+                series_p = tp_entry["series_p"]
+                best_of = tp_entry["best_of"]
+                if best_of is None:
+                    best_of = _resolve_best_of(gaps)
+            else:
+                series_p = None
+                best_of = _resolve_best_of(gaps)
 
             stats = {
                 "role": role,
@@ -823,7 +849,7 @@ def make_lol_enricher(cal_weights=None):
                 "team_KPW": team_kpw,
                 "team_KPL": team_kpl,
                 "team_maps": team_maps,
-                "series_p": None,   # v1: no series-moneyline source wired into scan
+                "series_p": series_p,   # Thunderpick devigged series price, else None (neutral)
                 "best_of": best_of,
                 "p_win_map": None,
                 "team_kills_est": None,
