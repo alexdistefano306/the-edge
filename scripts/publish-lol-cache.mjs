@@ -12,7 +12,30 @@ import { put } from "@vercel/blob";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
-const token = process.env.BLOB_READ_WRITE_TOKEN;
+// This script is run LOCALLY by hand (unlike publish-blob.mjs, which runs in
+// CI where the token is already an env var). A fresh local shell won't have
+// BLOB_READ_WRITE_TOKEN set, so fall back to reading it out of the same .env
+// files the dashboard already uses, checked in priority order. Minimal inline
+// parse (no new dependency): first `BLOB_READ_WRITE_TOKEN=...` line wins, with
+// surrounding quotes/CR trimmed off the value.
+function loadTokenFromEnvFile(path) {
+  if (!existsSync(path)) return undefined;
+  const match = readFileSync(path, "utf8")
+    .split("\n")
+    .find((line) => /^BLOB_READ_WRITE_TOKEN=/.test(line));
+  if (!match) return undefined;
+  return match
+    .slice(match.indexOf("=") + 1)
+    .trim()
+    .replace(/\r$/, "")
+    .replace(/^['"]|['"]$/g, "");
+}
+
+let token = process.env.BLOB_READ_WRITE_TOKEN;
+if (!token) {
+  token = loadTokenFromEnvFile(join("dashboard", ".env.local"))
+    || loadTokenFromEnvFile(".env");
+}
 if (!token) {
   console.error("BLOB_READ_WRITE_TOKEN is not set");
   process.exit(1);
