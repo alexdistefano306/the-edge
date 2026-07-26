@@ -32,6 +32,7 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
 
       - name: Install Python deps
         run: pip install -r requirements.txt
@@ -45,6 +46,29 @@ jobs:
       - name: Run the scan (writes board.json)
         env:
           ML_CALIBRATION_URL: ${{ secrets.ML_CALIBRATION_URL }}
+          # A GitHub-hosted private-repo runner is 2 vCPU, and scan.py's default
+          # worker count is cpu_count()-derived — so CI was enriching the ~1,450-prop
+          # MLB slate 2 threads at a time. It's pure network I/O: measured 2.1 props/s
+          # at 2 workers vs 6.4 props/s at 24 (3x), i.e. an 11.4-min slate becomes
+          # 3.8 min. Left unset, the scan burned all 14 min of SCAN_BUDGET_S every
+          # run (~16.7 min/run billed) and every league after MLB got the 30s floor.
+          EDGE_SCAN_WORKERS: "24"
+          # A cost cut that should also RAISE coverage, because it's paired with the
+          # worker fix above. Measured over 6 real cloud runs at 2 workers: 4 of 6 hit
+          # the old 840s ceiling and dropped 1-2 entire leagues (budget_exceeded), so
+          # true demand is ~1,200s at 2 workers -> ~400s at 24. 420s therefore gives
+          # every league room to FINISH, where today two-thirds of runs starve one,
+          # while billing ~9.7 min/run instead of ~16.7.
+          #
+          # Sizing note: don't re-tune this from a local run. A local box has more cores
+          # (so a different default worker count) and a cert store that fails on
+          # prophetx/rebet/bo3.gg, and those retry loops burn budget that CI never
+          # spends — local runs both cost more and rate less than the same code in CI.
+          # Size it from the cloud logs' budget_exceeded lines.
+          EDGE_SCAN_BUDGET_S: "420"
+          # Unbuffered: block-buffered stdout meant a 754s scan flushed all 67 lines
+          # at once on exit, so CI logs carried no timing and the run was undiagnosable.
+          PYTHONUNBUFFERED: "1"
         run: python -m edge.scan
 
       - name: Set up Node (for the Blob publish)

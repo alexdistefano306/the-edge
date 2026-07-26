@@ -61,6 +61,15 @@ SEASON = _current_season()
 # Feed-1 board is enriched concurrently (build_board thread-pools the per-prop
 # fetches). Every per-prop cost is network I/O, so threads overlap cleanly; the
 # cap stays modest so we don't hammer statsapi/ESPN. Override with EDGE_SCAN_WORKERS.
+#
+# NOTE: cpu_count() is the wrong basis for an I/O-bound pool and is only kept here
+# as a local-run default. A GitHub-hosted private-repo runner is 2 vCPU, so CI
+# resolved this to 2 and enriched a ~1,450-prop MLB slate two-at-a-time: measured
+# 2.1 props/s vs 6.4 props/s at 24 workers (3x), which burned the whole SCAN_BUDGET_S
+# every run and starved every league after MLB down to the 30s floor. The cloud
+# workflows therefore set EDGE_SCAN_WORKERS explicitly — don't rely on this default
+# in CI. Effective concurrency is capped well below the worker count anyway, since
+# _SingleFlight collapses a slate's props to its distinct players (~154 for 1,450).
 SCAN_MAX_WORKERS = int(os.environ.get("EDGE_SCAN_WORKERS")
                        or min(16, (os.cpu_count() or 4)))
 # Global wall-clock budget for the whole scan (seconds). The real guard against
@@ -1366,6 +1375,14 @@ def main(top_n=15, publish=False):
     # still skipped fail-soft rather than emitting un-enriched props.
     import time
     leagues = _feed1_leagues()
+    # Global wall-clock deadline for the whole scan. Each league gets whatever time
+    # is left before it (30s floor), so a slow/flaky source (esports via bo3.gg/
+    # Leaguepedia) consumes its share but can never push the total past the cloud
+    # workflow's 20-min timeout — the board still publishes with what completed.
+    # Set BEFORE the app-payload pull: that pull is serial and one of its boards is
+    # a ~6MB GET behind a Cloudflare wall, so leaving it outside the deadline made
+    # the "whole scan" budget a league-loop-only budget (total = fetch + BUDGET_S).
+    deadline = time.monotonic() + SCAN_BUDGET_S
     # Registry bet-target app boards (parlayplay/rebet/prophetx; + onyxodds when
     # EDGE_SCAN_LOCAL_APPS=1 on a local run): whole-board payloads pulled once,
     # sliced per league below. Their prices feed edge_block, so an app carrying
@@ -1376,11 +1393,6 @@ def main(top_n=15, publish=False):
     counts = {"merged_deduped": 0, "projectable": 0, "in_focus": 0}
     seasons = {}
     health = {}
-    # Global wall-clock deadline for the whole scan. Each league gets whatever time
-    # is left before it (30s floor), so a slow/flaky source (esports via bo3.gg/
-    # Leaguepedia) consumes its share but can never push the total past the cloud
-    # workflow's 20-min timeout — the board still publishes with what completed.
-    deadline = time.monotonic() + SCAN_BUDGET_S
     for key, cfg in leagues:
         cal_weights = load_calibration(key)   # per-league; None => rank on raw prob_over
         enrich = _enricher_for(key, cal_weights)
