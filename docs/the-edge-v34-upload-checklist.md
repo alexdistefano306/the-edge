@@ -3,9 +3,17 @@
 One-time steps to make skill v3.4 (WNBA reasoning layer) live after this PR merges.
 Do these in order; each one gates the next.
 
+> **v3.8 note — the Airtable enum steps below are SUPERSEDED.** Airtable is retired;
+> §1 here and §1 of the v3.5 addendum are kept only as the historical record of what
+> was done at the time. Their snippets no longer run: `edge.airtable.BASE_ID/TABLE_ID`
+> and the `ensure_*_enums` helpers were removed in the Supabase migration
+> (`tests/test_app_enums.py` asserts they stay gone). There is nothing to provision
+> per sport anymore — the enums are `CHECK` constraints created once by
+> `migrations/0001_pickstore.sql`. See the **v3.8 cutover** section at the bottom.
+
 ---
 
-## 1. Confirm the WNBA Airtable enums
+## 1. Confirm the WNBA Airtable enums — SUPERSEDED (v3.8)
 
 The Picks table (`appZnLemex9T5mqfj` / `tblOW46BXyD7XyNlF`) needs three ADDITIVE option
 sets before the skill can log a WNBA pick. Check first — they may already be there:
@@ -80,7 +88,7 @@ The same one-time flow above applies again for skill v3.5 (LoL reasoning layer).
 these in order after this PR merges; steps 1-4 above (WNBA) do NOT need to be
 repeated if already done.
 
-### 1. Confirm the LoL Airtable enums
+### 1. Confirm the LoL Airtable enums — SUPERSEDED (v3.8)
 
 The Picks table needs three ADDITIVE option sets before the skill can log a LoL
 pick. Check first — they may already be there:
