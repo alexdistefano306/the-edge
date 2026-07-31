@@ -14,9 +14,12 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
 1. **Skill is v3.0 (installed).** In Claude Desktop, run `/the-edge` and confirm the banner
    says **v3.0**. If it still says v2.0/v2.1, the bundle wasn't uploaded — upload
    `the-edge.skill` via Claude's skill UI (see "Updating the skill" below) and re-check.
-2. **Airtable Picks has the `Bet Status` field** (STRONG BET / BET / NO BET) — already added.
-3. **Vercel prod env vars live:** `AIRTABLE_API_KEY`, `AIRTABLE_BASE_ID`, `AIRTABLE_BETS_TABLE_ID`.
-4. **Bets table exists** (`tblNWQpLulcDeT0d6`) — already created.
+2. **Supabase `picks` table has the `bet_status` column** (STRONG BET / BET / NO BET) —
+   part of the base schema (`migrations/0001_pickstore.sql`).
+3. **Vercel prod env vars live:** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (or
+   `SUPABASE_ANON_KEY`). Values come from the Supabase project settings — never commit
+   them; the repo is public.
+4. **Bets table exists** — the Supabase `bets` table, also from `migrations/0001_pickstore.sql`.
 
 ---
 
@@ -35,8 +38,11 @@ Confirm the plumbing before the first real night, so it fails fast on setup — 
    - Use the line from the **DFS app you'll actually bet** (PrizePicks / Underdog) — *not* a
      sportsbook. That's the line the Ledger settles against.
    - If the skill already found a line, just **confirm** it rather than re-pasting.
-6. **Picks auto-log** → every pick (BET and NO BET) lands in the Airtable **Picks** table with
-   Confidence, **Bet Status**, verbatim prop_type, ET Game Date, and `Model Version=v3.0`.
+6. **Picks log to Supabase** → every pick (BET and NO BET) lands in the Supabase **picks**
+   table with Confidence, **Bet Status**, verbatim prop_type, ET Game Date, and the model
+   version. From Claude Desktop the skill writes via the Supabase MCP; from Claude Code the
+   write path is `python scripts/log_picks.py picks.json` (reads `SUPABASE_URL` +
+   `SUPABASE_KEY` from the git-ignored `.env`).
 7. **Builder** → open the **Builder** tab. Your focus legs show with the skill's Confidence +
    **Bet Status** badge. Build a slip from the **BET** legs; watch correlation flags + the
    cross-book routing. Set the stake via the **¼-Kelly suggested** value (adjust the bankroll
@@ -124,8 +130,9 @@ Model Version. When it fires:
 
 1. Open the Eval tab in a session with Claude.
 2. Read the worst cohorts first — lowest hit-rate Edge Type / Key Factor slices with
-   real sample sizes — and pull those picks' **Reasoning** cards from Airtable. Read
-   what the logic actually said; don't guess from the tags.
+   real sample sizes — and pull those picks' **Reasoning** cards from the Supabase
+   `picks` table (`reasoning` column). Read what the logic actually said; don't guess
+   from the tags.
 3. Decide specific skill changes (weighting, a heuristic to kill, a factor to demand
    an ingestor for). Ship them; rebuild + re-upload the skill bundle.
 4. **Bump Model Version** (v3.1 → v3.2) in the skill. This resets the banner and keeps
