@@ -56,10 +56,23 @@ DISPERSION = {
         "Singles": 0.83,
     },
     # WNBA: Points/Pts+Asts/Pts+Rebs are FITTED from realized data (docs/calibration/
-    # dispersion-2026-07-19: trusted n, 90% CI excludes the prior, cross-line log-loss
-    # improves). Rebounds/Assists/3-Pointers Made/Pts+Rebs+Asts HELD at conservative
-    # priors (fitted point moved but its CI covered the prior or validation didn't
-    # improve). Projector reads these as its NB dispersion c (Points/PRA highest-confidence).
+    # dispersion-2026-07-19, reconfirmed dispersion-2026-07-20: trusted n, 90% CI
+    # excludes the prior, cross-line log-loss improves). Rebounds/Assists/
+    # 3-Pointers Made/Pts+Rebs+Asts stay HELD at conservative priors -- the
+    # 2026-07-20 report re-fit all four against a wider window and NONE clear all
+    # three gates yet:
+    #   Pts+Rebs+Asts 1.505 (n=278): CI 1.388-1.615 still covers the 1.45 prior,
+    #     and cross-line log-loss is exactly tied (0.6846 prior vs 0.6846 fitted).
+    #   Rebounds 1.087 (n=254): CI 1.008-1.169 still covers the 1.15 prior, AND
+    #     validation is worse (0.6559 -> 0.6567).
+    #   Assists 1.058 (n=189): CI 0.968-1.142 now excludes the 1.25 prior, but
+    #     validation is worse (0.6888 -> 0.6964) -- held on that gate alone.
+    #   3-Pointers Made 1.077 (n=177): CI 0.97-1.189 now excludes the 1.20 prior,
+    #     but validation is worse (0.7155 -> 0.7348) -- held on that gate alone.
+    #   Rebs+Asts 0.99 (n=136): still PROVISIONAL, n < 150.
+    # Re-run this gate check against each new weekly report rather than promoting
+    # by n or "trusted" status alone. Projector reads these as its NB dispersion c
+    # (Points/PRA highest-confidence).
     "wnba": {
         "Points": 1.683,
         "Pts+Asts": 1.627,

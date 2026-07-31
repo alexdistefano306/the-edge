@@ -219,6 +219,24 @@ def test_dispersion_c_wnba_and_tennis_buckets():
     assert dispersion_c("Total Games", "tennis") == 1.15
 
 
+def test_dispersion_c_wnba_holds_reconfirmed_by_2026_07_20_report():
+    # The 2026-07-20 report re-fit all four still-held WNBA props against a wider
+    # window; NONE clear PR #90's three gates (trusted n >= 150, 90% CI excludes
+    # the old prior, cross-line log-loss improves), so nothing moves:
+    #   Pts+Rebs+Asts fitted 1.505 (n=278) -- CI 1.388-1.615 still covers 1.45 AND
+    #     log-loss is exactly tied (0.6846 vs 0.6846).
+    #   Rebounds fitted 1.087 (n=254) -- CI 1.008-1.169 still covers 1.15 AND
+    #     log-loss is worse (0.6559 -> 0.6567).
+    #   Assists fitted 1.058 (n=189) -- CI now excludes 1.25, but log-loss is
+    #     worse (0.6888 -> 0.6964).
+    #   3-Pointers Made fitted 1.077 (n=177) -- CI now excludes 1.20, but
+    #     log-loss is worse (0.7155 -> 0.7348).
+    assert dispersion_c("Pts+Rebs+Asts", "wnba") == 1.45
+    assert dispersion_c("Rebounds", "wnba") == 1.15
+    assert dispersion_c("Assists", "wnba") == 1.25
+    assert dispersion_c("3-Pointers Made", "wnba") == 1.20
+
+
 def test_dispersion_c_unknown_prop_or_league_falls_to_default():
     assert dispersion_c("No Such Prop", "mlb") == DEFAULT_DISPERSION
     assert dispersion_c("Points", "no_such_league") == DEFAULT_DISPERSION
