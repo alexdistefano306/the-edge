@@ -8,7 +8,7 @@ name: ev
 on:
   schedule:
     - cron: "0 16-21 * * *"          # hourly, ~noon-5pm ET
-    - cron: "*/30 22-23,0-3 * * *"   # every 30 min through the evening window
+    - cron: "*/15 22-23,0-3 * * *"   # every 15 min through the evening window (matches scan.yml's closing-line cadence; the repo is public so minutes aren't a cost constraint)
   workflow_dispatch: {}
 
 concurrency:
