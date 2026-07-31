@@ -39,3 +39,7 @@ scorecard.json
 # tool metadata (championId, benchmark receipts), not project source. Never track.
 /.claude/.proven-config-version
 /.claude/proven-config.json
+
+# Project CLAUDE.md is local operator context (session notes, host names) and
+# deliberately untracked -- the repo is public; keep it out of accidental `git add -A`.
+/CLAUDE.md
